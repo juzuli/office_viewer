@@ -126,7 +126,7 @@ final class _NoNativePassword implements PdfRenderBackend {
   );
 
   @override
-  Future<PixelTile> renderTile({
+  Future<RenderedTile> renderTile({
     required int docId,
     required int page,
     required ui.Rect region,

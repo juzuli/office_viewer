@@ -5,7 +5,7 @@
 //   dart run pigeon --input pigeons/pdf_api.dart
 //
 // Pigeon is a dev-only dependency; the generated Dart, Kotlin and Swift files
-// are committed. Keep this file and
+// are committed (Windows: C++ for the `Windows.Data.Pdf` backend). Keep this file and
 // `lib/src/engines/pdf/backend/pdf_backend.dart` in sync.
 //
 // Errors cross the channel as `PlatformException`s whose `code` is one of:
@@ -23,6 +23,9 @@ import 'package:pigeon/pigeon.dart';
         'android/src/main/kotlin/io/github/juzuli/office_viewer/PdfApi.g.kt',
     kotlinOptions: KotlinOptions(package: 'io.github.juzuli.office_viewer'),
     swiftOut: 'darwin/office_viewer/Sources/office_viewer/PdfApi.g.swift',
+    cppOptions: CppOptions(namespace: 'office_viewer'),
+    cppHeaderOut: 'windows/pdf_api.g.h',
+    cppSourceOut: 'windows/pdf_api.g.cpp',
   ),
 )
 /// What the native backend can do on this device.
