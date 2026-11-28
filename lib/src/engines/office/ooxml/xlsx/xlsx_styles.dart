@@ -7,6 +7,7 @@ import '../theme/color.dart';
 import '../theme/theme.dart';
 import '../../legacy/xls/records.dart' show defaultPalette;
 import 'number_format.dart';
+import 'xlsx_conditional.dart';
 
 enum XlsxHorizontalAlign { general, left, center, right, fill, justify }
 
@@ -137,7 +138,11 @@ class XlsxStylesheet {
     required this.numFmts,
     required this.cellXfs,
     this.warnings = const [],
+    this.dxfs = const [],
   });
+
+  /// Differential formats of conditional-formatting rules.
+  final List<XlsxDxf> dxfs;
 
   final List<XlsxFont> fonts;
   final List<XlsxFill> fills;
@@ -247,6 +252,16 @@ class XlsxStylesheet {
         if (xfs.isEmpty) xfs = const [XlsxCellXf()];
       }
 
+      final dxfs = <XlsxDxf>[];
+      final dxfsEl = _child(root, 'dxfs');
+      if (dxfsEl != null) {
+        for (final d in dxfsEl.childElements) {
+          if (d.name.local != 'dxf') continue;
+          if (dxfs.length >= 4096) break;
+          dxfs.add(_parseDxf(d, resolver));
+        }
+      }
+
       return XlsxStylesheet(
         fonts: fonts,
         fills: fills,
@@ -254,6 +269,7 @@ class XlsxStylesheet {
         numFmts: numFmts,
         cellXfs: xfs,
         warnings: w,
+        dxfs: dxfs,
       );
     } on ResourceLimitError {
       rethrow;
@@ -278,8 +294,62 @@ class XlsxStylesheet {
       numFmts: numFmts ?? this.numFmts,
       cellXfs: cellXfs ?? this.cellXfs,
       warnings: warnings ?? this.warnings,
+      dxfs: dxfs,
     );
   }
+
+  static XlsxDxf _parseDxf(XmlElement dxf, ThemeColorResolver resolver) {
+    bool? flag(XmlElement font, String name) {
+      final e = _child(font, name);
+      if (e == null) return null;
+      final v = e.getAttribute('val');
+      return v == null || v == '1' || v == 'true';
+    }
+
+    Color? fontColor;
+    bool? bold, italic, strike, underline;
+    final font = _child(dxf, 'font');
+    if (font != null) {
+      bold = flag(font, 'b');
+      italic = flag(font, 'i');
+      strike = flag(font, 'strike');
+      final u = _child(font, 'u');
+      if (u != null) {
+        underline = u.getAttribute('val') != 'none';
+      }
+      final c = _child(font, 'color');
+      if (c != null) {
+        fontColor = _parseColorEl(c, resolver, const Color(0xFF000000));
+      }
+    }
+    Color? fill;
+    final fillEl = _child(dxf, 'fill');
+    final pattern = fillEl == null ? null : _child(fillEl, 'patternFill');
+    if (pattern != null && pattern.getAttribute('patternType') != 'none') {
+      // In a dxf a solid fill's colour is the background colour.
+      final bg = _child(pattern, 'bgColor');
+      final fg = _child(pattern, 'fgColor');
+      final src = bg ?? fg;
+      if (src != null) {
+        fill = _parseColorEl(src, resolver, const Color(0xFFFFFFFF));
+      }
+    }
+    return XlsxDxf(
+      fontColor: fontColor,
+      bold: bold,
+      italic: italic,
+      strike: strike,
+      underline: underline,
+      fill: fill,
+    );
+  }
+
+  /// A colour element (`rgb`, `theme` with `tint`, `indexed`) as a colour.
+  static Color colorOf(
+    XmlElement el,
+    ThemeColorResolver resolver,
+    Color fallback,
+  ) => _parseColorEl(el, resolver, fallback);
 
   static XmlElement? _child(XmlElement parent, String local) {
     for (final c in parent.childElements) {

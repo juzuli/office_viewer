@@ -1,11 +1,15 @@
+import 'dart:ui' show Color;
+
 import 'package:xml/xml.dart';
 
 import '../../../../errors.dart';
 import '../../limits.dart';
 import '../opc/package_reader.dart';
 import '../opc/relationships.dart';
+import '../theme/color.dart';
 import '../theme/theme.dart';
 import 'cell_ref.dart';
+import 'xlsx_conditional.dart';
 import 'xlsx_models.dart';
 import 'xlsx_styles.dart';
 
@@ -156,7 +160,13 @@ class XlsxParser {
     final limits = package.limits;
     final sheets = <XlsxSheet>[];
     for (final entry in sheetEntries) {
-      final sheet = _parseSheet(package, entry, limits, warnings);
+      final sheet = _parseSheet(
+        package,
+        entry,
+        limits,
+        warnings,
+        ThemeColorResolver(theme),
+      );
       if (sheet != null) sheets.add(sheet);
     }
 
@@ -224,6 +234,7 @@ class XlsxParser {
     _SheetEntry entry,
     ResourceLimits limits,
     List<String> warnings,
+    ThemeColorResolver colors,
   ) {
     final xml = package.readPartUtf8(entry.partPath);
     if (xml == null) {
@@ -244,6 +255,7 @@ class XlsxParser {
     var showGridLines = true;
     var frozenRows = 0;
     var frozenCols = 0;
+    final cfBlocks = <XmlElement>[];
 
     try {
       final doc = XmlDocument.parse(xml);
@@ -267,6 +279,8 @@ class XlsxParser {
             hyperlinksEl ??= el;
           case 'sheetViews':
             sheetViewsEl ??= el;
+          case 'conditionalFormatting':
+            cfBlocks.add(el);
         }
       }
 
@@ -459,6 +473,10 @@ class XlsxParser {
       showGridLines: showGridLines,
       frozenRows: frozenRows,
       frozenCols: frozenCols,
+      conditionalFormats: parseConditionalFormats(
+        cfBlocks,
+        (el) => XlsxStylesheet.colorOf(el, colors, const Color(0xFF000000)),
+      ),
     );
   }
 

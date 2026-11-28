@@ -8,6 +8,7 @@ import '../drawing/charts/chart_model.dart';
 import '../theme/theme.dart';
 import 'number_format.dart';
 import 'xlsx_chart_resolver.dart';
+import 'xlsx_conditional.dart';
 import 'xlsx_layout.dart';
 import 'xlsx_models.dart';
 import 'xlsx_parser.dart';
@@ -155,6 +156,33 @@ class CellStyleSpec {
   final Color? patternColor;
 
   bool get rotated => rotation != 0 || stacked;
+
+  /// This style with a conditional format's changes applied.
+  CellStyleSpec withEffect(CfEffect e) => CellStyleSpec(
+    fontFamily: fontFamily,
+    fontSizePt: fontSizePt,
+    bold: e.bold ?? bold,
+    italic: e.italic ?? italic,
+    underline: e.underline ?? underline,
+    strike: e.strike ?? strike,
+    color: e.fontColor ?? color,
+    fill: e.fill ?? fill,
+    borderTop: borderTop,
+    borderRight: borderRight,
+    borderBottom: borderBottom,
+    borderLeft: borderLeft,
+    hAlign: hAlign,
+    vAlign: vAlign,
+    wrap: wrap,
+    rotation: rotation,
+    stacked: stacked,
+    indent: indent,
+    shrink: shrink,
+    borderStyles: borderStyles,
+    // A conditional fill replaces a pattern.
+    pattern: e.fill != null ? null : pattern,
+    patternColor: e.fill != null ? null : patternColor,
+  );
 }
 
 /// A chart placed on the sheet, in sheet points.
@@ -215,6 +243,9 @@ class XlsxSheetIndex {
     this.hyperlinks = const [],
     this.frozenRows = 0,
     this.frozenCols = 0,
+    this.cfBars = const {},
+    this.cfIcons = const {},
+    this.cfHidden = const {},
   });
 
   final int index;
@@ -254,6 +285,12 @@ class XlsxSheetIndex {
 
   /// Cell hyperlinks (URL or in-workbook location), for the link layer.
   final List<XlsxHyperlink> hyperlinks;
+
+  /// Conditional-format data bars and icons by cell array index, and the cells
+  /// whose text a rule hides (`showValue="0"`).
+  final Map<int, CfBar> cfBars;
+  final Map<int, CfIcon> cfIcons;
+  final Set<int> cfHidden;
 
   /// Rows / columns frozen at the top / left (0 = none).
   final int frozenRows;
@@ -427,6 +464,37 @@ class XlsxSheetIndex {
     }
     final rows = XlsxAxis(XlsxParser.defaultRowHeightPt, rowCustom);
 
+    // Conditional formats: derived styles, data bars and icons.
+    final cfBars = <int, CfBar>{};
+    final cfIcons = <int, CfIcon>{};
+    final cfHidden = <int>{};
+    if (sheet.conditionalFormats.isNotEmpty) {
+      final engine = CfEngine(
+        formats: sheet.conditionalFormats,
+        dxfs: wb.styles.dxfs,
+        valueAt: (c, r) => _cfValue(sheet.cells[sheet.cellKey(c, r)], wb),
+        storedCells: [for (final cell in sorted) (cell.col, cell.row)],
+      );
+      final effects = engine.run();
+      final derived = <String, int>{};
+      for (var i = 0; i < sorted.length; i++) {
+        final e = effects[CfEngine.key(sorted[i].col, sorted[i].row)];
+        if (e == null) continue;
+        if (e.changesStyle) {
+          final k =
+              '${styleIds[i]}|${e.fontColor?.toARGB32()}|${e.bold}|${e.italic}|'
+              '${e.strike}|${e.underline}|${e.fill?.toARGB32()}';
+          styleIds[i] = derived.putIfAbsent(k, () {
+            styles.add(styles[styleIds[i]].withEffect(e));
+            return styles.length - 1;
+          });
+        }
+        if (e.bar != null) cfBars[i] = e.bar!;
+        if (e.icon != null) cfIcons[i] = e.icon!;
+        if (e.hideText) cfHidden.add(i);
+      }
+    }
+
     // Merges, and the covered flag for stored cells inside them.
     final mMinC = Int32List(sheet.merges.length);
     final mMinR = Int32List(sheet.merges.length);
@@ -460,6 +528,9 @@ class XlsxSheetIndex {
       hyperlinks: sheet.hyperlinks,
       frozenRows: sheet.frozenRows,
       frozenCols: sheet.frozenCols,
+      cfBars: cfBars,
+      cfIcons: cfIcons,
+      cfHidden: cfHidden,
     );
     for (var m = 0; m < sheet.merges.length; m++) {
       final mr = sheet.merges[m];
@@ -526,6 +597,9 @@ class XlsxSheetIndex {
       hyperlinks: sheet.hyperlinks,
       frozenRows: sheet.frozenRows,
       frozenCols: sheet.frozenCols,
+      cfBars: cfBars,
+      cfIcons: cfIcons,
+      cfHidden: cfHidden,
     );
   }
 
@@ -622,6 +696,31 @@ class XlsxSheetIndex {
       case XlsxBorderStyle.thick:
       case XlsxBorderStyle.double:
         return 2.25;
+    }
+  }
+
+  /// A cell value for conditional formats: number, string, bool or null.
+  static Object? _cfValue(XlsxCell? cell, XlsxWorkbook wb) {
+    if (cell == null) return null;
+    switch (cell.type) {
+      case 's':
+        final idx = int.tryParse(cell.rawValue ?? '');
+        if (idx != null && idx >= 0 && idx < wb.sharedStrings.length) {
+          return wb.sharedStrings[idx];
+        }
+        return cell.rawValue;
+      case 'inlineStr':
+      case 'str':
+        return cell.inlineText ?? cell.rawValue;
+      case 'b':
+        return cell.rawValue == '1';
+      case 'e':
+        return null;
+      default:
+        if (cell.inlineText != null) return cell.inlineText;
+        final raw = cell.rawValue;
+        if (raw == null || raw.isEmpty) return null;
+        return double.tryParse(raw) ?? raw;
     }
   }
 

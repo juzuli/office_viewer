@@ -8,6 +8,7 @@ import '../../paint/display_list_painter.dart';
 import '../../paint/image_store.dart';
 import '../../paint/prepared_part.dart';
 import '../../paint/ui_scheduler.dart';
+import 'xlsx_conditional.dart';
 import 'xlsx_sheet_index.dart';
 import 'xlsx_styles.dart';
 
@@ -266,6 +267,17 @@ class XlsxTilePainter {
       _fillCell(canvas, _mergeRect(m), st, fill);
     }
 
+    // Data bars of conditional formats, over the fills.
+    if (index.cfBars.isNotEmpty) {
+      for (final (k, row, col, left) in cells) {
+        final bar = index.cfBars[k];
+        if (bar == null || left) continue;
+        final r = _rect(col, row);
+        if (r.width <= 4 || r.height <= 3) continue;
+        _dataBar(canvas, r, bar);
+      }
+    }
+
     // Pass 2: computed gridlines over the painted grid.
     if (index.showGridLines) _paintGrid(canvas, region);
 
@@ -285,9 +297,21 @@ class XlsxTilePainter {
       _borders(canvas, _mergeRect(m), index.styles[index.styleIds[k]]);
     }
 
+    // Icons of conditional formats.
+    if (index.cfIcons.isNotEmpty) {
+      for (final (k, row, col, left) in cells) {
+        final icon = index.cfIcons[k];
+        if (icon == null || left) continue;
+        final r = _rect(col, row);
+        if (r.width <= 0 || r.height <= 0) continue;
+        _icon(canvas, r, icon);
+      }
+    }
+
     // Pass 4: text.
     for (final (k, row, col, _) in cells) {
       if (index.texts[k].isEmpty ||
+          index.cfHidden.contains(k) ||
           index.flags[k] & CellFlag.covered != 0 ||
           index.mergeAnchors.containsKey(XlsxSheetIndex.anchorKey(col, row))) {
         continue;
@@ -349,6 +373,111 @@ class XlsxTilePainter {
         ui.Offset(index.colLeft(c0), y),
         ui.Offset(math.min(right, index.colLeft(c1 + 1)), y),
         p,
+      );
+    }
+  }
+
+  void _dataBar(ui.Canvas canvas, ui.Rect cell, CfBar bar) {
+    final r = ui.Rect.fromLTWH(
+      cell.left + 1,
+      cell.top + 1.5,
+      math.max(1.0, (cell.width - 2) * bar.fraction),
+      cell.height - 3,
+    );
+    final p = ui.Paint();
+    if (bar.gradient) {
+      p.shader = ui.Gradient.linear(r.centerLeft, r.centerRight, [
+        bar.color,
+        bar.color.withValues(alpha: 0.25),
+      ]);
+    } else {
+      p.color = bar.color;
+    }
+    canvas.drawRect(r, p);
+    if (!bar.gradient) return;
+    // Excel draws a solid border in the bar colour on gradient bars.
+    canvas.drawRect(
+      r.deflate(0.25),
+      ui.Paint()
+        ..color = bar.color
+        ..style = ui.PaintingStyle.stroke
+        ..strokeWidth = 0.5,
+    );
+  }
+
+  static double _iconSize(ui.Rect cell) =>
+      math.max(6.0, math.min(11.0, cell.height - 4));
+
+  static const _iconColors = [
+    ui.Color(0xFFE15759), // red
+    ui.Color(0xFFF28E2B), // orange
+    ui.Color(0xFFF2C037), // yellow
+    ui.Color(0xFF9BC24E), // light green
+    ui.Color(0xFF4EA24A), // green
+  ];
+
+  /// The palette of an icon set of [count] icons, lowest first.
+  static ui.Color _iconColor(int index, int count) {
+    final list = switch (count) {
+      3 => const [0, 2, 4],
+      4 => const [0, 1, 2, 4],
+      _ => const [0, 1, 2, 3, 4],
+    };
+    return _iconColors[list[index.clamp(0, list.length - 1)]];
+  }
+
+  void _icon(ui.Canvas canvas, ui.Rect cell, CfIcon icon) {
+    final size = _iconSize(cell);
+    final c = ui.Offset(cell.left + 2 + size / 2, cell.center.dy);
+    final color = icon.family.contains('Gray')
+        ? ui.Color.lerp(
+            const ui.Color(0xFFBFBFBF),
+            const ui.Color(0xFF595959),
+            icon.index / math.max(1, icon.count - 1),
+          )!
+        : _iconColor(icon.index, icon.count);
+    final fill = ui.Paint()..color = color;
+    if (icon.family.startsWith('Arrows') ||
+        icon.family.startsWith('Triangles')) {
+      // Direction by position in the set: down ... up.
+      final steps = switch (icon.count) {
+        3 => const [180.0, 90.0, 0.0],
+        4 => const [180.0, 135.0, 45.0, 0.0],
+        _ => const [180.0, 135.0, 90.0, 45.0, 0.0],
+      };
+      final deg = steps[icon.index.clamp(0, steps.length - 1)];
+      final h = size / 2;
+      final w = size * 0.32;
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(deg * math.pi / 180);
+      canvas.drawPath(
+        ui.Path()
+          ..moveTo(0, -h)
+          ..lineTo(h * 0.95, 0)
+          ..lineTo(w, 0)
+          ..lineTo(w, h)
+          ..lineTo(-w, h)
+          ..lineTo(-w, 0)
+          ..lineTo(-h * 0.95, 0)
+          ..close(),
+        fill,
+      );
+      canvas.restore();
+      return;
+    }
+    // Traffic lights, symbols, flags, ratings...: a coloured disc.
+    canvas.drawCircle(c, size / 2 - 0.5, fill);
+    if (icon.family.startsWith('TrafficLights2') ||
+        icon.family.startsWith('Signs') ||
+        icon.family.startsWith('Symbols')) {
+      canvas.drawCircle(
+        c,
+        size / 2 - 0.5,
+        ui.Paint()
+          ..color = const ui.Color(0x66000000)
+          ..style = ui.PaintingStyle.stroke
+          ..strokeWidth = 0.5,
       );
     }
   }
@@ -491,7 +620,8 @@ class XlsxTilePainter {
     final align = _textAlign(style, flags);
     final numeric = flags & CellFlag.numeric != 0;
     // Indent moves left/right aligned text inwards.
-    final indent = style.indent * style.fontSizePt * 0.6;
+    final iconPad = index.cfIcons.containsKey(k) ? _iconSize(cell) + 3 : 0.0;
+    final indent = style.indent * style.fontSizePt * 0.6 + iconPad;
     final indented = align == ui.TextAlign.center ? 0.0 : indent;
 
     var clip = cell;

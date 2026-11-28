@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'cell_ref.dart';
+import 'xlsx_conditional.dart';
 import 'xlsx_styles.dart';
 
 /// Single parsed worksheet cell.
@@ -123,6 +124,7 @@ class XlsxSheet {
     this.frozenRows = 0,
     this.frozenCols = 0,
     this.hidden = false,
+    this.conditionalFormats = const [],
   });
 
   final int index;
@@ -150,6 +152,9 @@ class XlsxSheet {
   /// A hidden sheet. Readers leave hidden sheets out of
   /// [XlsxWorkbook.sheets] unless asked to keep them.
   final bool hidden;
+
+  /// `conditionalFormatting` blocks (XLSX only).
+  final List<XlsxCondFormat> conditionalFormats;
 
   String cellKey(int col, int row) => '${CellRef.colToLetters(col)}${row + 1}';
 }
