@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/office/office_internals.dart';
-import 'package:office_viewer/src/engines/office/fonts/font_families.dart';
 import 'package:office_viewer/src/engines/office/ooxml/docx/docx_model.dart';
 import 'package:office_viewer/src/engines/office/text/encoding.dart';
 import 'package:office_viewer/src/engines/office/text/txt_reader.dart';

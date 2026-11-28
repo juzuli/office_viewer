@@ -4,9 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/office/office_internals.dart';
-import 'package:office_viewer/src/engines/office/limits.dart';
-import 'package:office_viewer/src/engines/office/ooxml/xlsx/xlsx_models.dart';
-import 'package:office_viewer/src/engines/office/ooxml/xlsx/xlsx_styles.dart';
 import 'package:office_viewer/src/engines/office/text/csv_reader.dart';
 import 'package:office_viewer/src/engines/office/text/encoding.dart';
 

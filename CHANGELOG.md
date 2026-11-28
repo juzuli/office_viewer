@@ -1,3 +1,10 @@
+## Unreleased
+
+* **Text formats.** CSV / TSV (encoding and delimiter detection, RFC 4180, shown as a sheet; huge files are cut at `maxSheetCells` with a "(truncated)" name and a notice row) and plain text (`.txt`, `.text`, `.log`, monospace pages, binary data refused).
+* **Encrypted Office files open.** Password-protected DOCX / XLSX / PPTX (Standard and Agile encryption) and XLS / DOC / PPT (RC4 and RC4 CryptoAPI). Wrong password: `IncorrectPasswordError`; Excel's `VelvetSweatshop` password is tried silently; IRM and extensible encryption stay `EncryptionUnsupportedError`. Key derivation runs in the worker isolate, which is killed when the open is cancelled.
+* **OpenDocument.** `.odt` (text), `.ods` (spreadsheets) and `.odp` (presentations) open through pure-Dart readers that feed the DOCX / XLSX / PPTX pipelines. Encrypted OpenDocument files are `EncryptionUnsupportedError`.
+* Office handles expose reader `warnings`. Details in [docs/formats-p8.md](docs/formats-p8.md).
+
 ## 0.1.0
 
 The one-package rewrite ([roadmap](docs/roadmap-0.1.md)). **Breaking.** Migration guide: [docs/migration-0.1.md](docs/migration-0.1.md).
