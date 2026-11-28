@@ -33,12 +33,29 @@ class OfficePasswordPrompt extends StatefulWidget {
 
 class _OfficePasswordPromptState extends State<OfficePasswordPrompt> {
   final TextEditingController _field = TextEditingController();
+  final FocusNode _focus = FocusNode();
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusSoon();
+  }
 
   @override
   void dispose() {
     _field.dispose();
+    _focus.dispose();
     super.dispose();
+  }
+
+  /// `TextField.autofocus` applies only when nothing in the scope has focus
+  /// (the document view usually does), and the field drops focus while it is
+  /// disabled for an attempt. Ask explicitly so the user can type at once.
+  void _focusSoon() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
   }
 
   Future<void> _submit() async {
@@ -49,7 +66,11 @@ class _OfficePasswordPromptState extends State<OfficePasswordPrompt> {
     try {
       await widget.onUnlock(password);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      // Still here means the attempt failed: ready the field for another.
+      if (mounted) {
+        setState(() => _busy = false);
+        _focusSoon();
+      }
     }
   }
 
@@ -80,6 +101,7 @@ class _OfficePasswordPromptState extends State<OfficePasswordPrompt> {
               const SizedBox(height: 16),
               TextField(
                 controller: _field,
+                focusNode: _focus,
                 obscureText: true,
                 autofocus: true,
                 enabled: !_busy,

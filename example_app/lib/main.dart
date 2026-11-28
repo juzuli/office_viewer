@@ -407,7 +407,8 @@ class _PartBar extends StatelessWidget {
                         child: Text(
                           [
                             '${p.index + 1} of ${parts.length}',
-                            if (p.kind != PartKind.page && p.name != null)
+                            // Sheet names say something; "Slide 3" does not.
+                            if (p.kind == PartKind.sheet && p.name != null)
                               p.name!,
                           ].join(' · '),
                           maxLines: 1,

@@ -119,6 +119,41 @@ void main() {
       expect(c.status, isA<LoadReady>());
     });
 
+    testWidgets('the prompt field is focused, and again after a wrong one', (
+      tester,
+    ) async {
+      final c = _controller(
+        FakeOfficeEngine(requiredPassword: 'pw', partCount: 1),
+      );
+      await _show(
+        tester,
+        c,
+        // The document view holds focus, so `autofocus` alone would not
+        // reach the field.
+        view: OfficeDocumentView(controller: c, autofocus: true),
+      );
+      await _load(tester, c);
+      await tester.pump();
+      EditableText field() =>
+          tester.widget<EditableText>(find.byType(EditableText));
+      expect(field().focusNode.hasFocus, isTrue);
+
+      // Typing a wrong password and pressing Enter disables the field while
+      // the attempt runs (which drops focus); it must come back.
+      await tester.enterText(find.byType(TextField), 'nope');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.text('That password did not work. Try again.'),
+        findsOneWidget,
+      );
+      expect(field().focusNode.hasFocus, isTrue);
+    });
+
     testWidgets('Cancel in the prompt fails with a retryable error', (
       tester,
     ) async {
