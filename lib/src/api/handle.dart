@@ -85,6 +85,11 @@ abstract class OfficeDocumentHandle {
     CancellationToken? cancel,
   }) => defaultSearch(this, query, startPart: startPart, cancel: cancel);
 
+  /// False when the document forbids copying its text (a PDF with the
+  /// no-copy permission). Text is still extracted, so search and highlighting
+  /// work; the viewer's copy action honours this flag.
+  bool get canCopyText => true;
+
   /// The links of part [part].
   Future<List<PartLink>> loadLinks(int part) async => const [];
 

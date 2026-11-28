@@ -11,6 +11,30 @@ import '../../paint/text_layout.dart';
 import 'docx_model.dart';
 import 'docx_table_layout.dart';
 
+/// Where a bookmark landed: page index and y in page points.
+class DocAnchor {
+  const DocAnchor(this.page, this.y);
+
+  final int page;
+  final double y;
+}
+
+/// A heading found while paginating (the outline), with where it landed.
+class DocHeading {
+  const DocHeading({
+    required this.level,
+    required this.title,
+    required this.page,
+    required this.y,
+  });
+
+  /// 0-based nesting level (0 = top-level heading).
+  final int level;
+  final String title;
+  final int page;
+  final double y;
+}
+
 /// Progressive DOCX pagination (UI isolate: it measures text with real
 /// paragraphs).
 ///
@@ -33,6 +57,14 @@ class DocxPaginator {
 
   /// Pages produced so far (the last one may still be filling).
   final List<PageContent> pages = [];
+
+  /// Bookmark name -> where it landed (filled as pagination proceeds).
+  final Map<String, DocAnchor> anchors = {};
+
+  /// Headings in document order (filled as pagination proceeds).
+  final List<DocHeading> headings = [];
+
+  DocParagraph? _pendingAnchors;
 
   int _bi = 0;
   int _sectionIndex = 0;
@@ -393,9 +425,32 @@ class DocxPaginator {
     return b is DocParagraph ? b : null;
   }
 
+  /// Records the bookmarks and the heading of the paragraph being placed at
+  /// the current position (called when its first content lands).
+  void _flushAnchors() {
+    final p = _pendingAnchors;
+    if (p == null) return;
+    _pendingAnchors = null;
+    for (final name in p.bookmarks) {
+      anchors.putIfAbsent(name, () => DocAnchor(_page.index, _y));
+    }
+    final level = p.outlineLevel;
+    if (level != null) {
+      final title = p.plainText;
+      if (title.isNotEmpty) {
+        headings.add(
+          DocHeading(level: level, title: title, page: _page.index, y: _y),
+        );
+      }
+    }
+  }
+
   void _paragraph(DocParagraph p) {
     _beginContent();
     if (p.pageBreakBefore) _breakPageIfNeeded();
+    _pendingAnchors = (p.bookmarks.isEmpty && p.outlineLevel == null)
+        ? null
+        : p;
 
     final suppressBefore = _contextualSuppress(_prevParagraph, p);
     if (!suppressBefore) _y += p.paraStyle.spaceBeforePt;
@@ -422,6 +477,7 @@ class DocxPaginator {
       }
     }
 
+    _flushAnchors();
     final pageBreakOnly = sawBreak && !emitted;
     if (!pageBreakOnly) {
       final borderW = p.paraStyle.borderBottomWidthPt;
@@ -523,6 +579,7 @@ class DocxPaginator {
         para = built.para;
       }
       final whole = i == 0 && k == n;
+      _flushAnchors();
       final box = ui.Rect.fromLTWH(left, _y, width, sum);
       _page.ops.add(
         TextOp(
@@ -674,6 +731,14 @@ class DocxPaginator {
 
     if (_y + rowH > _bottom && _pageHasBody) _newPage();
     final top = _y;
+    for (final rc in cells) {
+      for (final b in rc.cell.blocks) {
+        if (b is! DocParagraph) continue;
+        for (final name in b.bookmarks) {
+          anchors.putIfAbsent(name, () => DocAnchor(_page.index, top));
+        }
+      }
+    }
     final inRow = <DocTableLayoutCell>[];
     for (final (rc, paras, _) in prepared) {
       final x = left + _span(widths, 0, rc.col);

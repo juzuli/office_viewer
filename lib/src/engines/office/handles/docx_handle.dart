@@ -1,10 +1,18 @@
 import 'dart:async';
 
+import 'dart:ui' show Offset;
+
 import '../../../api/cancellation.dart';
 import '../../../api/handle.dart';
+import '../../../api/links.dart';
+import '../../../api/outline.dart';
 import '../../../api/parts.dart';
 import '../../../api/tiles.dart';
 import '../../../format.dart';
+import '../extract/link_targets.dart';
+import '../extract/outline_builder.dart';
+import '../extract/text_extractor.dart';
+import '../model/display_list.dart';
 import '../ooxml/docx/docx_model.dart';
 import '../ooxml/docx/docx_paginator.dart';
 import '../paint/prepared_part.dart';
@@ -49,7 +57,65 @@ class DocxHandle extends OfficeSuiteHandle {
   Set<OfficeCapability> get capabilities => const {
     OfficeCapability.cancellation,
     OfficeCapability.progressiveParts,
+    OfficeCapability.text,
+    OfficeCapability.links,
+    OfficeCapability.outline,
   };
+
+  @override
+  Future<ExtractedPart?> extractPart(int index) {
+    // Only final pages are extracted; the page still filling is not a part.
+    if (index < 0 || index >= paginator.pages.length) {
+      return Future.value(null);
+    }
+    final page = paginator.pages[index];
+    return DisplayListExtractor.extract(
+      partIndex: index,
+      // A snapshot: the finalize pass may patch ops (NUMPAGES) meanwhile.
+      display: DisplayList(ops: List.of(page.ops), size: page.size),
+      fonts: fonts,
+      sortByTop: true,
+    );
+  }
+
+  @override
+  LinkTarget? resolveLink(String raw, int index) {
+    if (raw.startsWith('#') && !raw.startsWith('#slide:')) {
+      final name = raw.substring(1);
+      final anchor = paginator.anchors[name];
+      if (anchor != null && anchor.page < parts.length) {
+        return PartTarget(anchor.page, position: Offset(0, anchor.y));
+      }
+      // Not paginated that far yet: resolved on demand.
+      return name.isEmpty ? null : NamedTarget(name);
+    }
+    return linkTargetFromRaw(raw);
+  }
+
+  @override
+  Future<PartTarget?> resolveNamedTarget(String name) async {
+    // A bookmark may sit on a page that is not paginated yet.
+    await whenFinal;
+    if (isClosed) return null;
+    final anchor = paginator.anchors[name];
+    if (anchor == null || anchor.page >= parts.length) return null;
+    return PartTarget(anchor.page, position: Offset(0, anchor.y));
+  }
+
+  @override
+  Future<List<OutlineNode>> loadOutline() async {
+    await whenFinal;
+    if (isClosed) return const [];
+    return buildOutlineTree([
+      for (final h in paginator.headings)
+        if (h.page < parts.length)
+          (
+            level: h.level,
+            title: h.title,
+            target: PartTarget(h.page, position: Offset(0, h.y)),
+          ),
+    ]);
+  }
 
   @override
   List<PartInfo> get parts => _parts;
@@ -127,6 +193,7 @@ class DocxHandle extends OfficeSuiteHandle {
         next[i] = _info(i);
         changed.add(i);
         preparedParts.remove(i); // its content changed
+        invalidateExtracted(i);
       }
     }
     if (final_ && paginator.pages.length > next.length) {

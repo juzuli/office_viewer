@@ -414,12 +414,18 @@ class DocxParser {
     numId ??= paraProps.numId;
     ilvl ??= paraProps.ilvl ?? (numId != null ? 0 : null);
     final runs = <DocRun>[];
+    final bookmarks = <String>[];
 
     void collect(XmlElement parent, String? link) {
       for (final child in parent.childElements) {
         final local = child.name.local;
         if (local == 'pPr') continue;
-        if (local == 'r') {
+        if (local == 'bookmarkStart') {
+          final name = docxAttr(child, 'name');
+          if (name != null && name.isNotEmpty && bookmarks.length < 64) {
+            bookmarks.add(name);
+          }
+        } else if (local == 'r') {
           final parsed = _parseRun(
             child,
             sheet,
@@ -458,6 +464,8 @@ class DocxParser {
       numId: numId,
       ilvl: ilvl,
       pageBreakBefore: pageBreakBefore,
+      outlineLevel: paraProps.outlineLevel,
+      bookmarks: bookmarks,
     );
   }
 

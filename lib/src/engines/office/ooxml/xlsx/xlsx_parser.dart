@@ -240,12 +240,14 @@ class XlsxParser {
     var cellCount = 0;
     var truncated = false;
     String? drawingRid;
+    final hyperlinks = <XlsxHyperlink>[];
 
     try {
       final doc = XmlDocument.parse(xml);
       XmlElement? sheetData;
       XmlElement? mergeCellsEl;
       XmlElement? colsEl;
+      XmlElement? hyperlinksEl;
 
       for (final el in doc.descendants.whereType<XmlElement>()) {
         switch (el.name.local) {
@@ -257,7 +259,13 @@ class XlsxParser {
             colsEl ??= el;
           case 'drawing':
             drawingRid ??= _relationshipId(el);
+          case 'hyperlinks':
+            hyperlinksEl ??= el;
         }
+      }
+
+      if (hyperlinksEl != null) {
+        _parseHyperlinks(package, entry.partPath, hyperlinksEl, hyperlinks);
       }
 
       // `dimension` is advisory and often bogus (e.g. A1:XFD1048576), so the
@@ -423,7 +431,45 @@ class XlsxParser {
       rowHeights: rowHeights,
       charts: charts,
       truncated: truncated,
+      hyperlinks: hyperlinks,
     );
+  }
+
+  /// `<hyperlinks>`: an external target through the sheet's relationships
+  /// (`r:id`) and/or an in-workbook `location` (`Sheet2!A1`).
+  static void _parseHyperlinks(
+    PackageReader package,
+    String sheetPath,
+    XmlElement el,
+    List<XlsxHyperlink> out,
+  ) {
+    Relationships? rels;
+    for (final h in el.childElements) {
+      if (h.name.local != 'hyperlink') continue;
+      if (out.length >= 10000) break;
+      final range = CellRange.parseRef(h.getAttribute('ref'));
+      if (range == null) continue;
+      String? target;
+      final rid = _relationshipId(h);
+      if (rid != null) {
+        rels ??= package.relationshipsForPart(sheetPath);
+        final r = rels.byId(rid);
+        if (r != null && r.external) target = r.target;
+      }
+      final location = h.getAttribute('location');
+      if (target == null && (location == null || location.isEmpty)) continue;
+      out.add(
+        XlsxHyperlink(
+          minCol: range.minCol,
+          minRow: range.minRow,
+          maxCol: range.maxCol,
+          maxRow: range.maxRow,
+          target: target,
+          location: location == null || location.isEmpty ? null : location,
+          display: h.getAttribute('display'),
+        ),
+      );
+    }
   }
 
   static CellRange _growRange(CellRange? current, int col, int row) =>

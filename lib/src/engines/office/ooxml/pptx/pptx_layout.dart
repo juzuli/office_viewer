@@ -6,6 +6,7 @@ import '../../model/path_data.dart';
 import '../../model/style.dart';
 import '../../model/part_content.dart';
 import '../../model/text_block.dart';
+import '../../extract/text_extractor.dart' show ShapeLink;
 import '../drawing/charts/chart_model.dart';
 import '../drawing/shapes.dart';
 import '../theme/theme.dart';
@@ -34,13 +35,43 @@ class PptxLayout {
     final ops = <DisplayOp>[];
     final bg = merged.backgroundFill?.color ?? const Color(0xFFFFFFFF);
     ops.add(FillRectOp(Rect.fromLTWH(0, 0, size.width, size.height), bg));
+    final links = <ShapeLink>[];
     for (final node in merged.shapes) {
-      _emitNode(ops, node, node.transform, theme, topLevel: true);
+      _emitNode(ops, node, node.transform, theme, links, topLevel: true);
     }
     return SlideContent(
       display: DisplayList(ops: ops, size: size),
       name: merged.name,
+      title: _title(merged.shapes),
+      links: links,
     );
+  }
+
+  /// The text of the first title placeholder (`title` / `ctrTitle`), or null.
+  String? _title(List<PptxShapeNode> nodes) {
+    for (final n in nodes) {
+      switch (n) {
+        case PptxShape(:final placeholderType, :final textBody):
+          if ((placeholderType == 'title' || placeholderType == 'ctrTitle') &&
+              textBody != null) {
+            final text = textBody.paragraphs
+                .map((p) => p.runs.map((r) => r.text).join())
+                .where((t) => t.trim().isNotEmpty)
+                .join(' ')
+                .replaceAll(RegExp(r'\s+'), ' ')
+                .trim();
+            if (text.isNotEmpty) return text;
+          }
+        case PptxGroup(:final children):
+          final t = _title(children);
+          if (t != null) return t;
+        case PptxPicture():
+        case PptxTable():
+        case PptxChart():
+          break;
+      }
+    }
+    return null;
   }
 
   /// Emits [node] placed by [xfrm]. A top-level node uses its own transform;
@@ -49,18 +80,21 @@ class PptxLayout {
     List<DisplayOp> out,
     PptxShapeNode node,
     ShapeTransform xfrm,
-    OfficeTheme theme, {
+    OfficeTheme theme,
+    List<ShapeLink> links, {
     bool topLevel = false,
   }) {
     switch (node) {
       case PptxGroup():
         final children = <DisplayOp>[];
+        final inner = <ShapeLink>[];
         for (final child in node.children) {
           _emitNode(
             children,
             child,
             _childTransformInGroup(child.transform, xfrm),
             theme,
+            inner,
           );
         }
         if (children.isEmpty) return;
@@ -72,9 +106,24 @@ class PptxLayout {
             children: children,
           ),
         );
+        for (final l in inner) {
+          links.add(ShapeLink(transformBounds(m, l.rect), l.target));
+        }
       case PptxShape():
         if (node.hidden) return;
         _emitShape(out, node, xfrm);
+        final target = node.hyperlink;
+        if (target != null && xfrm.width > 0 && xfrm.height > 0) {
+          links.add(
+            ShapeLink(
+              transformBounds(
+                transformMatrixFor(xfrm),
+                Rect.fromLTWH(0, 0, xfrm.width, xfrm.height),
+              ),
+              target,
+            ),
+          );
+        }
       case PptxPicture():
         out.add(
           ImageOp(image: ImageRef(node.imagePartPath), dst: xfrm.boundsRect),
@@ -164,9 +213,14 @@ class PptxLayout {
       final raw = para.runs.map((r) => r.text).join();
       if (raw.trim().isEmpty) continue;
       final runs = <StyledRun>[];
+      final links = <LinkSpan>[];
       var at = 0;
       for (final r in para.runs) {
         if (r.text.isEmpty) continue;
+        final link = r.link;
+        if (link != null) {
+          links.add(LinkSpan(start: at, end: at + r.text.length, target: link));
+        }
         runs.add(
           StyledRun(
             start: at,
@@ -187,6 +241,7 @@ class PptxLayout {
         TextPara(
           text: raw,
           runs: runs,
+          links: links,
           style: para.style.copyWith(
             indentLeftPt: indent,
             spaceAfterPt: para.style.spaceAfterPt > 0

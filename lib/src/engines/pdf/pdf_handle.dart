@@ -85,6 +85,7 @@ class PdfDocumentHandle extends OfficeDocumentHandle {
   /// extracted (search and highlighting work); the copy action of the viewer
   /// must honour this flag. True for documents without restrictions and for
   /// render-only documents (there is no text to copy then).
+  @override
   bool get canCopyText => _structure?.canCopyText ?? true;
 
   /// Whether the Dart layer provides `text`, `links` and `outline` for this

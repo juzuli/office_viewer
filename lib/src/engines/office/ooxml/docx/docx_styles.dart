@@ -66,6 +66,7 @@ class DocxParaStyleProps {
     this.borderBottomSzEighthPt,
     this.borderBottomSpacePt,
     this.pStyleForRun,
+    this.outlineLevel,
   });
 
   final TextAlign? alignment;
@@ -86,6 +87,10 @@ class DocxParaStyleProps {
   final double? borderBottomSpacePt;
   final DocxCharStyleProps? pStyleForRun;
 
+  /// 0-based outline level (`w:outlineLvl`, or the built-in `heading N` style
+  /// name): 0 is a top-level heading. Null: body text.
+  final int? outlineLevel;
+
   DocxParaStyleProps merge(DocxParaStyleProps other) => DocxParaStyleProps(
     alignment: other.alignment ?? alignment,
     spaceBeforeTwip: other.spaceBeforeTwip ?? spaceBeforeTwip,
@@ -105,6 +110,7 @@ class DocxParaStyleProps {
     pStyleForRun: other.pStyleForRun != null
         ? (pStyleForRun?.merge(other.pStyleForRun!) ?? other.pStyleForRun)
         : pStyleForRun,
+    outlineLevel: other.outlineLevel ?? outlineLevel,
   );
 }
 
@@ -204,6 +210,16 @@ class DocxStyleSheet {
         final pPr = docxChild(el, 'pPr');
         if (pPr != null) {
           para = _parseParaProps(pPr, resolver, theme.fontScheme, null);
+        }
+        if (type == 'paragraph' && para.outlineLevel == null) {
+          // Style ids are localised ("berschrift1"); the built-in style
+          // *name* is always "heading N".
+          final level = headingLevelFromStyleName(
+            docxAttr(docxChild(el, 'name'), 'val'),
+          );
+          if (level != null) {
+            para = para.merge(DocxParaStyleProps(outlineLevel: level));
+          }
         }
         final rPr = docxChild(el, 'rPr');
         if (rPr != null) {
@@ -464,7 +480,24 @@ DocxParaStyleProps _parseParaProps(
     borderBottomSzEighthPt: borderBottomSz,
     borderBottomSpacePt: borderBottomSpace,
     pStyleForRun: linkRun,
+    outlineLevel: _outlineLevel(
+      docxIntAttr(docxChild(pPr, 'outlineLvl'), 'val'),
+    ),
   );
+}
+
+/// `w:outlineLvl` is 0-8 for headings and 9 for body text.
+int? _outlineLevel(int? v) => v == null || v < 0 || v > 8 ? null : v;
+
+/// The 0-based heading level of a built-in style *name* (`heading 1`,
+/// `Heading 2`), or null for any other name.
+int? headingLevelFromStyleName(String? name) {
+  if (name == null) return null;
+  final m = RegExp(
+    r'^heading\s*([1-9])$',
+    caseSensitive: false,
+  ).firstMatch(name.trim());
+  return m == null ? null : int.parse(m.group(1)!) - 1;
 }
 
 DocTableBorders _parseTableBorders(

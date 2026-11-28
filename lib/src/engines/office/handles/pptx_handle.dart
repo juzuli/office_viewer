@@ -1,7 +1,10 @@
 import '../../../api/cancellation.dart';
+import '../../../api/links.dart';
+import '../../../api/outline.dart';
 import '../../../api/parts.dart';
 import '../../../api/tiles.dart';
 import '../../../format.dart';
+import '../extract/text_extractor.dart';
 import '../model/part_content.dart';
 import '../paint/prepared_part.dart';
 import 'handle_base.dart';
@@ -30,6 +33,24 @@ class PptxHandle extends OfficeSuiteHandle {
 
   @override
   final List<PartInfo> parts;
+
+  @override
+  Future<ExtractedPart?> extractPart(int index) => DisplayListExtractor.extract(
+    partIndex: index,
+    display: slides[index].display,
+    fonts: fonts,
+    shapeLinks: slides[index].links,
+  );
+
+  /// The deck as a flat outline: each slide's title (or its name).
+  @override
+  Future<List<OutlineNode>> loadOutline() async => [
+    for (var i = 0; i < slides.length; i++)
+      OutlineNode(
+        title: slides[i].title ?? slides[i].name ?? 'Slide ${i + 1}',
+        target: PartTarget(i),
+      ),
+  ];
 
   /// The prepared state of slide [index] if it is cached (tests).
   PreparedPart? preparedPartOrNull(int index) => preparedParts.peek(index);

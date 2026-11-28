@@ -192,6 +192,7 @@ class _DocBuilder {
   late final FcRuns chpx;
   late final FcRuns papx;
   late StyleSheet styles;
+  List<Bookmark> _bookmarks = const [];
   late FontTable fonts;
   late ListTables lists;
   late DocxNumbering numbering;
@@ -297,6 +298,8 @@ class _DocBuilder {
       fib.pair(FibPair.plcfBkf),
       fib.pair(FibPair.plcfBkl),
     );
+
+    _bookmarks = bookmarks;
 
     // The body.
     final body = _blocks(0, mainEnd, main: true);
@@ -838,7 +841,19 @@ class _DocBuilder {
     }
 
     final ilfo = pap.ilfo;
+    var outline = pap.outlineLevel;
+    if (outline != null && (outline < 0 || outline > 8)) outline = null;
+    outline ??= headingLevelFromStyleName(styles[istd]?.name);
+    List<String> marks = const [];
+    if (_bookmarks.isNotEmpty) {
+      marks = [
+        for (final bm in _bookmarks)
+          if (bm.startCp >= a && bm.startCp <= term) bm.name,
+      ];
+    }
     return DocParagraph(
+      outlineLevel: outline,
+      bookmarks: marks,
       runs: runs,
       pStyleId: styles[istd]?.styleId,
       paraStyle: _paraStyle(pap),
