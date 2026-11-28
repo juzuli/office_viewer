@@ -14,6 +14,7 @@ import '../model/display_list.dart';
 import '../model/part_content.dart';
 import '../ooxml/docx/docx_model.dart';
 import '../ooxml/docx/docx_parser.dart';
+import '../legacy/doc/doc_to_ir.dart';
 import '../legacy/xls/xls_to_ir.dart';
 import '../ooxml/opc/encrypted_detector.dart';
 import '../ooxml/opc/package_reader.dart';
@@ -233,10 +234,14 @@ OpenOutcome _openCfb(Uint8List bytes, OpenJob job) {
         OfficeFormat.xls,
       );
     case CfbKind.word97:
-      return const OpenFailure(
-        'mismatch',
-        'This is a legacy Word document (.doc), not an OOXML package.',
-        actualFormat: OfficeFormat.doc,
+      final doc = DocReader(limits: job.limits).readCfb(cfb);
+      final images = doc.imageZip();
+      return _buildDocxFrom(
+        doc.document,
+        images == null
+            ? ZipIndex.empty(limits: job.limits)
+            : ZipIndex.parse(images, limits: job.limits),
+        OfficeFormat.doc,
       );
     case CfbKind.powerPoint97:
       return const OpenFailure(
@@ -367,8 +372,15 @@ void _addFamilies(Set<String> out, TextBlock block) {
   }
 }
 
-OpenSuccess _buildDocx(PackageReader package, ZipIndex zip) {
-  final doc = const DocxParser().parse(package);
+OpenSuccess _buildDocx(PackageReader package, ZipIndex zip) =>
+    _buildDocxFrom(const DocxParser().parse(package), zip, OfficeFormat.docx);
+
+/// Turns a document IR (OOXML or legacy DOC) into the DOCX open result.
+OpenSuccess _buildDocxFrom(
+  DocxDocument doc,
+  ZipIndex zip,
+  OfficeFormat format,
+) {
   final families = <String>{};
   void runs(List<DocBodyBlock> blocks) {
     for (final b in blocks) {
@@ -402,7 +414,7 @@ OpenSuccess _buildDocx(PackageReader package, ZipIndex zip) {
   }
   if (families.isEmpty) families.add(BundledFonts.sans);
   return OpenSuccess(
-    format: OfficeFormat.docx,
+    format: format,
     zip: zip,
     families: families,
     warnings: doc.warnings,

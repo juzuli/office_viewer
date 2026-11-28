@@ -20,7 +20,7 @@ void main() {
     });
 
     test(
-      'OfficeSuiteEngine claims OOXML and legacy XLS (DOC/PPT come later)',
+      'OfficeSuiteEngine claims OOXML and legacy XLS/DOC (PPT comes later)',
       () {
         final e = OfficeSuiteEngine();
         expect(e, isA<OfficeEngine>());
@@ -30,9 +30,10 @@ void main() {
           OfficeFormat.xlsx,
           OfficeFormat.pptx,
           OfficeFormat.xls,
+          OfficeFormat.doc,
         });
         expect(e.supports(OfficeFormat.xls), isTrue);
-        expect(e.supports(OfficeFormat.doc), isFalse);
+        expect(e.supports(OfficeFormat.doc), isTrue);
         expect(e.supports(OfficeFormat.ppt), isFalse);
         expect(e.supports(OfficeFormat.pdf), isFalse);
       },
@@ -42,28 +43,22 @@ void main() {
   group('OfficeSuiteEngine open errors', () {
     final engine = OfficeSuiteEngine();
 
-    test(
-      'legacy Word and PowerPoint files are a FormatMismatchError naming the '
-      'real format',
-      () async {
-        for (final (name, format) in [
-          ('sample.doc', OfficeFormat.doc),
-          ('sample.ppt', OfficeFormat.ppt),
-        ]) {
-          await expectLater(
-            engine.open(DocumentSource.file('test/fixtures/legacy/$name')),
-            throwsA(
-              isA<FormatMismatchError>().having(
-                (e) => e.actual,
-                'actual',
-                format,
-              ),
+    test('a legacy PowerPoint file is a FormatMismatchError naming the real '
+        'format', () async {
+      for (final (name, format) in [('sample.ppt', OfficeFormat.ppt)]) {
+        await expectLater(
+          engine.open(DocumentSource.file('test/fixtures/legacy/$name')),
+          throwsA(
+            isA<FormatMismatchError>().having(
+              (e) => e.actual,
+              'actual',
+              format,
             ),
-            reason: name,
-          );
-        }
-      },
-    );
+          ),
+          reason: name,
+        );
+      }
+    });
 
     test('a legacy Excel file opens, whatever its extension says', () async {
       for (final name in ['sample.xls', 'sample.bin', 'sample.xlsx']) {
@@ -80,7 +75,7 @@ void main() {
     });
 
     test(
-      'through the registry: XLS opens, DOC and PPT are still unsupported',
+      'through the registry: XLS and DOC open, PPT is still unsupported',
       () async {
         final reg = OfficeEngineRegistry.withDefaults();
         final handle = await reg.open(
@@ -88,7 +83,12 @@ void main() {
         );
         expect(handle.format, OfficeFormat.xls);
         await handle.close();
-        for (final ext in ['doc', 'ppt']) {
+        final doc = await reg.open(
+          const DocumentSource.file('test/fixtures/legacy/sample.doc'),
+        );
+        expect(doc.format, OfficeFormat.doc);
+        await doc.close();
+        for (final ext in ['ppt']) {
           await expectLater(
             reg.open(DocumentSource.file('test/fixtures/legacy/sample.$ext')),
             throwsA(

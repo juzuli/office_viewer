@@ -53,16 +53,11 @@ void main() {
       expect(_open(irm), throwsA(isA<EncryptionUnsupportedError>()));
     });
 
-    test('Word and PowerPoint compound files name their real format', () {
+    test('PowerPoint compound files name their real format', () {
+      // A Word compound file is read as DOC (a damaged one is corrupt).
       expect(
         _open(buildCfbFile({'WordDocument': _pattern(50)}), name: 'a.xls'),
-        throwsA(
-          isA<FormatMismatchError>().having(
-            (e) => e.actual,
-            'actual',
-            OfficeFormat.doc,
-          ),
-        ),
+        throwsA(isA<CorruptDocumentError>()),
       );
       expect(
         _open(
