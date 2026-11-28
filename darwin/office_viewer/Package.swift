@@ -6,7 +6,8 @@ import PackageDescription
 let package = Package(
     name: "office_viewer",
     platforms: [
-        .iOS("15.0")
+        .iOS("15.0"),
+        .macOS("10.15")
     ],
     products: [
         .library(name: "office-viewer", targets: ["office_viewer"])

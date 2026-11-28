@@ -5,7 +5,9 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/office/office_engine.dart';
-import 'package:office_viewer/src/engines/pdf/pdfrx_adapter.dart';
+import 'package:office_viewer/src/engines/pdf/pdf_engine.dart';
+
+import 'pdf/fake_pdf_backend.dart';
 
 void main() {
   group('built-in engines extend the public base classes', () {
@@ -156,7 +158,13 @@ void main() {
     test('a pdf named .docx is opened by the PDF engine', () async {
       final bytes = await File('test/fixtures/pdf/quartz_single_a4.pdf')
           .readAsBytes();
-      final h = await reg.open(
+      final pdfReg = OfficeEngineRegistry(
+        engines: [
+          PdfEngine(backend: FakePdfBackend()),
+          OfficeSuiteEngine(),
+        ],
+      );
+      final h = await pdfReg.open(
         DocumentSource.bytes(bytes, fileName: 'misnamed.docx'),
       );
       addTearDown(h.close);

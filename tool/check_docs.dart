@@ -131,7 +131,7 @@ void main() {
 
   // --- Built-in engines ----------------------------------------------------
   const engineFiles = {
-    'PdfEngine': 'lib/src/engines/pdf/pdfrx_adapter.dart',
+    'PdfEngine': 'lib/src/engines/pdf/pdf_engine.dart',
     'OfficeSuiteEngine': 'lib/src/engines/office/office_engine.dart',
   };
   final builtInNames = _builtInClassNames(

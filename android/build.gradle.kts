@@ -52,5 +52,11 @@ kotlin {
     }
 }
 
-// No third-party native code or dependencies: the PDF render backend in later
-// phases uses only the platform's android.graphics.pdf.PdfRenderer.
+dependencies {
+    // Required by the Pigeon-generated channel code (suspend handlers). Pure
+    // Kotlin: no native code.
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+}
+
+// No third-party native code: the PDF render backend uses only the platform's
+// android.graphics.pdf.PdfRenderer.

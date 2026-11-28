@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/defaults.dart';
 import 'package:office_viewer/src/engines/office/office_engine.dart';
-import 'package:office_viewer/src/engines/pdf/pdfrx_adapter.dart';
+import 'package:office_viewer/src/engines/pdf/pdf_engine.dart';
 import 'package:office_viewer/testing.dart';
 
 class _Engine extends FakeOfficeEngine {

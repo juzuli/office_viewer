@@ -29,6 +29,7 @@ flutter:
     - assets/large_sheet.xlsx
     - assets/sample_deck.pptx
     - assets/sample.pdf
+    - assets/pdf_corpus/
     - assets/sample.doc
     - assets/sample.xls
     - assets/sample.ppt
