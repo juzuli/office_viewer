@@ -1,4 +1,4 @@
-A Flutter package to view **PDF, Word, Excel and PowerPoint** documents (including the legacy `.doc`, `.xls` and `.ppt` formats) on Android and iOS. **One package, no engine registration, no platform setup, under 3 MB added to your download.**
+A Flutter package to view **PDF, Word, Excel and PowerPoint** documents (including the legacy `.doc`, `.xls` and `.ppt` formats) on Android, iOS, macOS, Windows and the web (Linux: Office formats only). **One package, no engine registration, no platform setup, under 3 MB added to your download.**
 
 ```bash
 flutter pub add office_viewer
@@ -36,9 +36,30 @@ flutter pub add office_viewer
 |---|---|
 | Flutter | `>=3.47.0` |
 | Dart | `^3.13.0` |
-| Platforms | **Android** and **iOS** (macOS builds and runs, and is used for development and tests; it is not a release target yet) |
+| Platforms | **Android**, **iOS**, **macOS**, **Windows** and **web**; **Linux** opens the Office formats only (no PDF renderer there). See the [platform matrix](#platforms) |
 | Android `minSdk` | 21 |
 | iOS deployment target | **15.0+** |
+
+## Platforms
+
+| | Android | iOS | macOS | Windows | Web | Linux |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| **PDF** renderer | `PdfRenderer` | CoreGraphics | CoreGraphics | `Windows.Data.Pdf` | pdf.js (lazy, web-only asset) | not available |
+| **Office formats** (DOCX, XLSX, PPTX, DOC, XLS, PPT) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Documents open from | path or bytes | path or bytes | path or bytes | path or bytes | **bytes only** | path or bytes |
+| Parsing | worker isolate | worker isolate | worker isolate | worker isolate | inline, with yields | worker isolate |
+| Verified | device + emulators | compiles; not run on hardware | smoke on every sample | built by CI only | Chrome, by hand and `flutter test --platform chrome` | built by CI only |
+
+Linux has no OS PDF renderer and the package ships none, so a PDF there fails with `EngineUnavailableError('PDF rendering is not available on Linux')` and `OfficeEngineRegistry.instance.supportedExtensions` leaves `pdf` out. Register your own `OfficeEngine` for PDF if you need it (see [Engines](#engines)).
+
+### Web
+
+- **Bytes only.** A `DocumentSource.file` on the web fails with `UnsupportedFormatError('File paths are unavailable on web; use DocumentSource.bytes')`. Read the file with a picker (for example `file_picker`'s `bytes`) or `fetch` and pass `DocumentSource.bytes`.
+- **pdf.js is loaded lazily** on the first PDF open, from the package assets `assets/packages/office_viewer/assets/web/pdfjs/` (pdf.js 6.5.438, Apache-2.0). Mobile and desktop builds never contain it (declared with `platforms: [web]`); Office-only pages never download it. Serve the assets from your own origin; if a Content Security Policy or a wrong base href blocks them the open fails with an `EngineUnavailableError` that names the asset URL. If your page already defines `globalThis.pdfjsLib`, that copy is used instead.
+- **Parsing is inline.** There are no isolates on the web, so Office and PDF parsing run on the main thread with yields between stages: very large files can cause visible jank while they open. A web-worker build is not planned for 0.1.
+- **Fonts.** The bundled metric-compatible Latin, Greek and Cyrillic fonts work offline. Glyphs outside them (CJK, Arabic, ...) come from Flutter's CanvasKit fallback fonts, which it downloads from a CDN: **offline, those glyphs can show as boxes** unless your app bundles a fallback font.
+- **Offline.** Everything else is local; pdf.js is same-origin and cached by the Flutter service worker once fetched.
+- **Clipboard** access works only inside a user gesture. `flutter build web --wasm` builds and runs too.
 
 ## Support
 
@@ -64,7 +85,7 @@ How PDF passwords work everywhere: the pure-Dart PDF layer verifies the password
 
 ### Limitations
 
-- **Mobile first.** Android and iOS are the release targets. macOS builds and runs but is not tested as a product; web, Windows and Linux are not available yet.
+- **Platform maturity.** Android is the reference platform. macOS runs the full smoke on every sample. **Windows** (a C++/WinRT backend over `Windows.Data.Pdf`) and **Linux** are built by CI but have not been run by the maintainers yet; the web is verified in Chrome. See [Platforms](#platforms).
 - **OpenDocument fidelity.** ODT shows text, styles, lists, tables, images and page layout; footnotes, floating-image wrapping, columns and charts are not shown. ODS shows the text the file stores for each cell (no formula evaluation, charts or conditional formats; very large or repeated ranges are clamped to the used extent). ODP draws text boxes, pictures, tables and basic shapes (freeform paths, gradients, notes and animations are skipped). Encrypted OpenDocument files are not supported.
 - **CSV and text.** A CSV is shown as one text sheet: a cell that starts with `=` is shown literally, never evaluated, and a file larger than the cell limit (2 million cells by default) is cut with a "(truncated)" sheet name and a notice row. A `.txt` that is binary (NUL bytes or mostly control characters) is refused as unsupported; Chinese, Japanese and Korean text uses the platform's fallback font.
 - **Older binary formats.** Excel 95 (BIFF5/7), Word 6/95 and PowerPoint 95 are not supported; XLS, DOC and PPT from Office 97–2003 open through pure-Dart readers.
@@ -217,8 +238,8 @@ See the pub sample in [`example/`](example/) and the full Leafpane host in [`exa
 
 | Engine | Formats | Notes |
 |---|---|---|
-| `PdfEngine` | pdf | OS renderers (Android PdfRenderer, Apple CoreGraphics) plus a pure-Dart PDF layer for structure, passwords, text, links and outline. No bundled PDFium. |
-| `OfficeSuiteEngine` | docx/xlsx/pptx/xls/doc/ppt/odt/ods/odp/csv/txt | Pure Dart OOXML plus pure-Dart XLS (BIFF8), DOC (Word 97–2003), PPT (PowerPoint 97–2003), OpenDocument, CSV and plain-text readers and the Office decryption schemes, drawn in a worker isolate. No native Office binaries. |
+| `PdfEngine` | pdf | OS renderers (Android PdfRenderer, Apple CoreGraphics, `Windows.Data.Pdf`; pdf.js on the web; none on Linux) plus a pure-Dart PDF layer for structure, passwords, text, links and outline. No bundled PDFium. |
+| `OfficeSuiteEngine` | docx/xlsx/pptx/xls/doc/ppt/odt/ods/odp/csv/txt | Pure Dart OOXML plus pure-Dart XLS (BIFF8), DOC (Word 97–2003), PPT (PowerPoint 97–2003), OpenDocument, CSV and plain-text readers and the Office decryption schemes, drawn in a worker isolate (inline on the web). No native Office binaries. |
 
 Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom engines take precedence over the built-ins. `clear()` empties the registry, `resetToDefaults()` restores the built-ins. For a file picker, use `OfficeEngineRegistry.instance.supportedExtensions`. Writing an engine: `package:office_viewer/engine_support.dart` and [docs/engine-contract.md](docs/engine-contract.md). Host tests: `package:office_viewer/testing.dart` (`FakeOfficeEngine`).
 
@@ -231,7 +252,7 @@ Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom e
 
 ## Size
 
-Measured by [`tool/size/measure.sh`](tool/size/measure.sh) (a blank Flutter app versus the same app with only `office_viewer` added; Android arm64 release): **+2.68 MB download (+4.8 MB APK) on Android, +2.8 MB on the iOS proxy (macOS arm64)**. The budget is 3 MB added download on Android and 4 MB on iOS (iOS is checked through the macOS arm64 build). Breakdown and history: [docs/size.md](docs/size.md). For comparison the 0.0.x four-package stack added about 10.8 MB.
+Measured by [`tool/size/measure.sh`](tool/size/measure.sh) (a blank Flutter app versus the same app with only `office_viewer` added; Android arm64 release): **+2.68 MB download (+4.8 MB APK) on Android, +2.8 MB on the iOS proxy (macOS arm64)**. The budget is 3 MB added download on Android and 4 MB on iOS (iOS is checked through the macOS arm64 build). Breakdown and history: [docs/size.md](docs/size.md). For comparison the 0.0.x four-package stack added about 10.8 MB. On the **web** it adds about 0.48 MB gzip to `main.dart.js`; pdf.js (about 0.51 MB gzip) is a web-only asset fetched on the first PDF, never part of mobile builds.
 
 ## Migrating
 

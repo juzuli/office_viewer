@@ -68,10 +68,11 @@ final class PdfBackendCapabilities {
   /// extension 13): there the Dart layer must decrypt and rewrite the file.
   final bool supportsNativePassword;
 
-  /// Tiles the backend renders in parallel (2 on Android, 3 on Apple).
+  /// Tiles the backend renders in parallel (2 on Android and web, 3 on Apple).
   final int maxConcurrentRenders;
 
-  /// Byte order of the tiles: RGBA on Android, BGRA on Apple.
+  /// Byte order of the `PixelTile`s: RGBA on Android, BGRA on Apple and
+  /// Windows (ignored by backends that return image tiles).
   final TilePixelFormat pixelFormat;
 
   /// A short name for logs, e.g. `android-pdfrenderer`.
@@ -101,7 +102,8 @@ final class PdfOpenedDocument {
 /// The OS-level page renderer behind the PDF engine.
 ///
 /// Implementations draw pixels only: Android `PdfRenderer`, Apple
-/// CoreGraphics (Windows and web follow in later releases). Structure, text,
+/// CoreGraphics, `Windows.Data.Pdf` and, on the web, pdf.js (which returns
+/// an `ImageTile`; the others a `PixelTile`). Structure, text,
 /// links and decryption come from the pure-Dart layer. All geometry is in
 /// part points: 1/72 inch, top-left origin, after the page rotation.
 abstract interface class PdfRenderBackend {
@@ -126,7 +128,7 @@ abstract interface class PdfRenderBackend {
   /// point. The result is `ceil(region.width * scale)` by
   /// `ceil(region.height * scale)` premultiplied pixels. [requestId] names the
   /// request for [cancel]; callers pick ids that are unique per backend.
-  Future<PixelTile> renderTile({
+  Future<RenderedTile> renderTile({
     required int docId,
     required int page,
     required ui.Rect region,

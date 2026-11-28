@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:meta/meta.dart';
 
 import '../../../errors.dart';
+import '../../../support/web_safe_int.dart';
 import '../limits.dart';
 
 /// One central-directory record.
@@ -97,13 +98,13 @@ class ZipIndex {
       // ZIP64: the locator sits right before the EOCD.
       final loc = eocd - 20;
       if (loc >= 0 && data.getUint32(loc, Endian.little) == 0x07064b50) {
-        final z64 = data.getUint64(loc + 8, Endian.little);
+        final z64 = readUint64Le(data, loc + 8);
         if (z64 >= 0 &&
             z64 + 56 <= bytes.length &&
             data.getUint32(z64, Endian.little) == 0x06064b50) {
-          count = data.getUint64(z64 + 32, Endian.little);
-          cdSize = data.getUint64(z64 + 40, Endian.little);
-          cdOffset = data.getUint64(z64 + 48, Endian.little);
+          count = readUint64Le(data, z64 + 32);
+          cdSize = readUint64Le(data, z64 + 40);
+          cdOffset = readUint64Le(data, z64 + 48);
         }
       }
     }
@@ -146,15 +147,15 @@ class ZipIndex {
           if (id == 0x0001) {
             var p = e + 4;
             if (usize == 0xFFFFFFFF && p + 8 <= extraEnd) {
-              usize = data.getUint64(p, Endian.little);
+              usize = readUint64Le(data, p);
               p += 8;
             }
             if (csize == 0xFFFFFFFF && p + 8 <= extraEnd) {
-              csize = data.getUint64(p, Endian.little);
+              csize = readUint64Le(data, p);
               p += 8;
             }
             if (local == 0xFFFFFFFF && p + 8 <= extraEnd) {
-              local = data.getUint64(p, Endian.little);
+              local = readUint64Le(data, p);
             }
             break;
           }

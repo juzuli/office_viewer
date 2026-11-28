@@ -4,6 +4,10 @@ import '../api/open_options.dart';
 import '../errors.dart';
 import '../source.dart';
 
+/// The message for a `FileSource` on the web.
+const String _filePathsUnavailable =
+    'File paths are unavailable on web; use DocumentSource.bytes';
+
 /// Web implementation: only [BytesSource] can be read. See the native one.
 Future<Uint8List> readSourceBytes(
   DocumentSource source, {
@@ -24,9 +28,7 @@ Future<Uint8List> readSourceBytes(
       }
       return bytes;
     case FileSource():
-      throw const EngineUnavailableError(
-        'File paths are not available on the web. Pass DocumentSource.bytes.',
-      );
+      throw const UnsupportedFormatError(_filePathsUnavailable);
   }
 }
 
@@ -42,8 +44,6 @@ Future<Uint8List> readSourceHead(
           ? bytes
           : Uint8List.sublistView(bytes, 0, length);
     case FileSource():
-      throw const EngineUnavailableError(
-        'File paths are not available on the web. Pass DocumentSource.bytes.',
-      );
+      throw const UnsupportedFormatError(_filePathsUnavailable);
   }
 }

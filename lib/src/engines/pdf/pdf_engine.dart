@@ -15,7 +15,7 @@ import '../../errors.dart';
 import '../../format.dart';
 import '../../io/source_reader.dart';
 import '../../source.dart';
-import 'backend/native_backend.dart';
+import 'backend/default_backend.dart';
 import 'backend/pdf_backend.dart';
 import 'dart_pdf_structure.dart';
 import 'pdf_handle.dart';
@@ -24,8 +24,8 @@ import 'pdf_structure.dart';
 /// The built-in PDF engine.
 ///
 /// The operating system draws the pages (Android `PdfRenderer`, Apple
-/// CoreGraphics) behind a [PdfRenderBackend]; no PDF renderer ships in the
-/// package. Structure (text, links, outline, page labels, passwords) comes
+/// CoreGraphics, `Windows.Data.Pdf`; pdf.js on the web) behind a
+/// [PdfRenderBackend]; no PDF renderer ships in the mobile packages. Structure (text, links, outline, page labels, passwords) comes
 /// from the pure-Dart PDF layer behind a [PdfStructureProvider], which parses
 /// the file in a worker isolate while the backend opens it.
 ///
@@ -66,7 +66,8 @@ import 'pdf_structure.dart';
 /// * A tile whose side would exceed [pdfMaxTilePixels] is rendered at a lower
 ///   scale, so a returned tile can be smaller than `region * scale`; callers
 ///   size it by its own width and height.
-/// * Tiles are premultiplied [PixelTile]s: RGBA on Android, BGRA on Apple.
+/// * Tiles are premultiplied [PixelTile]s (RGBA on Android, BGRA on Apple and
+///   Windows) or, on the web, [ImageTile]s from pdf.js.
 class PdfEngine extends OfficeEngine {
   /// [backend] and [structure] are injectable for tests; the defaults are the
   /// native backend and the Dart PDF layer. Pass [PdfStructureProvider.none]
@@ -78,7 +79,7 @@ class PdfEngine extends OfficeEngine {
   PdfRenderBackend? _backend;
   final PdfStructureProvider _structure;
 
-  PdfRenderBackend get _native => _backend ??= NativePdfBackend();
+  PdfRenderBackend get _native => _backend ??= createDefaultPdfBackend();
 
   @override
   String get id => 'pdf';
@@ -86,17 +87,34 @@ class PdfEngine extends OfficeEngine {
   @override
   Set<OfficeFormat> get formats => const {OfficeFormat.pdf};
 
-  /// True when an OS backend exists: Android, iOS and macOS. (Windows and web
-  /// backends follow; Linux has no OS renderer.)
+  /// True where a render backend exists: Android, iOS, macOS and Windows (the
+  /// OS renderer) and the web (pdf.js). Linux has none (Q18): the engine is
+  /// unavailable there and the registry reports a PDF as an
+  /// [EngineUnavailableError].
   @override
-  bool get isAvailable =>
-      _backend != null ||
-      (!kIsWeb &&
-          const {
-            TargetPlatform.android,
-            TargetPlatform.iOS,
-            TargetPlatform.macOS,
-          }.contains(defaultTargetPlatform));
+  bool get isAvailable => _backend != null || platformHasBackend();
+
+  /// Whether the platform has a built-in render backend. [platform] and [web]
+  /// default to the running platform; tests pass their own.
+  @visibleForTesting
+  static bool platformHasBackend({
+    TargetPlatform? platform,
+    bool web = kIsWeb,
+  }) {
+    if (web) return true;
+    return switch (platform ?? defaultTargetPlatform) {
+      TargetPlatform.android ||
+      TargetPlatform.iOS ||
+      TargetPlatform.macOS ||
+      TargetPlatform.windows => true,
+      TargetPlatform.linux || TargetPlatform.fuchsia => false,
+    };
+  }
+
+  @override
+  String? get unavailableReason =>
+      'PDF rendering is not available on '
+      '${defaultTargetPlatform == TargetPlatform.linux ? 'Linux' : 'this platform'}';
 
   @override
   Future<void> warmUp() async {

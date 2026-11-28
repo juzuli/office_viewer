@@ -34,6 +34,12 @@ const _samples = <(String, String, int)>[
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  // Linux has no PDF renderer (Office formats only): PDF cases are skipped
+  // there. Everywhere else (macOS, Windows, web, mobile) they must pass.
+  final pdfAvailable = OfficeEngineRegistry.instance.isSupportedFormat(
+    OfficeFormat.pdf,
+  );
+
   OfficeDocumentController controllerOf(WidgetTester tester) => tester
       .widget<OfficeDocumentView>(find.byType(OfficeDocumentView))
       .controller;
@@ -135,111 +141,115 @@ void main() {
   }
 
   for (final (label, file, minParts) in _samples) {
-    testWidgets('smoke: $file opens, paints, scrolls, zooms, switches parts', (
-      tester,
-    ) async {
-      await startApp(tester);
-      // The app opens sample.docx first.
-      if (label != 'Word') await pickSegment(tester, label);
-      await waitPainted(tester, '$file first paint');
-      final c = controllerOf(tester);
-      expect(c.status, isA<LoadReady>());
-      expect(find.textContaining('Couldn’t open'), findsNothing);
-      expect(c.parts.length, greaterThanOrEqualTo(minParts));
-      await expectInk(tester, '$file first tiles');
-      expectNoException(tester, '$file open');
+    testWidgets(
+      'smoke: $file opens, paints, scrolls, zooms, switches parts',
+      skip: file.endsWith('.pdf') && !pdfAvailable,
+      (tester) async {
+        await startApp(tester);
+        // The app opens sample.docx first.
+        if (label != 'Word') await pickSegment(tester, label);
+        await waitPainted(tester, '$file first paint');
+        final c = controllerOf(tester);
+        expect(c.status, isA<LoadReady>());
+        expect(find.textContaining('Couldn’t open'), findsNothing);
+        expect(c.parts.length, greaterThanOrEqualTo(minParts));
+        await expectInk(tester, '$file first tiles');
+        expectNoException(tester, '$file open');
 
-      // Scroll.
-      final view = find.byType(OfficeDocumentView);
-      await tester.drag(view, const Offset(0, -400));
-      await tester.pump(const Duration(milliseconds: 300));
-      await waitPainted(tester, '$file after scroll');
-      await tester.drag(view, const Offset(0, 250));
-      await tester.pump(const Duration(milliseconds: 300));
-      await waitPainted(tester, '$file after scroll back');
-      expectNoException(tester, '$file scroll');
+        // Scroll.
+        final view = find.byType(OfficeDocumentView);
+        await tester.drag(view, const Offset(0, -400));
+        await tester.pump(const Duration(milliseconds: 300));
+        await waitPainted(tester, '$file after scroll');
+        await tester.drag(view, const Offset(0, 250));
+        await tester.pump(const Duration(milliseconds: 300));
+        await waitPainted(tester, '$file after scroll back');
+        expectNoException(tester, '$file scroll');
 
-      // Zoom in twice, then out, then fit width.
-      final before = c.zoom.percent;
-      c.zoomIn();
-      c.zoomIn();
-      await tester.pump(const Duration(milliseconds: 300));
-      await waitPainted(tester, '$file zoomed in');
-      expect(c.zoom.percent, greaterThan(before));
-      await expectInk(tester, '$file zoomed in');
-      c.zoomOut();
-      c.zoomOut();
-      c.zoomOut();
-      await tester.pump(const Duration(milliseconds: 300));
-      await waitPainted(tester, '$file zoomed out');
-      c.fitWidth();
-      await tester.pump(const Duration(milliseconds: 300));
-      await waitPainted(tester, '$file fit width');
-      await expectInk(tester, '$file fit width');
-      expectNoException(tester, '$file zoom');
+        // Zoom in twice, then out, then fit width.
+        final before = c.zoom.percent;
+        c.zoomIn();
+        c.zoomIn();
+        await tester.pump(const Duration(milliseconds: 300));
+        await waitPainted(tester, '$file zoomed in');
+        expect(c.zoom.percent, greaterThan(before));
+        await expectInk(tester, '$file zoomed in');
+        c.zoomOut();
+        c.zoomOut();
+        c.zoomOut();
+        await tester.pump(const Duration(milliseconds: 300));
+        await waitPainted(tester, '$file zoomed out');
+        c.fitWidth();
+        await tester.pump(const Duration(milliseconds: 300));
+        await waitPainted(tester, '$file fit width');
+        await expectInk(tester, '$file fit width');
+        expectNoException(tester, '$file zoom');
 
-      // Switch parts (pages / sheets / slides).
-      if (c.parts.length > 1) {
-        // Scrolling may have paged slides on; start from the first part.
-        c.goToPart(0);
-        await waitFor(tester, () => c.currentPart == 0);
-        await waitPainted(tester, '$file part 1 before switching');
-        await tester.tap(find.byTooltip('Next'));
-        await tester.pump();
-        await waitFor(tester, () => c.currentPart == 1);
-        expect(c.currentPart, 1, reason: '$file: next part');
-        await waitPainted(tester, '$file part 2');
-        final last = c.parts.length - 1;
-        c.goToPart(last);
-        await waitFor(tester, () => c.currentPart == last);
-        expect(c.currentPart, last, reason: '$file: last part');
-        await waitPainted(tester, '$file last part');
-        c.goToPart(0);
-        await waitFor(tester, () => c.currentPart == 0);
-        await waitPainted(tester, '$file back to part 1');
-        await expectInk(tester, '$file part 1 again');
-        expectNoException(tester, '$file parts');
-      }
-    });
+        // Switch parts (pages / sheets / slides).
+        if (c.parts.length > 1) {
+          // Scrolling may have paged slides on; start from the first part.
+          c.goToPart(0);
+          await waitFor(tester, () => c.currentPart == 0);
+          await waitPainted(tester, '$file part 1 before switching');
+          await tester.tap(find.byTooltip('Next'));
+          await tester.pump();
+          await waitFor(tester, () => c.currentPart == 1);
+          expect(c.currentPart, 1, reason: '$file: next part');
+          await waitPainted(tester, '$file part 2');
+          final last = c.parts.length - 1;
+          c.goToPart(last);
+          await waitFor(tester, () => c.currentPart == last);
+          expect(c.currentPart, last, reason: '$file: last part');
+          await waitPainted(tester, '$file last part');
+          c.goToPart(0);
+          await waitFor(tester, () => c.currentPart == 0);
+          await waitPainted(tester, '$file back to part 1');
+          await expectInk(tester, '$file part 1 again');
+          expectNoException(tester, '$file parts');
+        }
+      },
+    );
   }
 
-  testWidgets('smoke: locked PDF asks for a password, then opens', (
-    tester,
-  ) async {
-    await startApp(tester);
-    await pickSegment(tester, 'Locked PDF');
-    final c = controllerOf(tester);
-    expect(
-      await waitFor(tester, () => c.status is LoadPasswordNeeded),
-      isTrue,
-      reason: 'password prompt did not appear (${c.status})',
-    );
-    // A wrong password keeps the prompt and says so.
-    typePassword(tester, 'nope');
-    await tester.tap(find.text('Open'));
-    expect(
-      await waitFor(
-        tester,
-        () =>
-            c.status is LoadPasswordNeeded &&
-            (c.status as LoadPasswordNeeded).previousAttemptFailed,
-      ),
-      isTrue,
-      reason: 'wrong password was not reported (${c.status})',
-    );
-    // The prompt is disabled while an attempt runs.
-    await waitFor(tester, () {
-      final buttons = tester.widgetList<FilledButton>(
-        find.byType(FilledButton),
+  testWidgets(
+    'smoke: locked PDF asks for a password, then opens',
+    skip: !pdfAvailable,
+    (tester) async {
+      await startApp(tester);
+      await pickSegment(tester, 'Locked PDF');
+      final c = controllerOf(tester);
+      expect(
+        await waitFor(tester, () => c.status is LoadPasswordNeeded),
+        isTrue,
+        reason: 'password prompt did not appear (${c.status})',
       );
-      return buttons.isNotEmpty && buttons.first.onPressed != null;
-    });
-    typePassword(tester, 'open-sesame');
-    await tester.tap(find.text('Open'));
-    await waitPainted(tester, 'locked.pdf after unlock');
-    await expectInk(tester, 'locked.pdf');
-    expectNoException(tester, 'locked.pdf');
-  });
+      // A wrong password keeps the prompt and says so.
+      typePassword(tester, 'nope');
+      await tester.tap(find.text('Open'));
+      expect(
+        await waitFor(
+          tester,
+          () =>
+              c.status is LoadPasswordNeeded &&
+              (c.status as LoadPasswordNeeded).previousAttemptFailed,
+        ),
+        isTrue,
+        reason: 'wrong password was not reported (${c.status})',
+      );
+      // The prompt is disabled while an attempt runs.
+      await waitFor(tester, () {
+        final buttons = tester.widgetList<FilledButton>(
+          find.byType(FilledButton),
+        );
+        return buttons.isNotEmpty && buttons.first.onPressed != null;
+      });
+      typePassword(tester, 'open-sesame');
+      await tester.tap(find.text('Open'));
+      await waitPainted(tester, 'locked.pdf after unlock');
+      await expectInk(tester, 'locked.pdf');
+      expectNoException(tester, 'locked.pdf');
+    },
+  );
 
   testWidgets('smoke: switching samples quickly leaves a working viewer', (
     tester,
@@ -252,5 +262,42 @@ void main() {
     await waitPainted(tester, 'last sample after rapid switching');
     await expectInk(tester, 'rapid switching');
     expectNoException(tester, 'rapid switching');
+  });
+
+  /// Opens [label]'s sample, waits for the first paint and searches [query].
+  Future<void> expectSearchFinds(
+    WidgetTester tester,
+    String label,
+    String query,
+  ) async {
+    await startApp(tester);
+    if (label != 'Word') await pickSegment(tester, label);
+    await waitPainted(tester, '$label first paint');
+    final c = controllerOf(tester);
+    await c.search.start(query);
+    await waitFor(tester, () => !c.search.isSearching);
+    if (!c.search.isSupported) {
+      // Office text extraction (P6) is not in every build yet; PDF text
+      // always is.
+      // ignore: avoid_print
+      print('SMOKE $label: no searchable text in this build, skipping');
+      return;
+    }
+    expect(
+      c.search.hitCount,
+      greaterThan(0),
+      reason: '$label: "$query" not found',
+    );
+    expectNoException(tester, '$label search');
+  }
+
+  testWidgets('smoke: search finds text in a DOCX', (tester) async {
+    await expectSearchFinds(tester, 'Word', 'Document');
+  });
+
+  testWidgets('smoke: search finds text in a PDF', skip: !pdfAvailable, (
+    tester,
+  ) async {
+    await expectSearchFinds(tester, 'PDF', 'embedded');
   });
 }

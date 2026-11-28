@@ -106,6 +106,16 @@ class OfficeEngineRegistry {
     if (all.isEmpty) {
       throw const EngineUnavailableError('No office engine registered.');
     }
+    // An engine that handles the format exists but cannot run here (no PDF
+    // renderer on Linux): say so instead of "unsupported".
+    for (final e in all) {
+      if (!e.isAvailable && e.formats.contains(format)) {
+        throw EngineUnavailableError(
+          e.unavailableReason ??
+              'The ${e.id} engine is not available on this platform.',
+        );
+      }
+    }
     throw UnsupportedFormatError(_unsupportedMessage(format));
   }
 

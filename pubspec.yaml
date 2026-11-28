@@ -9,10 +9,24 @@ environment:
   sdk: ^3.13.0
   flutter: ">=3.47.0"
 
+# Linux opens the Office formats only (no PDF renderer there) and needs no
+# native plugin code, so it is listed here but not under flutter.plugin.
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
 dependencies:
   archive: ^4.0.2
   crypto: ^3.0.8
   flutter:
+    sdk: flutter
+  # The generated web plugin registrant imports it (the web plugin entry point
+  # is lib/office_viewer_web.dart).
+  flutter_web_plugins:
     sdk: flutter
   meta: ^1.19.0
   pointycastle: ^4.0.0
@@ -36,8 +50,25 @@ flutter:
       macos:
         pluginClass: OfficeViewerPlugin
         sharedDarwinSource: true
+      windows:
+        pluginClass: OfficeViewerPluginCApi
+      web:
+        pluginClass: OfficeViewerWeb
+        fileName: office_viewer_web.dart
   assets:
     - assets/fonts/
+    # pdf.js (Apache-2.0) is for the web only: mobile and desktop builds never
+    # contain it. It is fetched on the first PDF open.
+    - path: assets/web/pdfjs/
+      platforms: [web]
+    - path: assets/web/pdfjs/wasm/
+      platforms: [web]
+    - path: assets/web/pdfjs/standard_fonts/
+      platforms: [web]
+    - path: assets/web/pdfjs/cmaps/
+      platforms: [web]
+    - path: assets/web/pdfjs/iccs/
+      platforms: [web]
 
 screenshots:
   - description: Word document (DOCX) in the example viewer.

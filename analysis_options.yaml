@@ -13,3 +13,4 @@ analyzer:
     - tool/spikes/**
     - build/**
     - android/**
+    - windows/**

@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-
 import '../../api/cancellation.dart';
 import '../../api/engine.dart';
 import '../../api/handle.dart';
@@ -62,8 +60,10 @@ class OfficeSuiteEngine extends OfficeEngine {
     OfficeFormat.odp,
   };
 
+  /// Pure Dart: available on every platform, the web included (where parsing
+  /// runs inline with yields, see [runOffUiIsolate]).
   @override
-  bool get isAvailable => !kIsWeb;
+  bool get isAvailable => true;
 
   /// Preloads the default family only; the rest load lazily, per document.
   @override

@@ -20,6 +20,11 @@ abstract class OfficeEngine {
   /// example no PDF renderer on Linux). Unavailable engines are skipped.
   bool get isAvailable => true;
 
+  /// Why [isAvailable] is false, in a sentence for the user. The registry
+  /// reports it as an `EngineUnavailableError` when a document needs this
+  /// engine and no other one can open it.
+  String? get unavailableReason => null;
+
   /// Whether this engine opens [format].
   bool supports(OfficeFormat format) => isAvailable && formats.contains(format);
 
