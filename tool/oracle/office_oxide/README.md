@@ -11,7 +11,9 @@ cd tool/oracle/office_oxide
 dart pub get
 dart run bin/convert.dart ../../../test/fixtures/legacy/sample.doc /tmp/sample.docx
 dart run bin/dump_xls.dart ../../../test/fixtures/legacy/sample.xls   # XLS -> XLSX -> JSON
-./regenerate_xls_expected.sh   # refresh test/fixtures/legacy/expected/*.json
+./regenerate_xls_expected.sh   # refresh test/fixtures/legacy/expected/*.xls.json
+dart run bin/dump_ppt.dart ../../../test/fixtures/legacy/sample.ppt   # PPT -> PPTX -> JSON
+./regenerate_ppt_expected.sh   # refresh test/fixtures/legacy/expected/*.ppt.json
 dart test            # conversion tests run on macOS arm64, skip elsewhere
 dart analyze
 ```
@@ -30,3 +32,13 @@ for the schema). The committed outputs live in
 `test/fixtures/legacy/expected/` and are checked by
 `test/engines/office/legacy/xls_oracle_parity_test.dart` in the root package,
 which needs no native library.
+
+## PPT parity dumps
+
+`bin/dump_ppt.dart` converts a `.ppt` with Office Oxide and dumps the slide
+count, each slide's text paragraphs and its shape counts (see
+`lib/src/pptx_dump.dart` for the schema). Office Oxide's PowerPoint conversion
+is lossy (slides without text and all pictures are dropped, later slides are
+merged, the master's sample text is used for `sample.ppt`), which is why
+`test/engines/office/legacy/ppt/ppt_oracle_parity_test.dart` normalises the
+comparison and documents each quirk.
