@@ -25,7 +25,7 @@ enum OfficeFormat {
   ods(['ods'], ['application/vnd.oasis.opendocument.spreadsheet']),
   odp(['odp'], ['application/vnd.oasis.opendocument.presentation']),
   csv(['csv', 'tsv'], ['text/csv', 'text/tab-separated-values']),
-  txt(['txt'], ['text/plain']),
+  txt(['txt', 'text', 'log'], ['text/plain']),
   unknown([], []);
 
   const OfficeFormat(this.extensions, this.mimeTypes);

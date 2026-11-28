@@ -17,6 +17,7 @@ class XlsxHandle extends OfficeSuiteHandle {
     required super.zip,
     required super.limits,
     required super.fonts,
+    super.warnings,
     required this.sheets,
     super.renderer,
     super.format = OfficeFormat.xlsx,

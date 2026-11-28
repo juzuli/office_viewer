@@ -13,6 +13,7 @@ class PptxHandle extends OfficeSuiteHandle {
     required super.zip,
     required super.limits,
     required super.fonts,
+    super.warnings,
     required this.slides,
     super.renderer,
     super.format = OfficeFormat.pptx,
