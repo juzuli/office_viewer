@@ -644,8 +644,29 @@ class DocxParser {
     }
 
     var borders = const DocTableBorders();
+    var tableAlign = DocTableAlign.left;
+    var tableIndent = 0.0;
+    DocCellMargins? tableMargins;
+    double? widthPct;
     final tblPr = docxChild(tbl, 'tblPr');
     if (tblPr != null) {
+      final tblW = docxChild(tblPr, 'tblW');
+      if (docxAttr(tblW, 'type') == 'pct') {
+        final raw = docxAttr(tblW, 'w');
+        final v = raw == null ? null : double.tryParse(raw.replaceAll('%', ''));
+        if (v != null && v > 0) {
+          widthPct = raw!.endsWith('%') ? v / 100 : v / 5000;
+        }
+      }
+      switch (docxAttr(docxChild(tblPr, 'jc'), 'val')) {
+        case 'center':
+          tableAlign = DocTableAlign.center;
+        case 'right' || 'end':
+          tableAlign = DocTableAlign.right;
+      }
+      final ind = docxIntAttr(docxChild(tblPr, 'tblInd'), 'w');
+      if (ind != null) tableIndent = twipToPt(ind);
+      tableMargins = _parseMargins(docxChild(tblPr, 'tblCellMar'));
       final styleId = docxAttr(docxChild(tblPr, 'tblStyle'), 'val');
       if (styleId != null && sheet.tableBordersByStyle.containsKey(styleId)) {
         borders = sheet.tableBordersByStyle[styleId]!;
@@ -662,16 +683,31 @@ class DocxParser {
     final rows = <DocTableRow>[];
     for (final tr in docxChildren(tbl, 'tr')) {
       double? rowH;
+      var rowExact = false;
+      var rowHeader = false;
+      var rowCantSplit = false;
       final trPr = docxChild(tr, 'trPr');
       if (trPr != null) {
-        final h = docxIntAttr(docxChild(trPr, 'trHeight'), 'val');
+        final hEl = docxChild(trPr, 'trHeight');
+        final h = docxIntAttr(hEl, 'val');
         if (h != null) rowH = twipToPt(h);
+        rowExact = docxAttr(hEl, 'hRule') == 'exact';
+        rowHeader = docxToggle(docxChild(trPr, 'tblHeader')) == true;
+        rowCantSplit = docxToggle(docxChild(trPr, 'cantSplit')) == true;
       }
       final cells = <DocTableCell>[];
       for (final tc in docxChildren(tr, 'tc')) {
         cells.add(_parseCell(tc, sheet, media, warnings, package, partPath));
       }
-      rows.add(DocTableRow(cells: cells, heightPt: rowH));
+      rows.add(
+        DocTableRow(
+          cells: cells,
+          heightPt: rowH,
+          heightExact: rowExact,
+          isHeader: rowHeader,
+          cantSplit: rowCantSplit,
+        ),
+      );
       final counter = _cellCounts[package] ??= [0];
       counter[0] += cells.length;
       if (counter[0] > package.limits.maxTableCells) {
@@ -684,7 +720,70 @@ class DocxParser {
       }
     }
 
-    return DocTable(rows: rows, columnWidthsPt: colWidths, borders: borders);
+    return DocTable(
+      rows: rows,
+      columnWidthsPt: colWidths,
+      borders: borders,
+      alignment: tableAlign,
+      indentPt: tableIndent,
+      cellMargins: tableMargins,
+      widthPct: widthPct,
+    );
+  }
+
+  DocCellMargins? _parseMargins(XmlElement? mar) {
+    if (mar == null) return null;
+    double? side(List<String> names) {
+      for (final n in names) {
+        final el = docxChild(mar, n);
+        final w = docxIntAttr(el, 'w');
+        if (w != null) return twipToPt(w);
+      }
+      return null;
+    }
+
+    return DocCellMargins(
+      left: side(const ['left', 'start']),
+      top: side(const ['top']),
+      right: side(const ['right', 'end']),
+      bottom: side(const ['bottom']),
+    );
+  }
+
+  /// `w:tcBorders`: each side is a border, an explicit "no border", or unset.
+  DocCellBorders _parseCellBorders(
+    XmlElement bordersEl,
+    ThemeColorResolver resolver,
+  ) {
+    DocBorder? side(List<String> names) {
+      for (final n in names) {
+        final el = docxChild(bordersEl, n);
+        if (el == null) continue;
+        final val = docxAttr(el, 'val');
+        if (val == null || val == 'nil' || val == 'none') {
+          return const DocBorder(
+            color: Color(0xFF000000),
+            style: DocBorderStyle.none,
+          );
+        }
+        final sz = docxIntAttr(el, 'sz') ?? 4;
+        return DocBorder(
+          color: docxBorderColor(el, resolver),
+          widthPt: (sz / 8.0).clamp(0.5, 6.0),
+          style: val == 'double'
+              ? DocBorderStyle.double_
+              : DocBorderStyle.single,
+        );
+      }
+      return null;
+    }
+
+    return DocCellBorders(
+      top: side(const ['top']),
+      left: side(const ['left', 'start']),
+      bottom: side(const ['bottom']),
+      right: side(const ['right', 'end']),
+    );
   }
 
   DocTableBorders _parseDirectTableBorders(
@@ -702,9 +801,8 @@ class DocxParser {
         );
       }
       final sz = docxIntAttr(el, 'sz') ?? 4;
-      final attrs = {for (final a in el.attributes) a.name.local: a.value};
       return DocBorder(
-        color: resolver.resolveColorElement(attrs, const []),
+        color: docxBorderColor(el, resolver),
         widthPt: (sz / 8.0).clamp(0.5, 6.0),
       );
     }
@@ -746,8 +844,21 @@ class DocxParser {
     final tcPr = docxChild(tc, 'tcPr');
     double? widthPt;
     Color? shading;
+    var cellBorders = const DocCellBorders();
+    var vAlign = DocVerticalAlign.top;
+    DocCellMargins? cellMargins;
 
     if (tcPr != null) {
+      final tcBorders = docxChild(tcPr, 'tcBorders');
+      if (tcBorders != null) {
+        cellBorders = _parseCellBorders(tcBorders, sheet.colorResolver);
+      }
+      vAlign = switch (docxAttr(docxChild(tcPr, 'vAlign'), 'val')) {
+        'center' => DocVerticalAlign.center,
+        'bottom' => DocVerticalAlign.bottom,
+        _ => DocVerticalAlign.top,
+      };
+      cellMargins = _parseMargins(docxChild(tcPr, 'tcMar'));
       gridSpan = docxIntAttr(docxChild(tcPr, 'gridSpan'), 'val') ?? 1;
       final vm = docxChild(tcPr, 'vMerge');
       if (vm != null) {
@@ -791,6 +902,9 @@ class DocxParser {
       vMerge: vMerge,
       widthPt: widthPt,
       shading: shading,
+      borders: cellBorders,
+      verticalAlign: vAlign,
+      margins: cellMargins,
     );
   }
 

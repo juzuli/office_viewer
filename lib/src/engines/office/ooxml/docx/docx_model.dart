@@ -102,18 +102,61 @@ class DocTable extends DocBodyBlock {
     required this.rows,
     this.columnWidthsPt = const [],
     this.borders = const DocTableBorders(),
+    this.alignment = DocTableAlign.left,
+    this.indentPt = 0,
+    this.cellMargins,
+    this.widthPct,
   });
 
   final List<DocTableRow> rows;
   final List<double> columnWidthsPt;
   final DocTableBorders borders;
+
+  /// `w:tblPr/w:jc`: where a table narrower than the text area sits.
+  final DocTableAlign alignment;
+
+  /// `w:tblInd`: left indent of the table edge.
+  final double indentPt;
+
+  /// Default cell margins (`w:tblCellMar`); null = the Word defaults.
+  final DocCellMargins? cellMargins;
+
+  /// `w:tblW w:type="pct"` as a fraction of the text width (1 = 100 %).
+  final double? widthPct;
+}
+
+enum DocTableAlign { left, center, right }
+
+/// Cell padding in points (`w:tcMar` / `w:tblCellMar`); null sides inherit.
+class DocCellMargins {
+  const DocCellMargins({this.left, this.top, this.right, this.bottom});
+
+  final double? left;
+  final double? top;
+  final double? right;
+  final double? bottom;
 }
 
 class DocTableRow {
-  const DocTableRow({required this.cells, this.heightPt});
+  const DocTableRow({
+    required this.cells,
+    this.heightPt,
+    this.heightExact = false,
+    this.isHeader = false,
+    this.cantSplit = false,
+  });
 
   final List<DocTableCell> cells;
   final double? heightPt;
+
+  /// `w:trHeight w:hRule="exact"`: the row is exactly [heightPt] tall.
+  final bool heightExact;
+
+  /// `w:tblHeader`: repeated at the top of every page the table spans.
+  final bool isHeader;
+
+  /// `w:cantSplit`: never broken across pages.
+  final bool cantSplit;
 }
 
 class DocTableCell {
@@ -125,6 +168,7 @@ class DocTableCell {
     this.shading,
     this.borders = const DocCellBorders(),
     this.verticalAlign = DocVerticalAlign.top,
+    this.margins,
   });
 
   final List<DocBodyBlock> blocks;
@@ -134,6 +178,9 @@ class DocTableCell {
   final Color? shading;
   final DocCellBorders borders;
   final DocVerticalAlign verticalAlign;
+
+  /// `w:tcMar`, overriding the table's cell margins.
+  final DocCellMargins? margins;
 }
 
 enum DocVMerge { none, restart, continue_ }

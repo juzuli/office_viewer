@@ -654,13 +654,42 @@ class DocxPaginator {
 
   // --- tables ----------------------------------------------------------------
 
+  /// Word's default cell margins (`Normal Table`): 5.4 pt left and right,
+  /// none above and below.
+  static const double _defaultPadX = 5.4;
+  static const int _maxNestedTables = 4;
+
   void _beginTable(DocTable table) {
     _beginContent();
     _prevParagraph = null;
     final widths = const DocxTableLayout().resolveColumnWidths(
       table,
-      _sec.contentWidthPt,
+      _sec.contentWidthPt - math.max(0, table.indentPt),
     );
+    if (widths.isEmpty || table.rows.isEmpty) {
+      _bi++;
+      return;
+    }
+    var total = 0.0;
+    for (final w in widths) {
+      total += w;
+    }
+    final room = _sec.contentWidthPt;
+    final left =
+        _sec.contentLeftPt +
+        switch (table.alignment) {
+          DocTableAlign.left => table.indentPt,
+          DocTableAlign.center => math.max(0, (room - total) / 2),
+          DocTableAlign.right => math.max(0, room - total),
+        };
+    var header = 0;
+    while (header < table.rows.length && table.rows[header].isHeader) {
+      header++;
+    }
+    _table = _TableState(table, widths, _gridColumns(table), left, header);
+  }
+
+  int _gridColumns(DocTable table) {
     var maxCol = 0;
     for (final row in table.rows) {
       var n = 0;
@@ -669,19 +698,14 @@ class DocxPaginator {
       }
       maxCol = math.max(maxCol, n);
     }
-    _table = _TableState(table, widths, maxCol);
-    if (widths.isEmpty || table.rows.isEmpty) {
-      _table = null;
-      _bi++;
-    }
+    return maxCol;
   }
 
   /// Places rows until the budget is spent. Returns true when done.
   bool _tableRows(_TableState t, Stopwatch sw, Duration budget) {
     final table = t.table;
     while (t.row < table.rows.length) {
-      _placeRow(t, t.row);
-      t.row++;
+      _placeTableRow(t);
       if (sw.elapsed >= budget && t.row < table.rows.length) return false;
     }
     return true;
@@ -695,112 +719,392 @@ class DocxPaginator {
     return s;
   }
 
-  void _placeRow(_TableState t, int rowIndex) {
+  /// Grid columns a row continues a vertical merge in.
+  Set<int> _continuedCols(DocTable table, int rowIndex, int gridCols) {
+    final out = <int>{};
+    var col = 0;
+    for (final cell in table.rows[rowIndex].cells) {
+      if (col >= gridCols) break;
+      final span = cell.gridSpan.clamp(1, gridCols - col);
+      if (cell.vMerge == DocVMerge.continue_) {
+        for (var c = col; c < col + span; c++) {
+          out.add(c);
+        }
+      }
+      col += span;
+    }
+    return out;
+  }
+
+  /// The model of row [i] (measured once, on demand): its cells, the lines of
+  /// their paragraphs and its height.
+  _TRow _rowModel(_TableState t, int i, int depth) {
+    final cached = t.models[i];
+    if (cached != null) return cached;
     final table = t.table;
-    final row = table.rows[rowIndex];
+    final row = table.rows[i];
     final widths = t.widths;
     final gridCols = widths.length;
-    final left = _sec.contentLeftPt;
-
-    // Cells of the row with their column spans.
-    final cells = <_RowCell>[];
+    final cells = <_TCell>[];
     var col = 0;
     for (final cell in row.cells) {
       if (col >= gridCols) break;
       final span = cell.gridSpan.clamp(1, gridCols - col);
       if (cell.vMerge != DocVMerge.continue_) {
-        cells.add(_RowCell(cell, col, span));
+        cells.add(_modelCell(t, cell, col, span, depth));
       }
       col += span;
     }
-
-    // Measure content.
-    var rowH = math.max(14.0, row.heightPt ?? 0);
-    final prepared = <(_RowCell, List<TextPara>, double)>[];
-    for (final rc in cells) {
-      final w = _span(widths, rc.col, rc.col + rc.span);
-      final inner = math.max(1.0, w <= 8 ? w : w - 8);
-      final paras = <TextPara>[];
-      var h = 0.0;
-      for (final b in rc.cell.blocks) {
-        if (b is! DocParagraph) continue;
-        final r = _textPara(b, pageNumber: _page.index + 1);
-        paras.add(r.para);
-        h += _measure(r.para, inner).fold<double>(0, (a, v) => a + v);
+    // Vertical merges: how many rows below continue each restart cell.
+    for (final c in cells) {
+      if (c.cell.vMerge != DocVMerge.restart) continue;
+      var n = 1;
+      while (i + n < table.rows.length &&
+          _continuedCols(table, i + n, gridCols).contains(c.col)) {
+        n++;
       }
-      prepared.add((rc, paras, h));
-      rowH = math.max(rowH, h + 8);
+      c.rowSpan = n;
     }
+    var h = row.heightPt ?? 0.0;
+    if (!row.heightExact) {
+      for (final c in cells) {
+        if (c.rowSpan == 1) h = math.max(h, c.contentH + c.padT + c.padB);
+      }
+    }
+    final model = _TRow(row, i, cells, h);
+    t.models[i] = model;
+    return model;
+  }
 
-    if (_y + rowH > _bottom && _pageHasBody) _newPage();
-    final top = _y;
-    for (final rc in cells) {
-      for (final b in rc.cell.blocks) {
-        if (b is! DocParagraph) continue;
-        for (final name in b.bookmarks) {
+  _TCell _modelCell(
+    _TableState t,
+    DocTableCell cell,
+    int col,
+    int span,
+    int depth,
+  ) {
+    final table = t.table;
+    final w = _span(t.widths, col, col + span);
+    final tm = table.cellMargins;
+    final cm = cell.margins;
+    var padL = cm?.left ?? tm?.left ?? _defaultPadX;
+    var padR = cm?.right ?? tm?.right ?? _defaultPadX;
+    final padT = cm?.top ?? tm?.top ?? 0;
+    final padB = cm?.bottom ?? tm?.bottom ?? 0;
+    if (padL + padR > w * 0.8) {
+      padL = 0;
+      padR = 0;
+    }
+    final inner = math.max(1.0, w - padL - padR);
+    final flow = <_FlowItem>[];
+    var contentH = 0.0;
+    for (final b in cell.blocks) {
+      if (b is DocParagraph) {
+        final r = _textPara(b, pageNumber: _page.index + 1);
+        final lines = _measure(r.para, inner);
+        flow.add(_FlowItem.paragraph(r.para, lines, b));
+        contentH += lines.fold<double>(0, (a, v) => a + v);
+      } else if (b is DocTable && depth < _maxNestedTables) {
+        final (ops, h) = _tableLocal(b, inner, depth + 1);
+        flow.add(_FlowItem.nested(ops, h));
+        contentH += h;
+      }
+    }
+    return _TCell(
+      cell,
+      col,
+      span,
+      flow,
+      contentH,
+      padL: padL,
+      padR: padR,
+      padT: padT,
+      padB: padB,
+    );
+  }
+
+  /// A table laid out in its own coordinate frame (no page breaks): the ops
+  /// and the height. Used for tables nested in cells.
+  (List<DisplayOp>, double) _tableLocal(
+    DocTable table,
+    double width,
+    int depth,
+  ) {
+    final widths = const DocxTableLayout().resolveColumnWidths(table, width);
+    if (widths.isEmpty || table.rows.isEmpty) return (const [], 0);
+    final t = _TableState(table, widths, _gridColumns(table), 0, 0);
+    final ops = <DisplayOp>[];
+    var y = 0.0;
+    for (var i = 0; i < table.rows.length; i++) {
+      final r = _rowModel(t, i, depth);
+      _fitMergedRows(t, r, depth);
+      _emitRow(t, r, _RowState(r), ops, 0, y, r.height, depth: depth);
+      y += r.height;
+    }
+    return (ops, y);
+  }
+
+  /// Grows the last row of a vertical merge so the merged cell's content fits.
+  void _fitMergedRows(_TableState t, _TRow r, int depth) {
+    for (final c in r.cells) {
+      if (c.rowSpan <= 1) continue;
+      var sum = 0.0;
+      for (var k = 0; k < c.rowSpan; k++) {
+        sum += _rowModel(t, r.index + k, depth).height;
+      }
+      final need = c.contentH + c.padT + c.padB;
+      if (need > sum) {
+        _rowModel(t, r.index + c.rowSpan - 1, depth).height += need - sum;
+      }
+    }
+  }
+
+  /// Height of the rows [r] merges over (the unit that must not be split).
+  double _unitHeight(_TableState t, _TRow r) {
+    var span = 1;
+    for (final c in r.cells) {
+      span = math.max(span, c.rowSpan);
+    }
+    var h = 0.0;
+    for (var k = 0; k < span; k++) {
+      h += _rowModel(t, r.index + k, 0).height;
+    }
+    return h;
+  }
+
+  void _placeTableRow(_TableState t) {
+    final r = _rowModel(t, t.row, 0);
+    _fitMergedRows(t, r, 0);
+    final unit = _unitHeight(t, r);
+    var avail = _bottom - _y;
+
+    bool freshPage() => !_pageHasBody || t.onlyHeaders;
+
+    if (unit > avail + 0.01 && !freshPage()) {
+      final splittable =
+          !r.row.cantSplit &&
+          r.cells.every((c) => c.rowSpan == 1) &&
+          r.height > 80 &&
+          avail >= 36;
+      if (!splittable) {
+        _tablePageBreak(t);
+        avail = _bottom - _y;
+      }
+    }
+    if (r.height <= avail + 0.01 || r.cells.any((c) => c.rowSpan > 1)) {
+      _emitRow(t, r, _RowState(r), _page.ops, t.left, _y, r.height, depth: 0);
+      _registerRowAnchors(r, _y);
+      _y += r.height;
+      _pageHasBody = true;
+      t.onlyHeaders = false;
+      t.row++;
+      return;
+    }
+    // The row is taller than the room left: split it across pages.
+    final st = _RowState(r);
+    var guard = 0;
+    while (!st.done && guard++ < 200) {
+      if (_bottom - _y < 24 && !freshPage()) _tablePageBreak(t);
+      final room = math.max(24.0, _bottom - _y);
+      final used = _emitRow(
+        t,
+        r,
+        st,
+        _page.ops,
+        t.left,
+        _y,
+        room,
+        depth: 0,
+        split: true,
+      );
+      _registerRowAnchors(r, _y);
+      _y += used;
+      _pageHasBody = true;
+      t.onlyHeaders = false;
+      if (!st.done) _tablePageBreak(t);
+    }
+    t.row++;
+  }
+
+  void _registerRowAnchors(_TRow r, double top) {
+    for (final c in r.cells) {
+      for (final it in c.flow) {
+        for (final name in it.source?.bookmarks ?? const <String>[]) {
           anchors.putIfAbsent(name, () => DocAnchor(_page.index, top));
         }
       }
     }
-    final inRow = <DocTableLayoutCell>[];
-    for (final (rc, paras, _) in prepared) {
-      final x = left + _span(widths, 0, rc.col);
-      final w = _span(widths, rc.col, rc.col + rc.span);
-      final abs = ui.Rect.fromLTWH(x, top, w, rowH);
-      if (rc.cell.shading != null) {
-        _page.ops.add(FillRectOp(abs, rc.cell.shading!));
-      }
-      final textPas = [
-        for (final p in paras)
-          if (p.text.isNotEmpty) p,
-      ];
-      if (textPas.isNotEmpty) {
-        final inner = abs.deflate(abs.width <= 8 ? 0 : 4);
-        _page.ops.add(
-          TextOp(
-            TextBlock(
-              paras: textPas,
-              clip: true,
-              vAlign: switch (rc.cell.verticalAlign) {
-                DocVerticalAlign.top => TextVAlign.top,
-                DocVerticalAlign.center => TextVAlign.middle,
-                DocVerticalAlign.bottom => TextVAlign.bottom,
-              },
-            ),
-            ui.Rect.fromLTWH(
-              inner.left,
-              abs.top + 4,
-              inner.width,
-              math.max(1.0, rowH - 8),
-            ),
-          ),
-        );
-      }
-      inRow.add(
-        DocTableLayoutCell(
-          cell: rc.cell,
-          rect: RectD.fromRect(abs),
-          row: rowIndex,
-          col: rc.col,
-          colSpan: rc.span,
-        ),
-      );
-    }
-    final borders = <DisplayBorderOp>[];
-    for (final placement in inRow) {
-      paintTableBorders(
-        borders,
-        placement,
-        tableBorders: table.borders,
-        rowCount: table.rows.length,
-        colCount: t.maxCol,
-      );
-    }
-    for (final b in borders) {
-      _page.ops.add(FillRectOp(b.rect.toRect(), b.border.color));
+  }
+
+  /// A page break inside a table: repeats the `tblHeader` rows.
+  void _tablePageBreak(_TableState t) {
+    _newPage();
+    t.onlyHeaders = false;
+    if (t.headerCount == 0 || t.row < t.headerCount) return;
+    for (var i = 0; i < t.headerCount; i++) {
+      final h = _rowModel(t, i, 0);
+      _emitRow(t, h, _RowState(h), _page.ops, t.left, _y, h.height, depth: 0);
+      _y += h.height;
     }
     _pageHasBody = true;
-    _y = top + rowH;
+    t.onlyHeaders = true;
+  }
+
+  /// Emits (a part of) row [r] at [left], [top] into [ops]. With [split] the
+  /// cells show only what fits [height] and resume from [st] on the next call;
+  /// returns the height used.
+  double _emitRow(
+    _TableState t,
+    _TRow r,
+    _RowState st,
+    List<DisplayOp> ops,
+    double left,
+    double top,
+    double height, {
+    required int depth,
+    bool split = false,
+  }) {
+    final text = <DisplayOp>[];
+    var used = 0.0;
+    var allDone = true;
+    final spanH = <_TCell, double>{};
+    for (final c in r.cells) {
+      var h = height;
+      if (c.rowSpan > 1 && !split) {
+        h = 0;
+        for (var k = 0; k < c.rowSpan; k++) {
+          h += _rowModel(t, r.index + k, depth).height;
+        }
+      }
+      spanH[c] = h;
+    }
+    for (final c in r.cells) {
+      final cs = st.cells[c]!;
+      final x = left + _span(t.widths, 0, c.col);
+      final w = _span(t.widths, c.col, c.col + c.span);
+      final h = spanH[c]!;
+      final firstPart = !cs.started;
+      final padTop = firstPart ? c.padT : 2.0;
+      var usable = h - padTop - (split ? 0 : c.padB);
+      var yOff = 0.0;
+      if (!split && cs.item == 0 && cs.line == 0 && usable > c.contentH) {
+        yOff = switch (c.cell.verticalAlign) {
+          DocVerticalAlign.top => 0,
+          DocVerticalAlign.center => (usable - c.contentH) / 2,
+          DocVerticalAlign.bottom => usable - c.contentH,
+        };
+      }
+      if (usable < 1) usable = 1;
+      final taken = _emitFlow(
+        c,
+        cs,
+        text,
+        x + c.padL,
+        top + padTop + yOff,
+        math.max(1.0, w - c.padL - c.padR),
+        usable,
+      );
+      cs.started = true;
+      used = math.max(used, padTop + taken + c.padB);
+      if (!cs.done) allDone = false;
+    }
+    st.done = allDone;
+    final partH = split ? (allDone ? math.max(used, 14.0) : height) : height;
+
+    // Backgrounds, then text, then borders.
+    final borders = <DisplayBorderOp>[];
+    for (final c in r.cells) {
+      final x = left + _span(t.widths, 0, c.col);
+      final w = _span(t.widths, c.col, c.col + c.span);
+      final h = split ? partH : spanH[c]!;
+      final abs = ui.Rect.fromLTWH(x, top, w, h);
+      if (c.cell.shading != null) ops.add(FillRectOp(abs, c.cell.shading!));
+      paintTableBorders(
+        borders,
+        DocTableLayoutCell(
+          cell: c.cell,
+          rect: RectD.fromRect(abs),
+          row: r.index,
+          col: c.col,
+          colSpan: c.span,
+        ),
+        tableBorders: t.table.borders,
+        rowCount: t.table.rows.length,
+        colCount: t.gridCols,
+      );
+    }
+    ops.addAll(text);
+    for (final b in borders) {
+      ops.add(FillRectOp(b.rect.toRect(), b.border.color));
+    }
+    return partH;
+  }
+
+  /// Emits the part of [c]'s flow that fits [usable], from [st]; returns the
+  /// height taken.
+  double _emitFlow(
+    _TCell c,
+    _CellState st,
+    List<DisplayOp> ops,
+    double x,
+    double y,
+    double w,
+    double usable,
+  ) {
+    var cur = 0.0;
+    while (st.item < c.flow.length) {
+      final it = c.flow[st.item];
+      final para = it.para;
+      if (para != null) {
+        final n = it.lines.length;
+        var k = 0;
+        var sum = 0.0;
+        while (st.line + k < n &&
+            cur + sum + it.lines[st.line + k] <= usable + 0.01) {
+          sum += it.lines[st.line + k];
+          k++;
+        }
+        if (k == 0) {
+          if (cur > 0) break;
+          k = 1; // always make progress
+          sum = it.lines[st.line];
+        }
+        if (para.text.isNotEmpty) {
+          final whole = st.line == 0 && st.line + k == n;
+          ops.add(
+            TextOp(
+              TextBlock(
+                paras: [para],
+                clip: true,
+                lineRange: whole ? null : LineRange(st.line, st.line + k),
+              ),
+              ui.Rect.fromLTWH(x, y + cur, w, sum),
+            ),
+          );
+        }
+        cur += sum;
+        st.line += k;
+        if (st.line >= n) {
+          st.item++;
+          st.line = 0;
+        } else {
+          break;
+        }
+      } else {
+        if (cur > 0 && cur + it.height > usable + 0.01) break;
+        ops.add(
+          GroupOp(
+            bounds: ui.Rect.fromLTWH(x, y + cur, w, it.height),
+            children: it.ops!,
+            transform: translationMatrix(x, y + cur),
+          ),
+        );
+        cur += it.height;
+        st.item++;
+      }
+    }
+    st.done = st.item >= c.flow.length;
+    return cur;
   }
 
   // --- end of body -----------------------------------------------------------
@@ -880,18 +1184,98 @@ class _Fixup {
 }
 
 class _TableState {
-  _TableState(this.table, this.widths, this.maxCol);
+  _TableState(
+    this.table,
+    this.widths,
+    this.gridCols,
+    this.left,
+    this.headerCount,
+  );
+
   final DocTable table;
   final List<double> widths;
-  final int maxCol;
+  final int gridCols;
+
+  /// Left edge of the table in page space.
+  final double left;
+
+  /// Leading `tblHeader` rows, repeated on every page of the table.
+  final int headerCount;
+  final Map<int, _TRow> models = {};
   int row = 0;
+
+  /// True while the page holds nothing of the table but repeated headers.
+  bool onlyHeaders = false;
 }
 
-class _RowCell {
-  _RowCell(this.cell, this.col, this.span);
+/// A measured table row.
+class _TRow {
+  _TRow(this.row, this.index, this.cells, this.height);
+
+  final DocTableRow row;
+  final int index;
+  final List<_TCell> cells;
+  double height;
+}
+
+/// A measured cell: its content as a flow of paragraphs and nested tables.
+class _TCell {
+  _TCell(
+    this.cell,
+    this.col,
+    this.span,
+    this.flow,
+    this.contentH, {
+    required this.padL,
+    required this.padR,
+    required this.padT,
+    required this.padB,
+  });
+
   final DocTableCell cell;
   final int col;
   final int span;
+  final List<_FlowItem> flow;
+  final double contentH;
+  final double padL;
+  final double padR;
+  final double padT;
+  final double padB;
+
+  /// Rows this cell covers (vertical merge).
+  int rowSpan = 1;
+}
+
+class _FlowItem {
+  _FlowItem.paragraph(TextPara p, this.lines, DocParagraph this.source)
+    : para = p,
+      ops = null,
+      height = 0;
+  _FlowItem.nested(this.ops, this.height)
+    : para = null,
+      lines = const [],
+      source = null;
+
+  final TextPara? para;
+  final List<double> lines;
+  final DocParagraph? source;
+  final List<DisplayOp>? ops;
+  final double height;
+}
+
+/// How far a row has been placed (it can span pages).
+class _RowState {
+  _RowState(_TRow r) : cells = {for (final c in r.cells) c: _CellState()};
+
+  final Map<_TCell, _CellState> cells;
+  bool done = false;
+}
+
+class _CellState {
+  int item = 0;
+  int line = 0;
+  bool started = false;
+  bool done = false;
 }
 
 sealed class _Item {

@@ -545,8 +545,7 @@ DocxParaStyleProps _parseParaProps(
       borderBottomSz = docxIntAttr(bottom, 'sz');
       final space = docxIntAttr(bottom, 'space');
       borderBottomSpace = space != null ? space.toDouble() : 0;
-      final attrs = {for (final a in bottom.attributes) a.name.local: a.value};
-      borderBottomColor = resolver.resolveColorElement(attrs, const []);
+      borderBottomColor = docxBorderColor(bottom, resolver);
     }
   }
   return DocxParaStyleProps(
@@ -573,6 +572,17 @@ DocxParaStyleProps _parseParaProps(
       docxIntAttr(docxChild(pPr, 'outlineLvl'), 'val'),
     ),
   );
+}
+
+/// The colour of a `w:top` / `w:left` / ... border element: its `w:color`
+/// (hex or `auto`) and theme attributes. (Its `w:val` is the line style.)
+Color docxBorderColor(XmlElement el, ThemeColorResolver resolver) {
+  final attrs = <String, String>{
+    'val': docxAttr(el, 'color') ?? 'auto',
+    for (final k in const ['themeColor', 'themeShade', 'themeTint'])
+      if (docxAttr(el, k) != null) k: docxAttr(el, k)!,
+  };
+  return resolver.resolveColorElement(attrs, const []);
 }
 
 /// `w:tabs` of a paragraph or style, or null when there is none.
@@ -688,8 +698,7 @@ DocTableBorders _parseTableBorders(
       );
     }
     final sz = docxIntAttr(el, 'sz') ?? 4;
-    final attrs = {for (final a in el.attributes) a.name.local: a.value};
-    final color = resolver.resolveColorElement(attrs, const []);
+    final color = docxBorderColor(el, resolver);
     return DocBorder(
       color: color,
       widthPt: (sz / 8.0).clamp(0.5, 6.0),
