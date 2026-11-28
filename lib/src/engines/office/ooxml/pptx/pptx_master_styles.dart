@@ -5,7 +5,8 @@ import 'package:xml/xml.dart';
 import '../../model/style.dart';
 import '../theme/color.dart';
 import '../theme/theme.dart';
-import '../xml/units.dart';
+import 'pptx_ir.dart' show PptxLevelProps;
+import 'pptx_text_props.dart';
 
 /// Per-level body defaults from slide master `bodyStyle` / `lvlNpPr`.
 class PptxLevelStyle {
@@ -37,7 +38,28 @@ class PptxMasterStyles {
     this.other = const ComputedRunStyle(fontSizePt: 18),
     this.otherAlign = TextAlign.left,
     this.parsedBodyStyle = false,
+    this.titleProps = const [],
+    this.bodyProps = const [],
+    this.otherProps = const [],
   });
+
+  /// Full paragraph properties per level of `titleStyle` / `bodyStyle` /
+  /// `otherStyle` (spacing, indents, bullets) for the inheritance chain.
+  final List<PptxLevelProps> titleProps;
+  final List<PptxLevelProps> bodyProps;
+  final List<PptxLevelProps> otherProps;
+
+  /// The master text-style props of placeholder [type] at 0-based [level],
+  /// or null when the master has none.
+  PptxLevelProps? propsFor(String? type, int level) {
+    final list = switch (type) {
+      'title' || 'ctrTitle' => titleProps,
+      'body' || 'obj' || null => bodyProps,
+      _ => otherProps,
+    };
+    if (list.isEmpty) return null;
+    return level < list.length ? list[level] : list.last;
+  }
 
   final ComputedRunStyle title;
   final TextAlign titleAlign;
@@ -95,6 +117,9 @@ class PptxMasterStyles {
       var parsedBodyStyle = false;
       ComputedRunStyle? other;
       TextAlign? otherAlign;
+      var titleProps = const <PptxLevelProps>[];
+      var bodyProps = const <PptxLevelProps>[];
+      var otherProps = const <PptxLevelProps>[];
 
       for (final el in doc.descendants.whereType<XmlElement>()) {
         final local = el.name.local;
@@ -111,8 +136,10 @@ class PptxMasterStyles {
             title = parsed.run;
             titleAlign = parsed.align;
           }
+          titleProps = _levelProps(el, colors, fonts, 44, true);
         } else if (local == 'bodyStyle') {
           parsedBodyStyle = true;
+          bodyProps = _levelProps(el, colors, fonts, 32, false);
           bodyLevels = _parseAllLevels(
             el,
             colors,
@@ -133,6 +160,7 @@ class PptxMasterStyles {
             other = parsed.run;
             otherAlign = parsed.align;
           }
+          otherProps = _levelProps(el, colors, fonts, 18, false);
         }
       }
 
@@ -143,6 +171,9 @@ class PptxMasterStyles {
         other: other ?? defaults.other,
         otherAlign: otherAlign ?? defaults.otherAlign,
         parsedBodyStyle: parsedBodyStyle,
+        titleProps: titleProps,
+        bodyProps: bodyProps,
+        otherProps: otherProps,
       );
     } catch (_) {
       return defaults;
@@ -229,6 +260,34 @@ PptxLevelStyle? _parseLevel(
   return levelIndex < levels.length ? levels[levelIndex] : levels.last;
 }
 
+List<PptxLevelProps> _levelProps(
+  XmlElement block,
+  ThemeColorResolver colors,
+  ThemeFontScheme fonts,
+  double fallbackSize,
+  bool major,
+) {
+  final byIndex = <int, PptxLevelProps>{};
+  for (final child in block.childElements) {
+    final m = RegExp(r'^lvl(\d)pPr$').firstMatch(child.name.local);
+    if (m == null) continue;
+    final idx = int.parse(m.group(1)!) - 1;
+    byIndex[idx] = parseLevelProps(
+      child,
+      colors,
+      fonts,
+      major: major,
+      baseSize: (fallbackSize - idx * 4).clamp(12, fallbackSize).toDouble(),
+    );
+  }
+  if (byIndex.isEmpty) return const [];
+  final max = byIndex.keys.reduce((a, b) => a > b ? a : b);
+  return [
+    for (var i = 0; i <= max; i++)
+      byIndex[i] ?? byIndex[i - 1 < 0 ? 0 : i - 1] ?? PptxLevelProps.empty,
+  ];
+}
+
 PptxLevelStyle _parseLevelElement(
   XmlElement lvl,
   ThemeColorResolver colors,
@@ -236,109 +295,24 @@ PptxLevelStyle _parseLevelElement(
   required double fallbackSize,
   required bool major,
 }) {
-  final fallbackFamily = major ? fonts.majorLatin : fonts.minorLatin;
-
-  TextAlign align = TextAlign.left;
-  final algn = lvl.getAttribute('algn');
-  if (algn != null) {
-    align = switch (algn) {
-      'ctr' => TextAlign.center,
-      'r' => TextAlign.right,
-      'just' => TextAlign.justify,
-      _ => TextAlign.left,
-    };
-  }
-
-  final marL = int.tryParse(lvl.getAttribute('marL') ?? '') ?? 0;
-  final marginLeftPt = marL > 0 ? emuToPt(marL) : 0.0;
-
-  String? bullet;
-  var hasBuNone = false;
-  XmlElement? defRPr;
-  for (final child in lvl.childElements) {
-    final local = child.name.local;
-    if (local == 'defRPr') {
-      defRPr = child;
-    } else if (local == 'buChar') {
-      bullet = child.getAttribute('char') ?? '•';
-    } else if (local == 'buNone') {
-      hasBuNone = true;
-    }
-  }
-  if (hasBuNone) bullet = null;
-
-  var size = fallbackSize;
-  var bold = false;
-  var italic = false;
-  var family = fallbackFamily;
-  var color = const Color(0xFF000000);
-
-  if (defRPr != null) {
-    final sz = defRPr.getAttribute('sz');
-    if (sz != null) {
-      final parsed = int.tryParse(sz);
-      if (parsed != null) size = parsed / 100.0;
-    }
-    if (defRPr.getAttribute('b') == '1') bold = true;
-    if (defRPr.getAttribute('i') == '1') italic = true;
-
-    for (final child in defRPr.childElements) {
-      if (child.name.local == 'latin') {
-        final tf = child.getAttribute('typeface');
-        if (tf != null && tf.isNotEmpty) {
-          family = _resolveThemeTypeface(tf, fonts, major: major);
-        }
-      }
-      if (child.name.local == 'solidFill') {
-        final c = _parseSolid(child, colors);
-        if (c != null) color = c;
-      }
-    }
-  }
-
-  return PptxLevelStyle(
-    run: ComputedRunStyle(
-      fontFamily: family,
-      fontSizePt: size,
-      bold: bold,
-      italic: italic,
-      color: color,
-    ),
-    align: align,
-    bullet: bullet,
-    marginLeftPt: marginLeftPt,
+  final props = parseLevelProps(
+    lvl,
+    colors,
+    fonts,
+    major: major,
+    baseSize: fallbackSize,
   );
-}
-
-String _resolveThemeTypeface(
-  String typeface,
-  ThemeFontScheme fonts, {
-  required bool major,
-}) {
-  switch (typeface) {
-    case '+mj-lt':
-      return fonts.majorLatin;
-    case '+mn-lt':
-      return fonts.minorLatin;
-    default:
-      return typeface.startsWith('+')
-          ? (major ? fonts.majorLatin : fonts.minorLatin)
-          : typeface;
-  }
-}
-
-Color? _parseSolid(XmlElement solidFill, ThemeColorResolver colors) {
-  for (final child in solidFill.childElements) {
-    return colors.resolveColorElement(
-      {for (final a in child.attributes) a.name.local: a.value},
-      [
-        for (final g in child.childElements)
-          XmlColorChild(
-            name: g.name.local,
-            attrs: {for (final a in g.attributes) a.name.local: a.value},
-          ),
-      ],
-    );
-  }
-  return null;
+  final run =
+      props.run ??
+      ComputedRunStyle(
+        fontSizePt: fallbackSize,
+        fontFamily: major ? fonts.majorLatin : fonts.minorLatin,
+      );
+  final marL = props.marLeftPt ?? 0;
+  return PptxLevelStyle(
+    run: run,
+    align: props.align ?? TextAlign.left,
+    bullet: props.bulletNone ? null : props.bullet,
+    marginLeftPt: marL > 0 ? marL : 0.0,
+  );
 }

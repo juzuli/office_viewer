@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'dart:ui' show Color, Size, TextAlign;
+import 'dart:ui' show Size, TextAlign;
 
 import '../../model/style.dart';
 import '../../ooxml/drawing/shapes.dart';
@@ -32,9 +32,9 @@ class PptConversion {
 /// * Text is fully resolved here (master text styles, runs, scheme colours,
 ///   bullets). Only title, centred-title and subtitle placeholders keep their
 ///   `placeholderType` (so the layout centres them); the IR's inheritance
-///   would otherwise replace the resolved bullets of body placeholders, and it
-///   recognises "unset" run styles by the 18 pt black default, so those two
-///   values are nudged by an invisible amount to stay as written.
+///   would otherwise replace the resolved bullets of body placeholders. Runs
+///   carry [RunExplicit.all] and paragraphs `resolved: true`, which tells the
+///   inheritance that every value is stated and must not be replaced.
 /// * A placeholder without an anchor takes the rectangle of the master
 ///   placeholder of the same type.
 PptConversion pptToIr(PptPresentation ppt, {bool includeHidden = false}) {
@@ -118,23 +118,14 @@ TextAlign _align(int a) => switch (a) {
   _ => TextAlign.left,
 };
 
-ComputedRunStyle _computedRun(PptRunStyle s, {bool nudge = false}) {
-  var size = s.sizePt;
-  var color = s.color;
-  if (nudge) {
-    // See [pptToIr]: keep an explicit 18 pt / black from being read as unset.
-    if ((size - 18).abs() < 0.01) size = 18.02;
-    if (color.toARGB32() == 0xFF000000) color = const Color(0xFF000001);
-  }
-  return ComputedRunStyle(
-    fontFamily: s.fontName,
-    fontSizePt: size,
-    bold: s.bold,
-    italic: s.italic,
-    underline: s.underline,
-    color: color,
-  );
-}
+ComputedRunStyle _computedRun(PptRunStyle s) => ComputedRunStyle(
+  fontFamily: s.fontName,
+  fontSizePt: s.sizePt,
+  bold: s.bold,
+  italic: s.italic,
+  underline: s.underline,
+  color: s.color,
+);
 
 class _Conv {
   _Conv(this.pathFor, this.master);
@@ -206,19 +197,22 @@ class _Conv {
                   widthPt: line.widthPt,
                   fill: SolidShapeFill(line.color),
                 ),
-          textBody: s.text == null ? null : _body(s.text!, nudge: centered),
+          textBody: s.text == null ? null : _body(s.text!, bullets: !centered),
           hidden: s.hidden,
           hyperlink: _link(s.hyperlink),
         );
     }
   }
 
-  PptxTextBody _body(PptTextBody b, {required bool nudge}) => PptxTextBody(
+  PptxTextBody _body(PptTextBody b, {required bool bullets}) => PptxTextBody(
     paragraphs: [
       for (final p in b.paragraphs)
         PptxParagraph(
+          resolved: true,
           level: p.level,
-          bullet: p.style.bullet,
+          // Titles and subtitles never draw a bullet (as before the IR marked
+          // paragraphs resolved, when the inheritance dropped it for them).
+          bullet: bullets ? p.style.bullet : null,
           style: ComputedParaStyle(
             alignment: _align(p.style.align),
             lineSpacingMultiple: p.style.lineSpacingMultiple ?? 1.15,
@@ -231,7 +225,8 @@ class _Conv {
             for (final r in p.runs)
               PptxTextRun(
                 text: r.text,
-                style: _computedRun(r.style, nudge: nudge),
+                style: _computedRun(r.style),
+                explicit: RunExplicit.all,
                 link: _link(r.hyperlink),
               ),
           ],

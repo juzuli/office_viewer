@@ -48,13 +48,71 @@ class FillRectOp extends DisplayOp {
   Rect get bounds => rect;
 }
 
-/// How a [PathOp] is painted.
+/// A gradient fill over [bounds] (the shape's box in the path's space).
+class GradientPaint {
+  const GradientPaint({
+    required this.colors,
+    required this.stops,
+    required this.bounds,
+    this.angleDeg = 0,
+    this.radial = false,
+    this.focus,
+  });
+
+  final List<Color> colors;
+  final List<double> stops;
+  final Rect bounds;
+
+  /// Direction of a linear gradient, clockwise from +x (`a:lin/@ang`).
+  final double angleDeg;
+
+  /// A path gradient (`a:path`): colour 0 at [focus] (fractions of [bounds]
+  /// as `l, t, r, b` insets; centre when null), the last at the far edge.
+  final bool radial;
+  final ({double l, double t, double r, double b})? focus;
+}
+
+/// A two-colour hatch / dot pattern over [bounds] (`a:pattFill`).
+class PatternPaint {
+  const PatternPaint({
+    required this.preset,
+    required this.foreground,
+    required this.background,
+  });
+
+  final String preset;
+  final Color foreground;
+  final Color background;
+}
+
+/// How a [PathOp] is painted. A [gradient] or [pattern] replaces the solid
+/// [fill]; [dash] is the stroke's on / off lengths in points.
 class PaintSpec {
-  const PaintSpec({this.fill, this.stroke, this.strokeWidth = 1.0});
+  const PaintSpec({
+    this.fill,
+    this.stroke,
+    this.strokeWidth = 1.0,
+    this.gradient,
+    this.pattern,
+    this.dash,
+    this.cap,
+    this.join,
+  });
 
   final Color? fill;
   final Color? stroke;
   final double strokeWidth;
+  final GradientPaint? gradient;
+  final PatternPaint? pattern;
+  final List<double>? dash;
+
+  /// `rnd`, `sq` or `flat`.
+  final String? cap;
+
+  /// `round`, `bevel` or `miter`.
+  final String? join;
+
+  bool get hasFill => fill != null || gradient != null || pattern != null;
 }
 
 class PathOp extends DisplayOp {
@@ -101,16 +159,41 @@ class ImageRef {
   String toString() => 'ImageRef($path)';
 }
 
+/// A tiled picture: copies of the picture, [tileW] x [tileH] points, from
+/// the top-left of the destination moved by [offsetX] / [offsetY].
+class ImageTileSpec {
+  const ImageTileSpec({
+    required this.tileW,
+    required this.tileH,
+    this.offsetX = 0,
+    this.offsetY = 0,
+  });
+
+  final double tileW;
+  final double tileH;
+  final double offsetX;
+  final double offsetY;
+}
+
 class ImageOp extends DisplayOp {
   const ImageOp({
     required this.image,
     required this.dst,
     this.srcCrop,
     this.opacity = 1.0,
+    this.clip,
+    this.tile,
   });
 
   final ImageRef image;
   final Rect dst;
+
+  /// Draw only inside this path (a picture filling a non-rectangular shape),
+  /// in the same space as [dst].
+  final PathData? clip;
+
+  /// Repeat the picture instead of stretching it.
+  final ImageTileSpec? tile;
 
   /// The visible part of the source as fractions `0..1` (`a:srcRect`), or the
   /// whole image when null.

@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import '../drawing/shapes.dart';
 import '../../model/style.dart';
+import '../../model/path_data.dart';
 import 'pptx_master_styles.dart';
 
 /// Intermediate representation for a parsed PPTX deck.
@@ -45,19 +46,27 @@ class PptxSlide {
     this.masterShapes = const [],
     this.masterStyles = PptxMasterStyles.defaults,
     this.name,
+    this.underlay = const [],
   });
 
   final int index;
   final String partPath;
   final Size size;
   final List<PptxShapeNode> shapes;
-  final SolidShapeFill? backgroundFill;
+
+  /// The slide's background (own, else layout's, else master's): solid,
+  /// gradient or picture. Null: white.
+  final ShapeFill? backgroundFill;
   final String? layoutPartPath;
   final String? masterPartPath;
   final List<PptxShapeNode> layoutShapes;
   final List<PptxShapeNode> masterShapes;
   final PptxMasterStyles masterStyles;
   final String? name;
+
+  /// Non-placeholder shapes of the master and the layout (logos, bars),
+  /// painted under [shapes]. Empty when `showMasterSp="0"` hides them.
+  final List<PptxShapeNode> underlay;
 }
 
 sealed class PptxShapeNode {
@@ -72,6 +81,35 @@ sealed class PptxShapeNode {
   final int? placeholderIdx;
 }
 
+/// A freeform (`a:custGeom`): paths in their own coordinate space.
+class PptxCustomGeometry {
+  const PptxCustomGeometry(this.paths);
+
+  final List<PptxGeomPath> paths;
+}
+
+/// One `a:path` of a custom geometry. [path] is in a `0..width` by
+/// `0..height` space; the shape scales it to its own extent.
+class PptxGeomPath {
+  const PptxGeomPath({
+    required this.path,
+    required this.width,
+    required this.height,
+    this.fill = true,
+    this.stroke = true,
+  });
+
+  final PathData path;
+  final double width;
+  final double height;
+
+  /// False when the path has `fill="none"`.
+  final bool fill;
+
+  /// False when the path has `stroke="0"`.
+  final bool stroke;
+}
+
 class PptxShape extends PptxShapeNode {
   PptxShape({
     required super.transform,
@@ -84,6 +122,10 @@ class PptxShape extends PptxShapeNode {
     this.textBody,
     this.hidden = false,
     this.hyperlink,
+    this.customGeometry,
+    this.styleFontColor,
+    this.fillStated = false,
+    this.isConnector = false,
   });
 
   /// Shape-level hyperlink (`a:hlinkClick` on the shape's `cNvPr`): an
@@ -97,6 +139,21 @@ class PptxShape extends PptxShapeNode {
   final ShapeOutline? outline;
   final PptxTextBody? textBody;
   final bool hidden;
+
+  /// `a:custGeom`; wins over [presetGeometry] when set.
+  final PptxCustomGeometry? customGeometry;
+
+  /// The text colour of the shape's `p:style/a:fontRef` (applied to runs
+  /// that state no colour of their own).
+  final Color? styleFontColor;
+
+  /// True when the shape's own `spPr` states a fill (including `noFill`), so
+  /// a layout placeholder's fill must not replace the absent [fill].
+  final bool fillStated;
+
+  /// A connector (`p:cxnSp`): a line from the top-left to the bottom-right
+  /// corner of its box (flips mirror it).
+  final bool isConnector;
 }
 
 class PptxPicture extends PptxShapeNode {
@@ -105,9 +162,21 @@ class PptxPicture extends PptxShapeNode {
     required this.imagePartPath,
     super.placeholderType,
     super.placeholderIdx,
+    this.srcCrop,
+    this.presetGeometry,
+    this.adjustValues = const {},
+    this.outline,
   });
 
   final String imagePartPath;
+
+  /// `a:srcRect` as fractions of the source (`l, t, r, b`).
+  final ({double l, double t, double r, double b})? srcCrop;
+
+  /// A non-rectangular crop shape (`ellipse`, `roundRect`, …), or null.
+  final String? presetGeometry;
+  final Map<String, double> adjustValues;
+  final ShapeOutline? outline;
 }
 
 class PptxGroup extends PptxShapeNode {
@@ -129,7 +198,12 @@ class PptxTable extends PptxShapeNode {
     required this.rows,
     this.firstRow = false,
     this.bandRow = false,
+    this.lastRow = false,
+    this.firstCol = false,
+    this.lastCol = false,
+    this.bandCol = false,
     this.styleId,
+    this.style,
   });
 
   final List<double> columnWidthsPt;
@@ -140,9 +214,16 @@ class PptxTable extends PptxShapeNode {
 
   /// From `a:tblPr/@bandRow` — zebra-stripe body rows.
   final bool bandRow;
+  final bool lastRow;
+  final bool firstCol;
+  final bool lastCol;
+  final bool bandCol;
 
   /// Built-in / custom table style GUID when present.
   final String? styleId;
+
+  /// The resolved style (theme colours applied), or null.
+  final PptxTableStyle? style;
 }
 
 class PptxTableRow {
@@ -157,6 +238,21 @@ class PptxTableCell {
     required this.text,
     this.style = const ComputedRunStyle(),
     this.fill,
+    this.noFill = false,
+    this.body,
+    this.gridSpan = 1,
+    this.rowSpan = 1,
+    this.hMerge = false,
+    this.vMerge = false,
+    this.borderLeft,
+    this.borderTop,
+    this.borderRight,
+    this.borderBottom,
+    this.marginLeftPt,
+    this.marginTopPt,
+    this.marginRightPt,
+    this.marginBottomPt,
+    this.anchor,
   });
 
   final String text;
@@ -164,6 +260,70 @@ class PptxTableCell {
 
   /// Explicit `a:tcPr/a:solidFill` when present.
   final Color? fill;
+
+  /// `a:tcPr/a:noFill`: no fill even where the table style has one.
+  final bool noFill;
+
+  /// The cell text with its paragraphs and runs.
+  final PptxTextBody? body;
+
+  /// Columns / rows this cell spans (`gridSpan` / `rowSpan`).
+  final int gridSpan;
+  final int rowSpan;
+
+  /// Continuation of a merged cell to the left (`hMerge`) or above
+  /// (`vMerge`): not drawn on its own.
+  final bool hMerge;
+  final bool vMerge;
+
+  /// Explicit borders (`lnL` …); a width of 0 means "no line".
+  final ShapeOutline? borderLeft;
+  final ShapeOutline? borderTop;
+  final ShapeOutline? borderRight;
+  final ShapeOutline? borderBottom;
+
+  /// `marL` … of `a:tcPr`, or null for the default (7.2 pt / 3.6 pt).
+  final double? marginLeftPt;
+  final double? marginTopPt;
+  final double? marginRightPt;
+  final double? marginBottomPt;
+
+  /// `t`, `ctr` or `b`.
+  final String? anchor;
+}
+
+/// One part (`wholeTbl`, `firstRow`, `band1H`, …) of a table style.
+class PptxTableStylePart {
+  const PptxTableStylePart({
+    this.fill,
+    this.bold,
+    this.textColor,
+    this.left,
+    this.right,
+    this.top,
+    this.bottom,
+    this.insideH,
+    this.insideV,
+  });
+
+  final Color? fill;
+  final bool? bold;
+  final Color? textColor;
+  final ShapeOutline? left;
+  final ShapeOutline? right;
+  final ShapeOutline? top;
+  final ShapeOutline? bottom;
+  final ShapeOutline? insideH;
+  final ShapeOutline? insideV;
+}
+
+/// A table style with theme colours resolved, parts keyed by their element
+/// name (`wholeTbl`, `band1H`, `band2H`, `band1V`, `band2V`, `lastCol`,
+/// `firstCol`, `lastRow`, `firstRow`, `seCell`, `swCell`, `neCell`, `nwCell`).
+class PptxTableStyle {
+  const PptxTableStyle(this.parts);
+
+  final Map<String, PptxTableStylePart> parts;
 }
 
 /// Chart frame referencing chart part XML (cached values).
@@ -178,11 +338,126 @@ class PptxChart extends PptxShapeNode {
   final String? titleFallback;
 }
 
+/// The paragraph (and default character) properties one level of a list
+/// style, or one `a:pPr`, states. Every field is null / false when the
+/// element does not state it, so the inheritance can tell "unset" from set.
+class PptxLevelProps {
+  const PptxLevelProps({
+    this.align,
+    this.marLeftPt,
+    this.indentPt,
+    this.lineSpacingPct,
+    this.lineSpacingPt,
+    this.spaceBeforePct,
+    this.spaceBeforePt,
+    this.spaceAfterPct,
+    this.spaceAfterPt,
+    this.bullet,
+    this.bulletNone = false,
+    this.autoNumber,
+    this.autoNumberStart,
+    this.bulletColor,
+    this.bulletSizePct,
+    this.bulletFont,
+    this.run,
+    this.runExplicit = RunExplicit.none,
+  });
+
+  static const PptxLevelProps empty = PptxLevelProps();
+
+  final TextAlign? align;
+
+  /// `marL`: where the text starts (points).
+  final double? marLeftPt;
+
+  /// `indent`: first line relative to `marL` (negative = hanging).
+  final double? indentPt;
+
+  /// `lnSpc`: a multiple of the line height (`spcPct`) or exact points.
+  final double? lineSpacingPct;
+  final double? lineSpacingPt;
+
+  /// `spcBef` / `spcAft`: percent of the font size or points.
+  final double? spaceBeforePct;
+  final double? spaceBeforePt;
+  final double? spaceAfterPct;
+  final double? spaceAfterPt;
+
+  /// `buChar/@char`, `buNone`, `buAutoNum/@type` (+ `startAt`).
+  final String? bullet;
+  final bool bulletNone;
+  final String? autoNumber;
+  final int? autoNumberStart;
+  final Color? bulletColor;
+  final double? bulletSizePct;
+  final String? bulletFont;
+
+  /// The `a:defRPr` and which of its properties are stated.
+  final ComputedRunStyle? run;
+  final RunExplicit runExplicit;
+
+  /// True when it states nothing at all.
+  bool get isEmpty =>
+      align == null &&
+      marLeftPt == null &&
+      indentPt == null &&
+      lineSpacingPct == null &&
+      lineSpacingPt == null &&
+      spaceBeforePct == null &&
+      spaceBeforePt == null &&
+      spaceAfterPct == null &&
+      spaceAfterPt == null &&
+      bullet == null &&
+      !bulletNone &&
+      autoNumber == null &&
+      run == null;
+}
+
+/// Which character properties a run (or a list-style default) states
+/// itself, as opposed to leaving them to be inherited from the layout /
+/// master. `PptxInheritance` only fills the properties that are **not**
+/// explicit, so an explicit 18 pt or black is never mistaken for "unset".
+class RunExplicit {
+  const RunExplicit({
+    this.size = false,
+    this.color = false,
+    this.family = false,
+    this.bold = false,
+  });
+
+  /// Nothing stated: every property may be inherited.
+  static const RunExplicit none = RunExplicit();
+
+  /// Everything stated: a run whose style a reader has already resolved
+  /// (legacy PPT, ODP) and that inheritance must leave alone.
+  static const RunExplicit all = RunExplicit(
+    size: true,
+    color: true,
+    family: true,
+    bold: true,
+  );
+
+  final bool size;
+  final bool color;
+  final bool family;
+  final bool bold;
+
+  RunExplicit merge(RunExplicit o) => RunExplicit(
+    size: size || o.size,
+    color: color || o.color,
+    family: family || o.family,
+    bold: bold || o.bold,
+  );
+}
+
 class PptxTextBody {
   PptxTextBody({
     required this.paragraphs,
     this.listStyleRun,
     this.listStyleAlign,
+    this.listStyleExplicit = RunExplicit.all,
+    this.props = const PptxBodyProps(),
+    this.levels = const {},
   });
 
   final List<PptxParagraph> paragraphs;
@@ -190,7 +465,88 @@ class PptxTextBody {
   /// Defaults from `a:lstStyle/a:lvl1pPr` when present (layout placeholders).
   final ComputedRunStyle? listStyleRun;
   final TextAlign? listStyleAlign;
+
+  /// Which of [listStyleRun]'s properties the list style really states.
+  final RunExplicit listStyleExplicit;
+
+  /// `a:bodyPr` settings (insets, anchor, wrap, autofit, vertical text).
+  final PptxBodyProps props;
+
+  /// `a:lstStyle/a:lvlNpPr` by 0-based level.
+  final Map<int, PptxLevelProps> levels;
 }
+
+/// How text sits in its shape (`a:bodyPr`); null means "not stated" so a
+/// layout placeholder's value can be inherited.
+class PptxBodyProps {
+  const PptxBodyProps({
+    this.leftPt,
+    this.topPt,
+    this.rightPt,
+    this.bottomPt,
+    this.anchor,
+    this.wrap,
+    this.autofit = PptxAutofit.none,
+    this.fontScale = 1.0,
+    this.lineSpacingReduction = 0.0,
+    this.vert,
+    this.anchorCenter = false,
+  });
+
+  final double? leftPt;
+  final double? topPt;
+  final double? rightPt;
+  final double? bottomPt;
+
+  /// `t`, `ctr`, `b` (or `just` / `dist`, treated as top).
+  final String? anchor;
+
+  /// False for `wrap="none"`; null when not stated.
+  final bool? wrap;
+  final PptxAutofit autofit;
+
+  /// `normAutofit/@fontScale` as a fraction (`0.925`).
+  final double fontScale;
+
+  /// `normAutofit/@lnSpcReduction` as a fraction (`0.1`).
+  final double lineSpacingReduction;
+
+  /// `vert` attribute (`vert`, `vert270`, `eaVert`, ...), or null.
+  final String? vert;
+  final bool anchorCenter;
+
+  bool get isEmpty =>
+      leftPt == null &&
+      topPt == null &&
+      rightPt == null &&
+      bottomPt == null &&
+      anchor == null &&
+      wrap == null &&
+      autofit == PptxAutofit.none &&
+      vert == null;
+
+  /// This body's own values over [base]'s.
+  PptxBodyProps over(PptxBodyProps? base) {
+    if (base == null) return this;
+    return PptxBodyProps(
+      leftPt: leftPt ?? base.leftPt,
+      topPt: topPt ?? base.topPt,
+      rightPt: rightPt ?? base.rightPt,
+      bottomPt: bottomPt ?? base.bottomPt,
+      anchor: anchor ?? base.anchor,
+      wrap: wrap ?? base.wrap,
+      autofit: autofit != PptxAutofit.none ? autofit : base.autofit,
+      fontScale: autofit != PptxAutofit.none ? fontScale : base.fontScale,
+      lineSpacingReduction: autofit != PptxAutofit.none
+          ? lineSpacingReduction
+          : base.lineSpacingReduction,
+      vert: vert ?? base.vert,
+      anchorCenter: anchorCenter || base.anchorCenter,
+    );
+  }
+}
+
+enum PptxAutofit { none, shrink, resizeShape }
 
 class PptxParagraph {
   PptxParagraph({
@@ -198,6 +554,12 @@ class PptxParagraph {
     this.style = const ComputedParaStyle(),
     this.bullet,
     this.level = 0,
+    this.resolved = false,
+    this.props = PptxLevelProps.empty,
+    this.continuation = false,
+    this.bulletColor,
+    this.bulletSizePct,
+    this.bulletFont,
   });
 
   final List<PptxTextRun> runs;
@@ -205,6 +567,23 @@ class PptxParagraph {
 
   /// Optional bullet glyph inherited from master body style.
   final String? bullet;
+
+  /// True when a reader (legacy PPT, ODP) has already resolved alignment,
+  /// indents and bullet: `PptxInheritance` leaves the paragraph alone.
+  final bool resolved;
+
+  /// What the paragraph's own `a:pPr` states (the rest is inherited).
+  final PptxLevelProps props;
+
+  /// A paragraph that continues the previous one after an `a:br` line
+  /// break: no bullet and no spacing before it.
+  final bool continuation;
+
+  /// How the bullet is drawn when it differs from the text (`buClr`,
+  /// `buSzPct`, `buFont`).
+  final Color? bulletColor;
+  final double? bulletSizePct;
+  final String? bulletFont;
 
   /// OOXML `a:pPr/@lvl` (0-based nesting level).
   final int level;
@@ -215,10 +594,19 @@ class PptxTextRun {
     required this.text,
     this.style = const ComputedRunStyle(),
     this.link,
+    this.explicit = RunExplicit.all,
+    this.field,
   });
 
   final String text;
   final ComputedRunStyle style;
+
+  /// The character properties [style] states itself; the rest are inherited
+  /// from the layout / master (see [RunExplicit]).
+  final RunExplicit explicit;
+
+  /// `a:fld/@type` (`slidenum`, `datetime1`, ...) when the run is a field.
+  final String? field;
 
   /// Run-level hyperlink target (same encoding as `PptxShape.hyperlink`).
   String? link;

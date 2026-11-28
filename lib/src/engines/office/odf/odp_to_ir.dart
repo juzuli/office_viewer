@@ -616,6 +616,9 @@ class OdpConverter {
     }
     final pct = oPercent(props['line-height']);
     return PptxParagraph(
+      // The ODP reader resolves paragraph styling itself (see the runs'
+      // default `RunExplicit.all`): inheritance leaves it alone.
+      resolved: true,
       runs: runs.isEmpty
           ? [
               PptxTextRun(

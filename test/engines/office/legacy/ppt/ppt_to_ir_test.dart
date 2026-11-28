@@ -241,10 +241,19 @@ void main() {
         ],
       );
       final slides = _conv(doc).document.slides;
-      expect(slides[0].backgroundFill!.color, const Color(0xFFFF0000));
-      expect(slides[1].backgroundFill!.color, const Color(0xFF0000FF));
+      expect(
+        (slides[0].backgroundFill! as SolidShapeFill).color,
+        const Color(0xFFFF0000),
+      );
+      expect(
+        (slides[1].backgroundFill! as SolidShapeFill).color,
+        const Color(0xFF0000FF),
+      );
       final plain = _conv(PptDoc(slides: [SlideSpec()])).document.slides.single;
-      expect(plain.backgroundFill!.color, const Color(0xFFFFFFFF));
+      expect(
+        (plain.backgroundFill! as SolidShapeFill).color,
+        const Color(0xFFFFFFFF),
+      );
     });
 
     test(
@@ -323,8 +332,12 @@ void main() {
         ops.whereType<ImageOp>().single.image.path,
         'ppt/media/image1.png',
       );
+      // The picture sits in a group placed at its frame.
       expect(
-        ops.whereType<ImageOp>().single.dst,
+        ok.slides!.single.display.ops
+            .whereType<GroupOp>()
+            .firstWhere((g) => g.children.any((c) => c is ImageOp))
+            .bounds,
         const Rect.fromLTWH(100, 100, 200, 100),
       );
       expect(ok.families, isNotEmpty);
@@ -400,13 +413,9 @@ void main() {
       );
       final texts = placedTexts(ok.slides!.single.display);
       expect(texts.map((t) => t.text), ['Title', 'Plain', 'Body', 'Bulleted']);
-      expect(texts[0].run.fontSizePt, closeTo(18, 0.05));
+      expect(texts[0].run.fontSizePt, 18, reason: 'exact, no nudge');
       expect(texts[0].run.bold, isTrue);
-      expect(
-        texts[0].run.color.toARGB32() & 0xFFFFFF,
-        lessThanOrEqualTo(1),
-        reason: 'black (nudged by one unit of blue)',
-      );
+      expect(texts[0].run.color.toARGB32(), 0xFF000000);
       expect(texts[1].run.fontSizePt, 40);
       expect(texts[1].run.color.toARGB32(), 0xFFFFFFFF);
       expect(texts[1].align, TextAlign.center);
