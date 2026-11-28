@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../../../../errors.dart';
 import '../../container/zip_index.dart';
 import '../../limits.dart';
 import '../xml/guarded_parse.dart';
@@ -96,18 +95,5 @@ class PackageReader {
       contentTypes: types,
       warnings: warnings,
     );
-  }
-}
-
-/// Maps zip-level failures that happen while *reading* an optional part to a
-/// warning instead of failing the document. Limit breaches always propagate.
-T? softRead<T>(T Function() read, List<String> warnings, String what) {
-  try {
-    return read();
-  } on ResourceLimitError {
-    rethrow;
-  } on CorruptDocumentError catch (e) {
-    warnings.add('$what: ${e.message}');
-    return null;
   }
 }

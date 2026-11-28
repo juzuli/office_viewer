@@ -19,27 +19,27 @@ on the following. Pub dependencies keep their own licenses: see each package's
 ## Bundled fonts (SIL OFL 1.1)
 
 Used to render Office documents with metric-compatible substitutes. The files
-live in `assets/fonts/`.
+live in `assets/fonts/`; the licence text is `assets/fonts/OFL.txt` and the
+per-file provenance (source SHA-256, sizes) is `assets/fonts/PROVENANCE.md`.
 
-### Liberation fonts
+They are **modified versions**: subset (Latin, Latin Extended-A/B, Greek,
+Cyrillic, punctuation and symbols), unhinted, and **renamed**, because the OFL
+Reserved Font Names ("Liberation", "Arimo", "Tinos", "Cousine", "Carlito") may
+not be used by a modified version. Regenerate with `tool/fonts/build_fonts.py`
+(see `tool/fonts/README.md`).
 
-- Source: https://github.com/liberationfonts/liberation-fonts (2.1.5)
-- Files: `assets/fonts/Liberation{Sans,Serif,Mono}-*.ttf`
-- License: SIL Open Font License 1.1
+| Bundled family | Derived from | Files | Metric role |
+|---|---|---|---|
+| OV Sans | Liberation Sans 2.1.5 (https://github.com/liberationfonts/liberation-fonts) | `assets/fonts/OVSans-*.ttf` | Arial / Helvetica |
+| OV Serif | Liberation Serif 2.1.5 | `assets/fonts/OVSerif-*.ttf` | Times New Roman |
+| OV Mono | Liberation Mono 2.1.5 | `assets/fonts/OVMono-*.ttf` | Courier New |
+| OV Humanist Metric | Carlito 1.104 (https://github.com/googlefonts/carlito) | `assets/fonts/OVHumanistMetric-*.ttf` | Calibri |
+| OV Caladea Metric | Caladea 1.001 (https://github.com/huertatipografica/Caladea) | `assets/fonts/OVCaladeaMetric-*.ttf` | Cambria |
 
-### Carlito
-
-- Source: https://github.com/googlefonts/carlito (commit used via jsDelivr mirror of `fonts/ttf`)
-- Files: `assets/fonts/Carlito-*.ttf`
-- Metric-compatible with Calibri. License: SIL Open Font License 1.1
-
-### Caladea
-
-- Source: https://github.com/googlefonts/caladea
-- Files: `assets/fonts/Caladea-*.ttf`
-- Metric-compatible with Cambria. License: SIL Open Font License 1.1
-
-The font set is subset, renamed and given a provenance file in P3.
+Licence: SIL Open Font License 1.1 for all five. **Caladea: upstream licence to
+confirm.** This repository (and the licence name record embedded in the font
+files) says OFL 1.1; some mirrors list Apache-2.0. The OFL text is kept as found
+until that is confirmed.
 
 ## Test fixtures
 

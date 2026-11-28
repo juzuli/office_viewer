@@ -7,6 +7,17 @@ import 'docx_numbering.dart';
 import 'docx_styles.dart';
 
 /// Parsed DOCX document (logical model, points for layout-ready sizes).
+///
+/// **The IR seam.** This model, [PptxDocument] (with its slides) and
+/// `XlsxWorkbook` are the stable contract between *readers* and the rest of the
+/// Office engine. The OOXML parsers produce them today; the legacy readers
+/// (DOC, PPT, XLS, P5) and the text readers must produce the same types, and
+/// nothing downstream (pagination, slide layout, the sheet index) knows which
+/// reader ran. The IR is plain sendable data (no `dart:ui` objects other than
+/// `Color`/`Rect`/`Size`), is built in the worker isolate and is handed to the
+/// UI isolate only for DOCX (which paginates there). Images are referenced by
+/// package part path and charts are parsed models, so the IR never carries
+/// bytes or XML.
 class DocxDocument {
   const DocxDocument({
     required this.body,

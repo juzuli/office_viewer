@@ -5,6 +5,11 @@ import '../../model/style.dart';
 import 'pptx_master_styles.dart';
 
 /// Intermediate representation for a parsed PPTX deck.
+///
+/// Part of the reader seam (see `DocxDocument`): the OOXML parser and the
+/// legacy PPT reader (P5) both produce [PptxSlide] / [PptxShapeNode]s, and
+/// `PptxLayout` turns a merged slide into a sendable `SlideContent`. Pictures
+/// carry a part path, never bytes.
 class PptxDocument {
   PptxDocument({
     required this.slideSize,

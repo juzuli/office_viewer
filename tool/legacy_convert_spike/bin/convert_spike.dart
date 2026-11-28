@@ -22,33 +22,29 @@ void main(List<String> args) {
       .toDartString();
   stdout.writeln('office_oxide $version');
 
-  final openFromBytes = lib
-      .lookupFunction<
-        Pointer<Void> Function(
-          Pointer<Uint8>,
-          IntPtr,
-          Pointer<Utf8>,
-          Pointer<Int32>,
-        ),
-        Pointer<Void> Function(
-          Pointer<Uint8>,
-          int,
-          Pointer<Utf8>,
-          Pointer<Int32>,
-        )
-      >('office_document_open_from_bytes');
-  final saveAs = lib
-      .lookupFunction<
-        Int32 Function(Pointer<Void>, Pointer<Utf8>, Pointer<Int32>),
-        int Function(Pointer<Void>, Pointer<Utf8>, Pointer<Int32>)
-      >('office_document_save_as');
-  final freeDoc = lib
-      .lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('office_document_free');
+  final openFromBytes = lib.lookupFunction<
+      Pointer<Void> Function(
+        Pointer<Uint8>,
+        IntPtr,
+        Pointer<Utf8>,
+        Pointer<Int32>,
+      ),
+      Pointer<Void> Function(
+        Pointer<Uint8>,
+        int,
+        Pointer<Utf8>,
+        Pointer<Int32>,
+      )>('office_document_open_from_bytes');
+  final saveAs = lib.lookupFunction<
+      Int32 Function(Pointer<Void>, Pointer<Utf8>, Pointer<Int32>),
+      int Function(Pointer<Void>, Pointer<Utf8>, Pointer<Int32>)>(
+    'office_document_save_as',
+  );
+  final freeDoc = lib.lookupFunction<Void Function(Pointer<Void>),
+      void Function(Pointer<Void>)>('office_document_free');
 
-  final outDir = Directory(p.join(root, 'out'))..createSync(recursive: true);
+  final outDir = Directory(p.join(root, 'out'))
+    ..createSync(recursive: true);
   final cases = <(String, String, String)>[
     ('fixtures/sample.doc', 'doc', 'sample.docx'),
     ('fixtures/sample.xls', 'xls', 'sample.xlsx'),

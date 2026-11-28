@@ -110,6 +110,9 @@ class XlsxSheet {
   String cellKey(int col, int row) => '${CellRef.colToLetters(col)}${row + 1}';
 }
 
+/// A parsed workbook: the IR every spreadsheet reader produces (OOXML today,
+/// the legacy XLS reader in P5; see `DocxDocument` for the seam). The engine
+/// turns each sheet into a sendable `XlsxSheetIndex` in the worker.
 @immutable
 class XlsxWorkbook {
   const XlsxWorkbook({
