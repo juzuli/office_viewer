@@ -18,6 +18,16 @@ class OfficeViewerStrings {
     this.previousPartAction = 'Previous page',
     this.zoomInAction = 'Zoom in',
     this.zoomOutAction = 'Zoom out',
+    this.copy = 'Copy',
+    this.selectAll = 'Select all',
+    this.copied = 'Copied',
+    this.search = 'Search',
+    this.searchNoResults = 'No results',
+    this.searchPrevious = 'Previous match',
+    this.searchNext = 'Next match',
+    this.searchClose = 'Close search',
+    this.outline = 'Contents',
+    this.outlineEmpty = 'This document has no contents list',
   });
 
   final String loading;
@@ -31,6 +41,27 @@ class OfficeViewerStrings {
   final String previousPartAction;
   final String zoomInAction;
   final String zoomOutAction;
+
+  /// The selection toolbar's actions.
+  final String copy;
+  final String selectAll;
+
+  /// Feedback after a copy (for hosts that show a snackbar).
+  final String copied;
+
+  /// The optional search bar.
+  final String search;
+  final String searchNoResults;
+  final String searchPrevious;
+  final String searchNext;
+  final String searchClose;
+
+  /// The optional outline view.
+  final String outline;
+  final String outlineEmpty;
+
+  /// "3 of 12" for the search bar.
+  String searchCount(int current, int total) => '$current of $total';
 
   /// The label of the whole document for screen readers, e.g. "Document,
   /// page 3 of 12". [kind] is the kind of the current part.

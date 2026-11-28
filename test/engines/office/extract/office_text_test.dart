@@ -406,11 +406,11 @@ void main() {
           '<a:r><a:rPr lang="en-US"><a:hlinkClick r:id="rId1"/></a:rPr><a:t>our site</a:t></a:r>'
           '<a:r><a:rPr lang="en-US"><a:hlinkClick r:id="rId2" action="ppaction://hlinksldjump"/></a:rPr><a:t> next</a:t></a:r>'
           '</a:p></p:txBody></p:sp>';
-      final shape =
+      const shape =
           '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Button"><a:hlinkClick r:id="rId3"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
           '<p:spPr><a:xfrm><a:off x="914400" y="3657600"/><a:ext cx="1828800" cy="914400"/></a:xfrm>'
           '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>';
-      final jumpShape =
+      const jumpShape =
           '<p:sp><p:nvSpPr><p:cNvPr id="4" name="Next"><a:hlinkClick r:id="" action="ppaction://hlinkshowjump?jump=lastslide"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
           '<p:spPr><a:xfrm><a:off x="4114800" y="3657600"/><a:ext cx="1828800" cy="914400"/></a:xfrm>'
           '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>';
