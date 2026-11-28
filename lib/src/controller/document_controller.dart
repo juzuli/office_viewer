@@ -411,6 +411,7 @@ class OfficeDocumentController extends ChangeNotifier {
   /// Makes [opened] the current handle.
   void _adopt(OfficeDocumentHandle opened) {
     _handle = opened;
+    if (_viewOptions.sheetHeaders) opened.setSheetHeaders(true);
     _textCache = ByteBudgetLru<int, PartText>(maxBytes: 8 * 1024 * 1024);
     _partsSub = opened.partsUpdates.listen(_onPartsUpdate);
     _parts.valueOrSkip(this, opened.parts);
@@ -757,7 +758,9 @@ class OfficeDocumentController extends ChangeNotifier {
   /// them).
   void setViewOptions(OfficeViewOptions options) {
     if (options == _viewOptions) return;
+    final headersChanged = options.sheetHeaders != _viewOptions.sheetHeaders;
     _viewOptions = options;
+    if (headersChanged) _handle?.setSheetHeaders(options.sheetHeaders);
     _caches?.setBudget(options.effectiveTileCacheBytes);
     if (_binding == null) _applyHeadlessLevel(_level);
     _refreshZoom();

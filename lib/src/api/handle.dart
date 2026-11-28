@@ -100,6 +100,13 @@ abstract class OfficeDocumentHandle {
   /// unknown.
   Future<PartTarget?> resolveNamedTarget(String name) async => null;
 
+  /// Shows or hides the row and column headers (A, B, ... / 1, 2, ...) of
+  /// sheet parts. A handle that shows them grows the sheet parts by the header
+  /// bands, pins the bands through [PartInfo.stickyRows] / [PartInfo.stickyCols]
+  /// and publishes the new parts through [partsUpdates]. The default ignores
+  /// the request (documents without sheets).
+  void setSheetHeaders(bool show) {}
+
   /// Drops caches. Called on memory pressure; [aggressive] on app pause.
   void trimMemory({bool aggressive = false}) {}
 

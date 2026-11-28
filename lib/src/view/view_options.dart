@@ -53,6 +53,7 @@ class OfficeViewOptions {
     this.maxPageDevicePxPerPoint = 8,
     this.maxSheetDevicePxPerPoint = 4,
     this.announcePartChanges = true,
+    this.sheetHeaders = false,
   }) : assert(maxPageDevicePxPerPoint >= 1),
        assert(maxSheetDevicePxPerPoint >= 1);
 
@@ -120,6 +121,11 @@ class OfficeViewOptions {
   /// Announce the part number to screen readers when it changes.
   final bool announcePartChanges;
 
+  /// Show the column letters (A, B, ...) and row numbers (1, 2, ...) of
+  /// sheets, as bands that stay pinned while the sheet scrolls. Off by
+  /// default. Documents without sheets ignore it.
+  final bool sheetHeaders;
+
   /// [tileCacheBytes] or the platform default.
   int get effectiveTileCacheBytes =>
       tileCacheBytes ??
@@ -151,6 +157,7 @@ class OfficeViewOptions {
     double? maxPageDevicePxPerPoint,
     double? maxSheetDevicePxPerPoint,
     bool? announcePartChanges,
+    bool? sheetHeaders,
   }) {
     return OfficeViewOptions(
       pagesScrollMode: pagesScrollMode ?? this.pagesScrollMode,
@@ -176,6 +183,7 @@ class OfficeViewOptions {
       maxSheetDevicePxPerPoint:
           maxSheetDevicePxPerPoint ?? this.maxSheetDevicePxPerPoint,
       announcePartChanges: announcePartChanges ?? this.announcePartChanges,
+      sheetHeaders: sheetHeaders ?? this.sheetHeaders,
     );
   }
 
@@ -201,7 +209,8 @@ class OfficeViewOptions {
       other.tileCacheBytes == tileCacheBytes &&
       other.maxPageDevicePxPerPoint == maxPageDevicePxPerPoint &&
       other.maxSheetDevicePxPerPoint == maxSheetDevicePxPerPoint &&
-      other.announcePartChanges == announcePartChanges;
+      other.announcePartChanges == announcePartChanges &&
+      other.sheetHeaders == sheetHeaders;
 
   @override
   int get hashCode => Object.hashAll([
@@ -225,5 +234,6 @@ class OfficeViewOptions {
     maxPageDevicePxPerPoint,
     maxSheetDevicePxPerPoint,
     announcePartChanges,
+    sheetHeaders,
   ]);
 }

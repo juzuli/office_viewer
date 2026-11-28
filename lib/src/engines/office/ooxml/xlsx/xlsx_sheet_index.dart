@@ -250,6 +250,8 @@ class XlsxSheetIndex {
     this.cfIcons = const {},
     this.cfHidden = const {},
     this.drawingOps = const [],
+    this.headerW = 0,
+    this.headerH = 0,
   });
 
   final int index;
@@ -300,29 +302,91 @@ class XlsxSheetIndex {
   /// the charts.
   final List<DisplayOp> drawingOps;
 
+  /// Width of the row-header band and height of the column-header band
+  /// (`OfficeViewOptions.sheetHeaders`); 0 when headers are off. The bands sit
+  /// at the top and left of the part, so every coordinate of the index (cell
+  /// rects, text, links, size) already includes them.
+  final double headerW;
+  final double headerH;
+
+  /// Height of the column headers.
+  static const double headerHeight = 16;
+
+  /// Width of the row headers for a sheet whose last row is [lastRow].
+  static double headerWidthFor(int lastRow) =>
+      math.max(24.0, 8 + '${lastRow + 1}'.length * 6.2);
+
+  /// The same sheet with the header bands on or off.
+  XlsxSheetIndex withHeaders(bool on) {
+    final w = on ? headerWidthFor(lastRow) : 0.0;
+    final h = on ? headerHeight : 0.0;
+    if (w == headerW && h == headerH) return this;
+    return XlsxSheetIndex(
+      index: index,
+      name: name,
+      cols: cols,
+      rows: rows,
+      originCol: originCol,
+      originRow: originRow,
+      lastCol: lastCol,
+      lastRow: lastRow,
+      rowIds: rowIds,
+      rowStart: rowStart,
+      cellCols: cellCols,
+      texts: texts,
+      styleIds: styleIds,
+      flags: flags,
+      colorHints: colorHints,
+      styles: styles,
+      mergeMinCol: mergeMinCol,
+      mergeMinRow: mergeMinRow,
+      mergeMaxCol: mergeMaxCol,
+      mergeMaxRow: mergeMaxRow,
+      mergeAnchors: mergeAnchors,
+      charts: charts,
+      showGridLines: showGridLines,
+      hyperlinks: hyperlinks,
+      frozenRows: frozenRows,
+      frozenCols: frozenCols,
+      cfBars: cfBars,
+      cfIcons: cfIcons,
+      cfHidden: cfHidden,
+      drawingOps: drawingOps,
+      headerW: w,
+      headerH: h,
+    );
+  }
+
   /// Rows / columns frozen at the top / left (0 = none).
   final int frozenRows;
   final int frozenCols;
 
-  /// Height of the frozen rows in sheet points (0 when the freeze lies before
-  /// the first painted row).
-  double get stickyRowsPt => frozenRows > originRow
-      ? math.min(rowTop(math.min(frozenRows, lastRow + 1)), size.height)
-      : 0;
+  /// Height of the pinned top band in sheet points: the column headers plus
+  /// the frozen rows (0 when there are neither).
+  double get stickyRowsPt => math.max(
+    headerH,
+    frozenRows > originRow
+        ? math.min(rowTop(math.min(frozenRows, lastRow + 1)), size.height)
+        : 0,
+  );
 
-  /// Width of the frozen columns in sheet points.
-  double get stickyColsPt => frozenCols > originCol
-      ? math.min(colLeft(math.min(frozenCols, lastCol + 1)), size.width)
-      : 0;
+  /// Width of the pinned left band in sheet points: the row headers plus the
+  /// frozen columns.
+  double get stickyColsPt => math.max(
+    headerW,
+    frozenCols > originCol
+        ? math.min(colLeft(math.min(frozenCols, lastCol + 1)), size.width)
+        : 0,
+  );
 
   int get cellCount => cellCols.length;
   int get mergeCount => mergeMinCol.length;
 
   /// Left edge of column [c] in sheet points (origin at the first populated
   /// column).
-  double colLeft(int c) => cols.offset(c) - cols.offset(originCol);
+  double colLeft(int c) => cols.offset(c) - cols.offset(originCol) + headerW;
   double colWidth(int c) => cols.size(c);
-  double rowTop(int r) => rows.offset(r) - rows.offset(originRow);
+  double rowTop(int r) => rows.offset(r) - rows.offset(originRow) + headerH;
   double rowHeight(int r) => rows.size(r);
 
   /// Sheet extent in points (clamped).
@@ -331,9 +395,9 @@ class XlsxSheetIndex {
 
   /// The column containing x (points), clamped to the painted grid.
   int colAt(double x) =>
-      math.min(cols.lineAt(x + cols.offset(originCol)), lastCol + 1);
+      math.min(cols.lineAt(x - headerW + cols.offset(originCol)), lastCol + 1);
   int rowAt(double y) =>
-      math.min(rows.lineAt(y + rows.offset(originRow)), lastRow + 1);
+      math.min(rows.lineAt(y - headerH + rows.offset(originRow)), lastRow + 1);
 
   /// Index into the row arrays of the first populated row `>= row` (may be
   /// `rowIds.length`).

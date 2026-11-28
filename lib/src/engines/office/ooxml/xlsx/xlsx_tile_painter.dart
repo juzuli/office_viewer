@@ -8,6 +8,7 @@ import '../../paint/display_list_painter.dart';
 import '../../paint/image_store.dart';
 import '../../paint/prepared_part.dart';
 import '../../paint/ui_scheduler.dart';
+import 'cell_ref.dart';
 import 'xlsx_conditional.dart';
 import 'xlsx_sheet_index.dart';
 import 'xlsx_styles.dart';
@@ -122,7 +123,9 @@ class XlsxTilePainter {
       await UiScheduler.yieldIfNeeded(sw);
     }
     final part = chartPart;
-    if (part != null) await part.prepare(region, cancelled: cancelled);
+    if (part != null) {
+      await part.prepare(_contentRegion(region), cancelled: cancelled);
+    }
   }
 
   ui.Rect _cellRectFor(int k, int row, int col) {
@@ -330,15 +333,117 @@ class XlsxTilePainter {
       _text(canvas, k, row, col, _mergeRect(m), merged: true);
     }
 
-    // Pass 5: charts.
+    // Pass 5: pictures, shapes and charts (in content coordinates).
     final part = chartPart;
     if (part != null) {
+      canvas.save();
+      canvas.translate(index.headerW, index.headerH);
       DisplayListPainter(
         prepared: part,
         images: images,
-      ).paint(canvas, _chartList!.ops, region);
+      ).paint(canvas, _chartList!.ops, _contentRegion(region));
+      canvas.restore();
     }
+
+    // Pass 6: row and column headers.
+    if (index.headerW > 0 || index.headerH > 0) _paintHeaders(canvas, region);
     lastPaintedCells = visited;
+  }
+
+  /// [region] (part points) in the coordinates of charts and drawings, which
+  /// do not include the header bands.
+  ui.Rect _contentRegion(ui.Rect region) =>
+      region.shift(ui.Offset(-index.headerW, -index.headerH));
+
+  static const ui.Color _headerFill = ui.Color(0xFFF2F2F2);
+  static const ui.Color _headerLine = ui.Color(0xFFC8C8C8);
+  static const ui.Color _headerText = ui.Color(0xFF595959);
+
+  final Map<String, ui.Paragraph> _headerParas = {};
+
+  ui.Paragraph _headerPara(String label) => _headerParas.putIfAbsent(label, () {
+    final b =
+        ui.ParagraphBuilder(
+            ui.ParagraphStyle(
+              fontFamily: fonts.familyFor(null),
+              fontSize: 9,
+              textAlign: ui.TextAlign.left,
+              maxLines: 1,
+            ),
+          )
+          ..pushStyle(ui.TextStyle(color: _headerText))
+          ..addText(label);
+    final p = b.build()..layout(const ui.ParagraphConstraints(width: 1e6));
+    return p;
+  });
+
+  /// The column letters and row numbers, over the cells (the part's top and
+  /// left bands; the viewer keeps them pinned).
+  void _paintHeaders(ui.Canvas canvas, ui.Rect region) {
+    final hw = index.headerW, hh = index.headerH;
+    final fill = ui.Paint()..color = _headerFill;
+    final line = ui.Paint()
+      ..color = _headerLine
+      ..strokeWidth = 0.5
+      ..style = ui.PaintingStyle.stroke;
+    final width = index.size.width, height = index.size.height;
+    // Bands.
+    if (hh > 0) {
+      canvas.drawRect(
+        ui.Rect.fromLTWH(0, 0, width, hh).intersect(region),
+        fill,
+      );
+    }
+    if (hw > 0) {
+      canvas.drawRect(
+        ui.Rect.fromLTWH(0, 0, hw, height).intersect(region),
+        fill,
+      );
+    }
+    void label(String text, ui.Rect box) {
+      final p = _headerPara(text);
+      final x = box.center.dx - p.longestLine / 2;
+      final y = box.center.dy - p.height / 2;
+      canvas.save();
+      canvas.clipRect(box);
+      canvas.drawParagraph(p, ui.Offset(x, y));
+      canvas.restore();
+    }
+
+    if (hh > 0) {
+      final c0 = index.colAt(region.left);
+      final c1 = math.min(index.colAt(region.right), index.lastCol);
+      for (var c = c0; c <= c1; c++) {
+        final w = index.colWidth(c);
+        if (w <= 0) continue;
+        final x = index.colLeft(c);
+        if (x + w < region.left || x > region.right) continue;
+        canvas.drawLine(ui.Offset(x + w, 0), ui.Offset(x + w, hh), line);
+        label(CellRef.colToLetters(c), ui.Rect.fromLTWH(x, 0, w, hh));
+      }
+      canvas.drawLine(ui.Offset(hw, hh), ui.Offset(width, hh), line);
+    }
+    if (hw > 0) {
+      final r0 = index.rowAt(region.top);
+      final r1 = math.min(index.rowAt(region.bottom), index.lastRow);
+      for (var r = r0; r <= r1; r++) {
+        final h = index.rowHeight(r);
+        if (h <= 0) continue;
+        final y = index.rowTop(r);
+        if (y + h < region.top || y > region.bottom) continue;
+        canvas.drawLine(ui.Offset(0, y + h), ui.Offset(hw, y + h), line);
+        label('${r + 1}', ui.Rect.fromLTWH(0, y, hw, h));
+      }
+      canvas.drawLine(ui.Offset(hw, hh), ui.Offset(hw, height), line);
+    }
+    if (hw > 0 && hh > 0) {
+      final corner = ui.Rect.fromLTWH(0, 0, hw, hh);
+      if (corner.overlaps(region)) {
+        canvas.drawRect(corner, fill);
+        canvas.drawLine(ui.Offset(hw, 0), ui.Offset(hw, hh), line);
+        canvas.drawLine(ui.Offset(0, hh), ui.Offset(hw, hh), line);
+      }
+    }
   }
 
   ui.Rect _mergeRect(int m) => _rect(
@@ -715,6 +820,8 @@ class XlsxTilePainter {
       _ => inner.center.dx,
     };
     final double cy = switch (style.vAlign) {
+      // Text longer than the cell starts at the top (and is clipped).
+      _ when bh > inner.height => inner.top + bh / 2,
       XlsxVerticalAlign.top => inner.top + bh / 2,
       XlsxVerticalAlign.center => inner.center.dy,
       _ => inner.bottom - bh / 2,
@@ -768,6 +875,10 @@ class XlsxTilePainter {
       p.paragraph.dispose();
     }
     _paras.clear();
+    for (final p in _headerParas.values) {
+      p.dispose();
+    }
+    _headerParas.clear();
     chartPart?.dispose();
   }
 }

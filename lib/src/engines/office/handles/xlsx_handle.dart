@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'dart:ui' show Offset;
@@ -25,25 +26,62 @@ class XlsxHandle extends OfficeSuiteHandle {
     required super.limits,
     required super.fonts,
     super.warnings,
-    required this.sheets,
+    required List<SheetContent> sheets,
     super.renderer,
     super.format = OfficeFormat.xlsx,
-  }) : parts = [
-         for (var i = 0; i < sheets.length; i++)
-           PartInfo(
-             index: i,
-             kind: PartKind.sheet,
-             size: sheets[i].size,
-             name: sheets[i].sheet.name,
-             stickyRows: sheets[i].sheet.stickyRowsPt,
-             stickyCols: sheets[i].sheet.stickyColsPt,
-           ),
-       ];
+  }) : sheets = List.of(sheets),
+       parts = _partsOf(sheets, 0);
 
+  /// The sheets; replaced element by element when headers are toggled.
   final List<SheetContent> sheets;
 
   @override
-  final List<PartInfo> parts;
+  List<PartInfo> parts;
+
+  static List<PartInfo> _partsOf(List<SheetContent> sheets, int revision) => [
+    for (var i = 0; i < sheets.length; i++)
+      PartInfo(
+        index: i,
+        kind: PartKind.sheet,
+        size: sheets[i].size,
+        name: sheets[i].sheet.name,
+        revision: revision,
+        stickyRows: sheets[i].sheet.stickyRowsPt,
+        stickyCols: sheets[i].sheet.stickyColsPt,
+      ),
+  ];
+
+  final StreamController<PartsUpdate> _updates = StreamController.broadcast();
+  bool _headers = false;
+  int _revision = 0;
+
+  @override
+  Stream<PartsUpdate> get partsUpdates => _updates.stream;
+
+  @override
+  void setSheetHeaders(bool show) {
+    if (show == _headers || isClosed) return;
+    _headers = show;
+    _revision++;
+    for (var i = 0; i < sheets.length; i++) {
+      sheets[i] = SheetContent(sheets[i].sheet.withHeaders(show));
+      invalidateExtracted(i);
+    }
+    // The painters hold the old index.
+    for (final p in _painters.values) {
+      p.dispose();
+    }
+    _painters.clear();
+    preparedParts.clear();
+    parts = _partsOf(sheets, _revision);
+    _updates.add(
+      PartsUpdate(
+        parts: parts,
+        isFinal: true,
+        changed: {for (var i = 0; i < parts.length; i++) i},
+      ),
+    );
+  }
 
   @override
   Future<ExtractedPart?> extractPart(int index) async {
@@ -158,8 +196,10 @@ class XlsxHandle extends OfficeSuiteHandle {
       scale: request.scale,
       images: images,
       cancel: cancel,
-      imageRefs: () =>
-          DisplayListPainter.collectImages(painter.chartOps, region),
+      imageRefs: () => DisplayListPainter.collectImages(
+        painter.chartOps,
+        region.shift(Offset(-painter.index.headerW, -painter.index.headerH)),
+      ),
       prepare: (cancelled) => painter.prepare(region, cancelled),
       paint: (canvas, leases) => painter.paint(canvas, region, leases),
       pin: painter.chartPart?.pin,
@@ -180,6 +220,7 @@ class XlsxHandle extends OfficeSuiteHandle {
 
   @override
   void disposeContent() {
+    unawaited(_updates.close());
     for (final p in _painters.values) {
       p.dispose();
     }

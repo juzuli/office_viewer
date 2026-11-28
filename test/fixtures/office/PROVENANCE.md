@@ -24,3 +24,5 @@ dart run bin/convert.dart ../../../test/fixtures/legacy/sample.ppt \
 |------|--------|---------|
 | `p9b/gen_charts.py` | Written for this repository (standard-library Python, hand-written SpreadsheetML/DrawingML following the ECMA-376 structure) | Same as the repository |
 | `p9b/p9b_charts.xlsx` | Output of `p9b/gen_charts.py` (`python3 gen_charts.py`): a data sheet and seven charts (horizontal bars, stacked columns, stacked area, scatter, doughnut, combo with secondary axis, lines with markers) | Same as the repository |
+| `p9b/gen_cells.py` | Written for this repository (standard-library Python): a sheet with frozen panes, rotated/indented/shrunk/wrapped text, dashed/dotted/double borders, patterned fills, conditional formats, a generated PNG and a text shape | Same as the repository |
+| `p9b/p9b_cells.xlsx` | Output of `p9b/gen_cells.py` | Same as the repository |
