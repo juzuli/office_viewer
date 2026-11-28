@@ -22,9 +22,9 @@ class FieldInstruction {
   /// Switches (`\l`) with their value, `''` when they take none.
   final Map<String, String> switches;
 
-  /// A page number field whose result the paginator recomputes.
-  bool get isPageNumber =>
-      type == 'PAGE' || type == 'NUMPAGES' || type == 'SECTIONPAGES';
+  /// A page number field whose result the paginator recomputes (`PAGE`,
+  /// `NUMPAGES`); other page fields keep the result Word stored.
+  bool get isPageNumber => type == 'PAGE' || type == 'NUMPAGES';
 
   /// The link target of a `HYPERLINK` field: the URL, `#bookmark` for an
   /// in-document anchor (`\l`), or `url#bookmark`; null when it has none.

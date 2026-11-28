@@ -49,15 +49,24 @@ void main() {
       );
     });
 
-    test('legacy .doc → UnsupportedFormatError', () {
-      final bytes = File('test/fixtures/office/legacy_sample.doc')
-          .readAsBytesSync();
+    test('legacy .ppt → UnsupportedFormatError (its reader comes later)', () {
+      final bytes = File('test/fixtures/legacy/sample.ppt').readAsBytesSync();
       expect(
         () => OfficeSuiteEngine().open(
-          DocumentSource.bytes(bytes, fileName: 'a.doc'),
+          DocumentSource.bytes(bytes, fileName: 'a.ppt'),
         ),
         throwsA(isA<UnsupportedFormatError>()),
       );
+    });
+
+    test('legacy .doc opens (pure-Dart DOC reader)', () async {
+      final bytes = File('test/fixtures/office/legacy_sample.doc')
+          .readAsBytesSync();
+      final h = await OfficeSuiteEngine().open(
+        DocumentSource.bytes(bytes, fileName: 'a.doc'),
+      );
+      expect(h.format, OfficeFormat.doc);
+      await h.close();
     });
   });
 }
