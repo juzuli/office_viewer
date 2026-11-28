@@ -40,6 +40,9 @@ enum _SampleDoc {
   doc,
   xls,
   ppt,
+  odt,
+  csv,
+  txt,
 }
 
 class ViewerPage extends StatefulWidget {
@@ -87,6 +90,9 @@ class _ViewerPageState extends State<ViewerPage> {
     _SampleDoc.doc => 'sample.doc',
     _SampleDoc.xls => 'sample.xls',
     _SampleDoc.ppt => 'sample.ppt',
+    _SampleDoc.odt => 'sample.odt',
+    _SampleDoc.csv => 'sample.csv',
+    _SampleDoc.txt => 'sample.txt',
   };
 
   String _labelFor(_SampleDoc doc) => switch (doc) {
@@ -100,6 +106,9 @@ class _ViewerPageState extends State<ViewerPage> {
     _SampleDoc.doc => 'DOC',
     _SampleDoc.xls => 'XLS',
     _SampleDoc.ppt => 'PPT',
+    _SampleDoc.odt => 'ODT',
+    _SampleDoc.csv => 'CSV',
+    _SampleDoc.txt => 'TXT',
   };
 
   String get _displayName =>

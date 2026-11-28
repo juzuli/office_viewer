@@ -47,22 +47,34 @@ class OfficeSearchBar extends StatefulWidget {
 
 class _OfficeSearchBarState extends State<OfficeSearchBar> {
   final TextEditingController _text = TextEditingController();
+  FocusNode? _ownFocus;
   Timer? _debounce;
   bool _caseSensitive = false;
 
   OfficeSearchController get _search => widget.controller.search;
+
+  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
 
   @override
   void initState() {
     super.initState();
     _text.text = _search.query?.text ?? '';
     _caseSensitive = _search.query?.caseSensitive ?? false;
+    if (widget.autofocus) {
+      // `TextField.autofocus` only applies when nothing else in the focus
+      // scope is focused; the document view (or the button that opened this
+      // bar) usually is, so typing went nowhere. Ask for focus explicitly.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _text.dispose();
+    _ownFocus?.dispose();
     super.dispose();
   }
 
@@ -156,7 +168,7 @@ class _OfficeSearchBarState extends State<OfficeSearchBar> {
                     child: TextField(
                       key: const ValueKey('office-search-field'),
                       controller: _text,
-                      focusNode: widget.focusNode,
+                      focusNode: _focus,
                       autofocus: widget.autofocus,
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(

@@ -35,3 +35,6 @@ flutter:
     - assets/sample.doc
     - assets/sample.xls
     - assets/sample.ppt
+    - assets/sample.odt
+    - assets/sample.csv
+    - assets/sample.txt

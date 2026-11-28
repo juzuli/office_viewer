@@ -7,6 +7,7 @@ import 'image_store.dart';
 import 'pattern_paint.dart';
 import 'prepared_part.dart';
 import 'visibility.dart';
+import '../../../support/image_debug.dart';
 
 /// Draws display-list ops onto a canvas from a [PreparedPart], culling by
 /// bounds: groups and leaves that cannot touch the region are skipped, and
@@ -179,7 +180,7 @@ class DisplayListPainter {
 
   void _paintImage(Canvas canvas, ImageOp op) {
     final image = images[op.image]?.image;
-    if (image == null || image.debugDisposed) {
+    if (image == null || imageDisposedInDebug(image)) {
       canvas.drawRect(op.dst, Paint()..color = placeholderColor);
       canvas.drawRect(
         op.dst.deflate(0.5),

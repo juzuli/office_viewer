@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import '../../../support/isolate_runner.dart';
 import '../container/zip_index.dart';
 import '../limits.dart';
@@ -57,12 +59,21 @@ class _Entry {
 /// EMF, WMF and TIFF (which Flutter cannot decode) and corrupt images are
 /// placeholders ([ImageLease.image] is null).
 class ImageStore {
-  ImageStore({required ZipIndex zip, ResourceLimits? limits})
-    : _zip = zip,
-      limits = limits ?? zip.limits;
+  /// [useImageDescriptor] picks the decode path: `ImageDescriptor.encoded`
+  /// (reads the source size without decoding) or `instantiateImageCodec`.
+  /// It defaults to the codec path on the web, where `ImageDescriptor.encoded`
+  /// cannot report `width`/`height` (the getters throw `UnsupportedError`).
+  ImageStore({
+    required ZipIndex zip,
+    ResourceLimits? limits,
+    bool? useImageDescriptor,
+  }) : _zip = zip,
+       limits = limits ?? zip.limits,
+       _useDescriptor = useImageDescriptor ?? !kIsWeb;
 
   final ZipIndex _zip;
   final ResourceLimits limits;
+  final bool _useDescriptor;
 
   // path -> entries, most recent last (insertion order == recency).
   final LinkedHashMap<String, _Entry> _entries = LinkedHashMap();
@@ -172,14 +183,24 @@ class ImageStore {
       return _Entry(null, 0, 0);
     }
 
+    if (!_useDescriptor) return _decodeWithCodec(path, data, width);
+
     ui.ImmutableBuffer? buffer;
     ui.ImageDescriptor? descriptor;
     ui.Codec? codec;
     try {
       buffer = await ui.ImmutableBuffer.fromUint8List(data);
       descriptor = await ui.ImageDescriptor.encoded(buffer);
-      final srcW = descriptor.width;
-      final srcH = descriptor.height;
+      final int srcW;
+      final int srcH;
+      try {
+        srcW = descriptor.width;
+        srcH = descriptor.height;
+      } on UnsupportedError {
+        // A platform whose descriptor cannot report the size: decode with a
+        // codec instead of failing to a placeholder.
+        return await _decodeWithCodec(path, data, width);
+      }
       // Never upscale; fit the decoded size in the whole cache budget.
       var w = math.min(width, srcW);
       var h = (srcH * w / math.max(1, srcW)).ceil();
@@ -212,6 +233,56 @@ class ImageStore {
       codec?.dispose();
       descriptor?.dispose();
       buffer?.dispose();
+    }
+  }
+
+  /// Decodes without reading the source size first (the web path): decode at
+  /// [width] without upscaling, then shrink until it fits the cache budget.
+  Future<_Entry> _decodeWithCodec(
+    String path,
+    Uint8List data,
+    int width,
+  ) async {
+    var target = width;
+    try {
+      while (true) {
+        final codec = await ui.instantiateImageCodec(
+          data,
+          targetWidth: target,
+          allowUpscaling: false,
+        );
+        final ui.FrameInfo frame;
+        try {
+          frame = await codec.getNextFrame();
+        } finally {
+          codec.dispose();
+        }
+        decodeCount++;
+        final image = frame.image;
+        final bytes = image.width * image.height * 4;
+        if (bytes > limits.imageCacheBytes && image.width > 1) {
+          // Over budget: retry smaller than what came back.
+          target = math.max(1, (image.width * 0.7).floor());
+          image.dispose();
+          continue;
+        }
+        if (_disposed) {
+          image.dispose();
+          return _Entry(null, 0, 0);
+        }
+        // Narrower than asked means the source itself was narrower (no
+        // upscaling), i.e. full resolution, which satisfies every request.
+        final entry = _Entry(
+          image,
+          bytes,
+          image.width < target ? 1 << 30 : target,
+        );
+        _store(path, entry);
+        return entry;
+      }
+    } catch (_) {
+      _placeholders.add(path);
+      return _Entry(null, 0, 0);
     }
   }
 

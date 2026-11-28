@@ -13,6 +13,7 @@ import '../../support/lru.dart';
 import '../strings.dart';
 import '../tiles/lod.dart';
 import '../tiles/tile_key.dart';
+import '../../support/image_debug.dart';
 
 /// Renders and caches part thumbnails for [OfficeThumbnail]s, one service per
 /// controller.
@@ -76,7 +77,10 @@ class ThumbnailService {
             row: 0,
           );
     ui.Image? master = shared ? caches.thumbnails.peek(key) : _private.get(key);
-    if (master != null && !master.debugDisposed) return master.clone();
+    if (master != null && !imageDisposedInDebug(master)) {
+      final copy = tryCloneImage(master);
+      if (copy != null) return copy;
+    }
 
     final pending = _pending[key] ??=
         _render(
@@ -90,8 +94,8 @@ class ThumbnailService {
           _pending.remove(key);
         });
     master = await pending;
-    if (master == null || master.debugDisposed) return null;
-    return master.clone();
+    if (master == null || imageDisposedInDebug(master)) return null;
+    return tryCloneImage(master);
   }
 
   Future<void> _acquire() async {
@@ -349,7 +353,7 @@ class _OfficeThumbnailState extends State<OfficeThumbnail> {
               color: Colors.white,
               border: Border.all(color: const Color(0x33000000)),
             ),
-        child: image == null || image.debugDisposed
+        child: image == null || imageDisposedInDebug(image)
             ? widget.placeholder?.call(context)
             : RawImage(
                 image: image,

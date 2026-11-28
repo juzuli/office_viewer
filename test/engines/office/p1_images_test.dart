@@ -37,9 +37,17 @@ Future<RenderedTile> _tile(OfficeSuiteHandle h) => h.renderTile(
   ),
 );
 
-ImageStore _store(Map<String, Uint8List> files, {ResourceLimits? limits}) {
+ImageStore _store(
+  Map<String, Uint8List> files, {
+  ResourceLimits? limits,
+  bool? useImageDescriptor,
+}) {
   final zip = ZipIndex.parse(zipOf(files));
-  return ImageStore(zip: zip, limits: limits ?? ResourceLimits.defaults);
+  return ImageStore(
+    zip: zip,
+    limits: limits ?? ResourceLimits.defaults,
+    useImageDescriptor: useImageDescriptor,
+  );
 }
 
 Future<(int, int, int)> _colorOf(ui.Image image) async {
@@ -118,6 +126,62 @@ void main() {
       small.release();
       large.release();
       store.dispose();
+    });
+
+    // Web's ImageDescriptor.encoded cannot report width/height (its getters
+    // throw UnsupportedError), which used to turn every Office image on the
+    // web into a grey placeholder. The codec path must decode the same way.
+    group('codec path (used on web)', () {
+      test('decodes real colours', () async {
+        final store = _store({
+          'r.png': solidPng(255, 0, 0),
+        }, useImageDescriptor: false);
+        final lease = await store.resolve(const ImageRef('r.png'), 32);
+        expect(lease.image, isNotNull);
+        expect(await _colorOf(lease.image!), (255, 0, 0));
+        lease.release();
+        store.dispose();
+      });
+
+      test('decodes at the target size, never above the source', () async {
+        final store = _store({
+          'big.png': solidPng(9, 9, 9, w: 64, h: 64),
+        }, useImageDescriptor: false);
+        final small = await store.resolve(const ImageRef('big.png'), 16);
+        expect(small.image!.width, lessThanOrEqualTo(32));
+        final large = await store.resolve(const ImageRef('big.png'), 4096);
+        expect(large.image!.width, 64); // never upscaled
+        small.release();
+        large.release();
+        store.dispose();
+      });
+
+      test('respects the cache budget', () async {
+        // Budget fits a 16x16 RGBA image but not the 64x64 source.
+        final store = _store(
+          {'big.png': solidPng(9, 9, 9, w: 64, h: 64)},
+          limits: const ResourceLimits(imageCacheBytes: 16 * 16 * 4),
+          useImageDescriptor: false,
+        );
+        final lease = await store.resolve(const ImageRef('big.png'), 4096);
+        expect(lease.image, isNotNull);
+        expect(
+          lease.image!.width * lease.image!.height * 4,
+          lessThanOrEqualTo(16 * 16 * 4),
+        );
+        lease.release();
+        store.dispose();
+      });
+
+      test('corrupt images are still placeholders', () async {
+        final store = _store({
+          'bad.png': Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8]),
+        }, useImageDescriptor: false);
+        final lease = await store.resolve(const ImageRef('bad.png'), 16);
+        expect(lease.image, isNull);
+        lease.release();
+        store.dispose();
+      });
     });
 
     test('EMF, WMF, TIFF and corrupt images are placeholders', () async {

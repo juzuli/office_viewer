@@ -185,6 +185,56 @@ void main() {
   });
 
   group('search', () {
+    testWidgets('opening the bar focuses its field even when the document '
+        'view holds focus', (tester) async {
+      tester.view.physicalSize = kViewport;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final engine = FakeOfficeEngine(
+        partCount: 2,
+        partTexts: const ['a', 'b'],
+      );
+      final c = await _controller(tester, engine);
+      final viewFocus = FocusNode();
+      addTearDown(viewFocus.dispose);
+      var open = false;
+      late StateSetter setOpen;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                setOpen = setState;
+                return Column(
+                  children: [
+                    if (open) OfficeSearchBar(controller: c),
+                    Expanded(
+                      child: OfficeDocumentView(
+                        controller: c,
+                        focusNode: viewFocus,
+                        autofocus: true,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(viewFocus.hasFocus, isTrue, reason: 'precondition');
+
+      setOpen(() => open = true);
+      await tester.pump();
+      await tester.pump();
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey('office-search-field')),
+      );
+      expect(field.focusNode?.hasFocus, isTrue);
+    });
+
     testWidgets('the bar searches, counts, steps and wraps', (tester) async {
       tester.view.physicalSize = kViewport;
       tester.view.devicePixelRatio = 1;
