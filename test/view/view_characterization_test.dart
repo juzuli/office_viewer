@@ -350,7 +350,7 @@ void main() {
       expect(tiles, isNotEmpty);
       // The visible window plus half a viewport of prefetch on each side,
       // and a tile of slack for the grid alignment.
-      final tile = 512 / 4.0; // largest level for sheets: 4 px/pt
+      const tile = 512 / 4.0; // largest level for sheets: 4 px/pt
       final lo = topPt - heightPt / 2 - 2 * tile;
       final hi = topPt + heightPt + heightPt / 2 + 2 * tile;
       for (final r in tiles) {

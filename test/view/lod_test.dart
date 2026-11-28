@@ -66,7 +66,7 @@ void main() {
     test('far corner of a huge page: the window gives just the last tiles', () {
       final g = TileGrid(const Size(2384, 3370), 6);
       // A 400x600 px viewport at 8 px/pt is 50x75 pt; plus half a viewport.
-      final window = Rect.fromLTRB(2384 - 75, 3370 - 112, 2384, 3370);
+      const window = Rect.fromLTRB(2384 - 75, 3370 - 112, 2384, 3370);
       final r = g.range(window)!;
       expect(r.$2, 37, reason: 'last column');
       expect(r.$4, 52, reason: 'last row');

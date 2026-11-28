@@ -43,7 +43,7 @@ void main() {
   group('a part that fits behaves like a pager', () {
     const s = 0.5; // 396 px tall parts in a 600 px viewport
     final l = _strip();
-    final visible = 600 / s;
+    const visible = 600 / s;
     double centred(int p) =>
         _policy.alignedMain(layout: l, part: p, visibleMain: visible);
     // Distance between the origins that centre two neighbouring parts.
@@ -131,7 +131,7 @@ void main() {
     test('a horizontal pager works the same way along x', () {
       final h = _strip(axis: Axis.horizontal);
       const hs = 0.4; // 245 px wide parts in a 400 px viewport
-      final vis = 400 / hs;
+      const vis = 400 / hs;
       double c(int p) =>
           _policy.alignedMain(layout: h, part: p, visibleMain: vis);
       expect(
@@ -145,7 +145,7 @@ void main() {
   group('a zoomed part scrolls freely inside its bounds', () {
     const s = 2.0; // 1584 px tall parts: larger than the 600 px viewport
     final l = _strip();
-    final visible = 600 / s;
+    const visible = 600 / s;
     double lo(int p) => l.mainStart(p);
     double hi(int p) => l.mainStart(p) + l.mainLength(p) - visible;
 

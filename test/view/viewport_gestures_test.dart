@@ -123,7 +123,7 @@ void main() {
       final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 1));
       h.controller.setZoom(const ZoomLevel.percent(450));
       await tester.pumpAndSettle();
-      final max = 5 * 96 / 72;
+      const max = 5 * 96 / 72;
       await _pinch(tester, from: 20, to: 120, release: false);
       final during = h.viewport.transform.scale;
       expect(during, greaterThan(max), reason: 'rubber band lets it overshoot');

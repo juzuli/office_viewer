@@ -179,8 +179,9 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
     controller.statusListenable.removeListener(_onStatus);
     controller.partsListenable.removeListener(_onParts);
     controller.removeListener(_onController);
-    _teardownDocument();
+    // Detach first: the controller remembers where the reader was.
     controller.detachViewport(_viewport);
+    _teardownDocument();
     _viewport.dispose();
   }
 
