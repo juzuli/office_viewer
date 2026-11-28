@@ -1,7 +1,9 @@
 name: Size budget
 
-# Warn-only until the one-package release: measures the blank-app vs
-# example_app size delta and prints it. Never fails the build on size.
+# Enforcing. Builds a blank Flutter app and the same app with only
+# `office_viewer` added (Android arm64 release + macOS release) and fails when
+# the added Android download exceeds 3 MB or the iOS proxy (macOS arm64) 4 MB.
+# See tool/size/measure.sh and docs/size.md.
 on:
   workflow_dispatch:
   pull_request:
@@ -10,8 +12,17 @@ on:
       - 'assets/**'
       - 'android/**'
       - 'darwin/**'
-      - 'example_app/**'
+      - 'pubspec.yaml'
+      - '.pubignore'
       - 'tool/size/**'
+      - '.github/workflows/size-budget.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'assets/**'
+      - 'android/**'
+      - 'darwin/**'
 
 permissions:
   contents: read
@@ -19,7 +30,7 @@ permissions:
 jobs:
   measure:
     runs-on: macos-14
-    continue-on-error: true
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Read pinned Flutter version
@@ -34,12 +45,32 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Measure
-        run: tool/size/measure.sh | tee size-report.txt
-      - name: Budget check (warning only)
+      - name: Install bundletool (informational real download size)
+        continue-on-error: true
         run: |
-          echo "::warning::Size budget (<= 3 MB added Android arm64 download, <= 4 MB added iOS) is not enforced until the one-package release. See size-report.txt and docs/size.md."
+          curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" \
+            https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          echo "BUNDLETOOL=$RUNNER_TEMP/bundletool.jar" >> "$GITHUB_ENV"
+      - name: Measure (fails when over budget)
+        run: tool/size/measure.sh
+        env:
+          ANDROID_BUDGET_BYTES: '3000000'
+          IOS_BUDGET_BYTES: '4000000'
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### Size budget'
+            echo '```'
+            cat build/size/report.txt 2>/dev/null | sed -n '/^Android arm64 APK components/,$p'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: size-report
-          path: size-report.txt
+          path: |
+            build/size/report.txt
+            build/size/summary.json
+            build/size/*-android.json
+            build/size/*-macos.json

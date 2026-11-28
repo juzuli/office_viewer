@@ -14,10 +14,11 @@ lib/testing.dart                FakeOfficeEngine for host tests
 lib/src/api/                    engine/handle base classes, tiles, parts, text, links, errors
 lib/src/controller/             OfficeDocumentController, search, selection, zoom, status
 lib/src/engines/defaults.dart   the built-in engines, registered on first use
-lib/src/engines/pdf/            PdfEngine (temporary pdfrx adapter)
-lib/src/engines/office/         OfficeSuiteEngine: ooxml/, model/, paint/, fonts/
-android/  darwin/               plugin glue (empty stubs until the PDF backends land)
-tool/oracle/office_oxide/       dev-only reference converter, NOT part of the package
+lib/src/engines/pdf/            PdfEngine: backend/ (OS renderers over a Pigeon channel), dartpdf/ (parser, security, text, writer)
+lib/src/engines/office/         OfficeSuiteEngine: container/, ooxml/, legacy/ (xls, doc, ppt, odraw), model/, paint/, fonts/, pipeline/
+lib/src/view/                   the custom viewport, tile pipeline, overlays, semantics
+android/  darwin/               plugin glue: Kotlin PdfRenderer backend, Swift CoreGraphics backend (iOS + macOS)
+tool/oracle/office_oxide/       dev-only reference converter for parity tests, NOT part of the package or any app
 ```
 
 ```bash
@@ -33,7 +34,7 @@ oracle's tests. Run the same locally before opening a PR.
 
 Tests live in `test/`: `api/` (public types, registry, detection),
 `controller/`, `view/`, `support/` (engine-support helpers), and
-`engines/office/` + `engines/pdf/` (moved from the old engine packages).
+`engines/office/` (incl. `legacy/`) and `engines/pdf/`. Wall-clock perf tests carry the `perf` tag and are skipped by default (`flutter test --tags perf --run-skipped`).
 Fixtures are in `test/fixtures/{office,pdf,legacy}/`, each with a
 `PROVENANCE.md`.
 
@@ -42,7 +43,9 @@ Golden images live in `test/view/goldens/` and only run under the `golden` tag
 `flutter test --tags golden --update-goldens test/view/view_goldens_test.dart`.
 
 Other tooling: `dart run tool/check_docs.dart` (README / engine-matrix drift
-check) and `tool/size/measure.sh` (size baseline, see [`docs/size.md`](docs/size.md)).
+check) and `tool/size/measure.sh` (the size gate: exits non-zero when the added
+download exceeds 3 MB on Android or 4 MB on the iOS proxy; see
+[`docs/size.md`](docs/size.md)). The size-budget workflow runs it on PRs.
 
 ## Example hosts
 
@@ -58,6 +61,14 @@ Neither example registers engines: they depend only on `office_viewer`.
 Bundled samples: [`example_app/README.md`](example_app/README.md). Pub sample:
 [`example/`](example/).
 
+Device smoke (opens every bundled sample through the real UI, scrolls, zooms,
+switches parts, checks the tiles are not blank):
+
+```bash
+cd example_app
+flutter test integration_test/samples_smoke_test.dart -d <emulator-id|macos>
+```
+
 ## Writing an engine
 
 Extend `OfficeEngine` / `OfficeDocumentHandle` (not `implements`: later 0.1.x
@@ -71,8 +82,9 @@ the built-ins.
 
 [`tool/oracle/office_oxide/`](tool/oracle/office_oxide/) is a standalone Dart
 package that wraps the Office Oxide native library to convert DOC / XLS / PPT to
-OOXML, so the pure-Dart legacy readers (phase P5) can be compared against a
-reference. It is never published and `office_viewer` does not depend on it:
+OOXML. The pure-Dart legacy readers are compared against it in the oracle
+parity tests. It is never published, no app ships it, and `office_viewer` does
+not depend on it:
 
 ```bash
 cd tool/oracle/office_oxide
@@ -97,7 +109,7 @@ to have the agent walk this list.
 - [ ] Smoke [`example/`](example/) and/or [`example_app/`](example_app/) on a device if viewers/engines changed
 
 ### 2. Version & changelog
-- [ ] Bump the version (prereleases are `0.1.0-dev.N`)
+- [ ] Bump the version (`pubspec.yaml`, `android/build.gradle.kts`, `darwin/office_viewer.podspec`)
 - [ ] Update `CHANGELOG.md`
 - [ ] `pubspec.yaml` **description** is **60-180** characters (pub points; `tool/check_docs.dart` checks it)
 
@@ -126,7 +138,7 @@ The manual **Release dry-run** GitHub workflow runs the same dry-run in CI.
 - [ ] Wait for scores / "Package validation": description length, LICENSE, README, CHANGELOG
 
 ### 5. GitHub Release
-- [ ] Tag matches the version, e.g. `v0.1.0-dev.1`
+- [ ] Tag matches the version, e.g. `v0.1.0`
 - [ ] If `gh release create` fails with **workflow** scope: `gh auth refresh -h github.com -s workflow`
 
 ### 6. Downstream hosts (when relevant)
@@ -135,7 +147,8 @@ The manual **Release dry-run** GitHub workflow runs the same dry-run in CI.
 
 The old `office_viewer_engine_pdf` / `_dart` / `_convert` packages get a final
 release pointing here and are then marked discontinued on pub.dev (maintainer
-action; see the roadmap).
+action). The exact release steps for 0.1.0 are in
+[`docs/releasing-0.1.0.md`](docs/releasing-0.1.0.md).
 
 ## Known gaps (contributor)
 
@@ -143,5 +156,5 @@ User-facing limits live in the README **Support** / **Limitations** sections.
 Internal notes:
 
 - Memory: viewport-culled sheet tiles; clamp sheet extent
-- PDF uses pdfrx until the OS render backends and the Dart PDF layer land
-- Still open: legacy DOC / XLS / PPT readers, ODF / CSV / TXT, OOXML password decrypt, text/search/link UI
+- Tech debt: PPT body placeholders carry an 18.02 pt / `#000001` nudge to defeat IR inheritance (replace with an explicit "resolved" flag, P9); see [`docs/deviations.md`](docs/deviations.md)
+- Still open: ODF / CSV / TXT, OOXML and legacy password decryption, text/search/link UI, PPT hyperlinks in the IR, iOS packaging on the maintainer's host (Xcode 16.2 on macOS 27)

@@ -1,12 +1,23 @@
 # Migrating to office_viewer 0.1
 
-`0.1.0` is one package. The three engine packages are merged into it and the
-controller/engine API is reworked. This guide covers hosts (apps that show
-documents) and engine authors. `0.1.0-dev.N` releases are prereleases of it.
+`0.1.0` is one package. **Four packages become one:** `office_viewer`,
+`office_viewer_engine_pdf`, `office_viewer_engine_dart` and
+`office_viewer_engine_convert` are now just `office_viewer`. The controller,
+engine and view APIs are reworked, PDF renders through the operating system
+(no bundled PDFium) and legacy DOC / XLS / PPT open through pure-Dart readers.
+This guide covers hosts (apps that show documents) and engine authors.
 
-What stays missing in the prereleases: legacy **DOC / XLS / PPT** (pure-Dart
-readers land before 0.1.0; until then they report `UnsupportedFormatError`),
-web/desktop, and the new viewport. See [roadmap-0.1.md](roadmap-0.1.md).
+New in 0.1.0 compared with 0.0.x: the custom viewport (pan, pinch zoom anchored
+under the fingers, no blank flashes), a worker-isolate Office pipeline,
+metric-compatible subset fonts, OS PDF backends plus a pure-Dart PDF layer
+(passwords, repair), and the XLS / DOC / PPT readers. Not in 0.1.0: web and
+desktop release targets, search / selection / link UI, OOXML password
+decryption, ODF / CSV / TXT. See [roadmap-0.1.md](roadmap-0.1.md) and
+[deviations.md](deviations.md).
+
+Short version for most apps: remove three dependencies, delete the engine
+registration block, replace `maxZoom: 5.0`-style doubles with `ZoomLevel`s if
+you set view options.
 
 ## Hosts
 
@@ -14,10 +25,14 @@ web/desktop, and the new viewport. See [roadmap-0.1.md](roadmap-0.1.md).
 
 ```yaml
 dependencies:
-  office_viewer: ^0.1.0-dev.1      # was: office_viewer + office_viewer_engine_pdf
+  office_viewer: ^0.1.0            # was: office_viewer + office_viewer_engine_pdf
                                    #      + office_viewer_engine_dart
                                    #      (+ office_viewer_engine_convert)
 ```
+
+or `flutter pub add office_viewer` after removing the others. Nothing else to
+set up: no native configuration, no asset declarations (the fonts are package
+assets), no `Podfile` or Gradle edits.
 
 Delete `office_viewer_engine_pdf`, `office_viewer_engine_dart` and
 `office_viewer_engine_convert`. They get a final release pointing here and are
@@ -47,7 +62,7 @@ or `OfficeEngineRegistry.instance..clear()..register(...)` and
 |---|---|
 | `package:office_viewer_engine_pdf/...` | removed (built in) |
 | `package:office_viewer_engine_dart/...` | removed (built in) |
-| `package:office_viewer_engine_convert/...` | removed (legacy: pure Dart, later) |
+| `package:office_viewer_engine_convert/...` | removed (legacy DOC / XLS / PPT are built in, pure Dart) |
 | `FakeOfficeEngine` from `office_viewer.dart` | `package:office_viewer/testing.dart` |
 | (custom engines) | `package:office_viewer/engine_support.dart` for helpers |
 
@@ -55,7 +70,7 @@ or `OfficeEngineRegistry.instance..clear()..register(...)` and
 
 | 0.0.x | 0.1 |
 |---|---|
-| `PdfOfficeEngine`, `DartOfficeEngine`, `ConvertOfficeEngine` | built in: `PdfEngine`, `OfficeSuiteEngine` (not exported) |
+| `PdfOfficeEngine`, `DartOfficeEngine`, `ConvertOfficeEngine` | built in: `PdfEngine` (OS renderer + pure-Dart layer) and `OfficeSuiteEngine` (OOXML and legacy; neither is exported) |
 | `registry.register(a)` then `b` ("first wins") | same order rule, but custom engines are placed **before** the built-ins |
 | `OfficeEngineRegistry.instance..clear()` at startup | not needed; `clear()` still empties it, `resetToDefaults()` restores the built-ins |
 | file picker extension lists written by hand | `OfficeEngineRegistry.instance.supportedExtensions` |
@@ -68,7 +83,7 @@ or `OfficeEngineRegistry.instance..clear()..register(...)` and
 | `controller.zoom` (a `double`, 1.0 = fit width), `tileZoom`, `previewZoom` | `controller.zoom` is now an `OfficeZoom` (same as `zoomListenable.value`): `scale`, true `percent` (100 = actual size, 96/72 px per point), `fit`, `canZoomIn`, `canZoomOut`. `tileZoom` and the pinch-preview members are `@internal` view plumbing |
 | `controller.goToPart(i)` | same; plus `nextPart()` / `previousPart()` / `firstPart()` / `lastPart()`, `hasNext` / `hasPrevious`, `goToTarget`, `reveal` |
 | `controller.currentPart`, `controller.parts` (ChangeNotifier only) | also `currentPartListenable`, `partsListenable` |
-| `OfficeViewOptions` on the controller, `lockZoom()` ... | unchanged in the prerelease (they move to the view with the new viewport) |
+| `OfficeViewOptions` on the controller, `lockZoom()` ... | still on the controller, with the changes in section 6 |
 | `PartInfo(index, kind, size, name)` | adds `label` and `revision` (named, optional) |
 | `RenderedTile(rgba, width, height)` | sealed: `PixelTile` (rgba/bgra, premultiplied, `rowBytes`) or `ImageTile` |
 | `OfficeDocumentHandle.search(String)` returning `Future<List<SearchHit>>` | `search(SearchQuery)` returns `Stream<SearchHit>`; hosts use `controller.search` |
@@ -93,8 +108,38 @@ New and worth adopting: `OfficeDocumentView(loadingBuilder:, errorBuilder:
 - Reloading a password-protected document asks for the password again: the
   library does not keep it.
 - `FileSource` on web is an `EngineUnavailableError`; pass bytes.
-- Build size: PDFium (via pdfrx) is still bundled in the prerelease; the size
-  budget is enforced from 0.1.0 on.
+- PDF renders through the OS (Android `PdfRenderer`, Apple CoreGraphics), not
+  PDFium. On Android 11 to 14 without the PDF SDK extension and on Android 10
+  and older, password-protected and repaired PDFs are decrypted or rewritten by
+  the Dart layer first, then drawn by the OS; the result is the same pages.
+- Legacy `.doc`, `.xls` and `.ppt` open directly (no conversion step, no
+  temporary files). Excel 95, Word 6/95 and PowerPoint 95 are
+  `UnsupportedFormatError`; encrypted legacy files are `PasswordRequiredError`.
+- An XLSX workbook over the cell or merge caps now throws
+  `ResourceLimitError` instead of silently truncating (see
+  [deviations.md](deviations.md)).
+- Build size: the added download is well under the 3 MB budget
+  ([size.md](size.md)); 0.0.x with the engine packages added about 10 MB.
+
+### 6. View options and the viewport (`OfficeViewOptions`)
+
+The viewport is new in 0.1 (custom pan / zoom / paging instead of nested
+scroll views), so a few options changed shape or moved.
+
+| 0.0.x | 0.1 |
+|---|---|
+| `OfficeViewOptions(minZoom: 1.0, maxZoom: 5.0)`: doubles, multiples of fit width | `ZoomLevel`s: `minZoom: ZoomLevel.fitPage` (default), `maxZoom: ZoomLevel.percent(500)` (default). `ZoomLevel.fitWidth`, `fitPage` and `percent(n)` (100 = actual size). Old `1.0` is `ZoomLevel.fitWidth`, but pages now open at fit width (at most 150%) and the minimum is "whole part visible" |
+| `OfficeDocumentController.defaultMinZoom`, `defaultMaxZoom` | removed; read `viewOptions.minZoom` / `maxZoom` |
+| `controller.minZoom` / `maxZoom` (doubles) | removed; the clamp is in `viewOptions`, the state in `controller.zoom` (`OfficeZoom`) |
+| `OfficeViewOptions(pagePadding: 12)` | removed. Use `OfficeDocumentView(partDecoration: OfficePartDecoration(padding: 12, gap: 12))`. `padding` and `gap` are in **points**, not logical pixels, so spacing scales with zoom. The decoration also owns `pageColor`, `shadow` and `border`; `OfficePartDecoration.none` fills the viewport |
+| `OfficeViewOptions(showPartLabels: true)` | removed. Draw your own label with `OfficeDocumentView(partOverlayBuilder: (context, part, scale) => ...)`, which gets each part's on-screen rectangle, or put the part name in your own chrome (`controller.parts`) |
+| `OfficeViewerLimits.maxMountedTiles`, `maxPaintPx`, `maxSheetPaintPx`, `computeMountedTileRegions`, `tileGridCount`, `clampedTileLayoutSize` | removed (the tile pipeline culls and budgets itself). Tune memory and sharpness with `OfficeViewOptions.tileCacheBytes` (default 64 MB on phones), `maxPageDevicePxPerPoint` (8) and `maxSheetDevicePxPerPoint` (4) |
+| (none) | new: `pagesScrollMode` / `slidesScrollMode` / `sheetsScrollMode` (`OfficeScrollMode`), `initialZoom`, `zoomSteps`, `pointsToLogicalPixels`, `selectionEnabled`, `linksEnabled`, `keyboardEnabled`, `wheelEnabled`, `scrollbarsEnabled`, `announcePartChanges` |
+| `panEnabled`, `zoomEnabled`, `doubleTapZoomEnabled`, `copyWith`, `lockPan()`, `lockZoom()`, `setInteraction()` | unchanged |
+
+`OfficeViewerLimits.maxPartProbe`, `maxSheetExtentPoints` and
+`defaultMaxBytes`, `clipTileRegionToPart` and `clampSheetExtent` are still
+there.
 
 ## Engine authors
 
@@ -147,7 +192,7 @@ The full contract is [engine-contract.md](engine-contract.md).
 |---|---|
 | `packages/office_viewer_engine_dart/lib/src/**` | `lib/src/engines/office/` (`ooxml/{opc,docx,xlsx,pptx,drawing,theme,xml}`, `model/`, `paint/`, `fonts/`, `limits.dart`) |
 | `.../engine/dart_office_engine.dart`, `dart_document_handle.dart` | `.../office_engine.dart`, `office_handle.dart` (`OfficeSuiteEngine`, `OfficeSuiteHandle`) |
-| `packages/office_viewer_engine_pdf/lib/src/engine.dart` | `lib/src/engines/pdf/pdfrx_adapter.dart` (`PdfEngine`) |
-| `packages/office_viewer_engine_convert` | `tool/oracle/office_oxide/` (dev-only, standalone) |
+| `packages/office_viewer_engine_pdf/lib/src/engine.dart` | replaced: `lib/src/engines/pdf/` (`pdf_engine.dart`, OS `backend/`, pure-Dart `dartpdf/`); pdfrx / PDFium are gone |
+| `packages/office_viewer_engine_convert` | replaced by the pure-Dart readers in `lib/src/engines/office/legacy/`; Office Oxide survives only as the dev-only oracle `tool/oracle/office_oxide/` (not shipped) |
 | engine tests and fixtures | `test/engines/{office,pdf}/`, `test/fixtures/{office,pdf,legacy}/` |
 | `assets/fonts` (engine package) | `assets/fonts/`; font asset keys are `packages/office_viewer/assets/fonts/...` |

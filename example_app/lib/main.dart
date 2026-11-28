@@ -29,7 +29,17 @@ class OfficeViewerExampleApp extends StatelessWidget {
   }
 }
 
-enum _SampleDoc { docx, largeSheet, deck, pdf, doc, xls, ppt }
+enum _SampleDoc {
+  docx,
+  docxChart,
+  largeSheet,
+  deck,
+  pdf,
+  locked,
+  doc,
+  xls,
+  ppt,
+}
 
 class ViewerPage extends StatefulWidget {
   const ViewerPage({super.key});
@@ -60,9 +70,11 @@ class _ViewerPageState extends State<ViewerPage> {
 
   String _fileNameFor(_SampleDoc doc) => switch (doc) {
     _SampleDoc.docx => 'sample.docx',
+    _SampleDoc.docxChart => 'sample_chart.docx',
     _SampleDoc.largeSheet => 'large_sheet.xlsx',
     _SampleDoc.deck => 'sample_deck.pptx',
     _SampleDoc.pdf => 'sample.pdf',
+    _SampleDoc.locked => 'sample_encrypted.pdf',
     _SampleDoc.doc => 'sample.doc',
     _SampleDoc.xls => 'sample.xls',
     _SampleDoc.ppt => 'sample.ppt',
@@ -70,15 +82,21 @@ class _ViewerPageState extends State<ViewerPage> {
 
   String _labelFor(_SampleDoc doc) => switch (doc) {
     _SampleDoc.docx => 'Word',
+    _SampleDoc.docxChart => 'Word + chart',
     _SampleDoc.largeSheet => 'Excel',
     _SampleDoc.deck => 'PowerPoint',
     _SampleDoc.pdf => 'PDF',
+    _SampleDoc.locked => 'Locked PDF',
     _SampleDoc.doc => 'DOC',
     _SampleDoc.xls => 'XLS',
     _SampleDoc.ppt => 'PPT',
   };
 
-  String get _displayName => _pickedFileName ?? _fileNameFor(_doc);
+  String get _displayName =>
+      _pickedFileName ??
+      (_doc == _SampleDoc.locked
+          ? '${_fileNameFor(_doc)} (password: open-sesame)'
+          : _fileNameFor(_doc));
 
   Future<void> _openSelected() async {
     setState(() => _pickedFileName = null);
@@ -331,8 +349,7 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
-/// Errors, styled. An unsupported format reads as "not available yet" (the
-/// legacy DOC/XLS/PPT readers are still being written), not as a failure.
+/// Errors, styled; the view builds the retry callback.
 class _ErrorCard extends StatelessWidget {
   const _ErrorCard({required this.error, required this.onRetry});
 
@@ -342,7 +359,6 @@ class _ErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final unsupported = error is UnsupportedFormatError;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
@@ -355,17 +371,13 @@ class _ErrorCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  unsupported
-                      ? Icons.hourglass_empty_outlined
-                      : Icons.error_outline,
+                  Icons.error_outline,
                   size: 36,
-                  color: unsupported
-                      ? LeafpaneColors.inkMuted
-                      : theme.colorScheme.error,
+                  color: theme.colorScheme.error,
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  unsupported ? 'Not available yet' : 'Couldn’t open this file',
+                  'Couldn’t open this file',
                   style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
@@ -376,13 +388,8 @@ class _ErrorCard extends StatelessWidget {
                     color: LeafpaneColors.inkMuted,
                   ),
                 ),
-                if (!unsupported) ...[
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: onRetry,
-                    child: const Text('Try again'),
-                  ),
-                ],
+                const SizedBox(height: 12),
+                TextButton(onPressed: onRetry, child: const Text('Try again')),
               ],
             ),
           ),

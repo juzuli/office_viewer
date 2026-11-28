@@ -1,20 +1,39 @@
-# Keep the published package small: only lib/, assets/, android/, darwin/,
-# docs for pub.dev and the usual metadata ship.
+# Keep the published package small: only lib/, assets/fonts, android/, darwin/,
+# pigeons/, example/ (the minimal pub sample), screenshots and the usual
+# metadata ship. Everything below is repository-only.
+#
+# NB: .pubignore replaces .gitignore for `pub publish`, so build output and
+# editor folders are listed here too.
+
+# Example host, spikes, tooling, drafts, site
 example_app/
 e2e/
 tool/
 website/
 docs/
-build/
-.dart_tool/
-.vscode/
-.cursor/
 .github/
+.claude/
+.cursor/
+.vscode/
+.fvmrc
+.dart_tool/
+build/
 .ex_analyze.txt
 .root_analyze.txt
 pubspec.lock
 *.bak
 
-# Test fixtures and goldens are repository-only.
+# Tests, fixtures, goldens and their runner config are repository-only.
+# (example_app/assets/pdf_corpus is a symlink into test/fixtures/pdf/corpus;
+# example_app/ is excluded as a whole, so it never reaches the package.)
 test/
+dart_test.yaml
 screenshots/*.psd
+
+# Example build output and lock
+example/build/
+example/.dart_tool/
+example/pubspec.lock
+example/android/
+example/ios/
+example/macos/

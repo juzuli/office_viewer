@@ -30,6 +30,14 @@ void main() {
     }
   }
 
+  Future<void> tapSampleSegment(WidgetTester tester, String label) async {
+    final segment = find.text(label);
+    expect(segment, findsOneWidget);
+    await tester.ensureVisible(segment);
+    await tester.pumpAndSettle();
+    await tester.tap(segment);
+  }
+
   testWidgets('F01-H1 cold open shows viewer chrome', (tester) async {
     app.main();
     await waitForReady(tester);
@@ -45,7 +53,7 @@ void main() {
     app.main();
     await waitForReady(tester);
 
-    await tester.tap(find.text('Excel'));
+    await tapSampleSegment(tester, 'Excel');
     await waitForReady(tester);
 
     expect(find.textContaining('large_sheet.xlsx'), findsOneWidget);
@@ -57,7 +65,7 @@ void main() {
     app.main();
     await waitForReady(tester);
 
-    await tester.tap(find.text('PDF'));
+    await tapSampleSegment(tester, 'PDF');
     await waitForReady(tester);
 
     expect(find.textContaining('sample.pdf'), findsOneWidget);
@@ -70,7 +78,7 @@ void main() {
     app.main();
     await waitForReady(tester);
 
-    await tester.tap(find.text('PowerPoint'));
+    await tapSampleSegment(tester, 'PowerPoint');
     await waitForReady(tester);
 
     expect(find.textContaining('sample_deck.pptx'), findsOneWidget);
@@ -125,40 +133,20 @@ void main() {
     );
   });
 
-  Future<void> tapSampleSegment(WidgetTester tester, String label) async {
-    final segment = find.text(label);
-    expect(segment, findsOneWidget);
-    await tester.ensureVisible(segment);
-    await tester.pumpAndSettle();
-    await tester.tap(segment);
-  }
-
-  testWidgets('F06 legacy DOC shows the intentional "not available yet" card', (
-    tester,
-  ) async {
+  testWidgets('F06 legacy DOC, XLS and PPT samples open', (tester) async {
     app.main();
     await waitForReady(tester);
 
-    await tapSampleSegment(tester, 'DOC');
-    await waitForReady(tester);
-
-    expect(find.textContaining('sample.doc'), findsOneWidget);
-    // Pure-Dart legacy readers land later in 0.1; until then the registry
-    // reports UnsupportedFormatError and the example styles it as such.
-    expect(find.text('Not available yet'), findsOneWidget);
-    expect(find.textContaining('Couldn’t open'), findsNothing);
-  }, skip: kIsWeb);
-
-  testWidgets('F07 legacy XLS and PPT samples are selectable', (tester) async {
-    app.main();
-    await waitForReady(tester);
-
-    await tapSampleSegment(tester, 'XLS');
-    await waitForReady(tester);
-    expect(find.textContaining('sample.xls'), findsOneWidget);
-
-    await tapSampleSegment(tester, 'PPT');
-    await waitForReady(tester);
-    expect(find.textContaining('sample.ppt'), findsOneWidget);
+    for (final (segment, file) in [
+      ('DOC', 'sample.doc'),
+      ('XLS', 'sample.xls'),
+      ('PPT', 'sample.ppt'),
+    ]) {
+      await tapSampleSegment(tester, segment);
+      await waitForReady(tester);
+      expect(find.textContaining(file), findsOneWidget);
+      expect(find.textContaining('Couldn’t open'), findsNothing);
+      expect(find.text('Not available yet'), findsNothing);
+    }
   }, skip: kIsWeb);
 }

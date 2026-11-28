@@ -1,7 +1,11 @@
-A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Android and iOS. **One package, no engine registration, no platform setup.**
+A Flutter package to view **PDF, Word, Excel and PowerPoint** documents (including the legacy `.doc`, `.xls` and `.ppt` formats) on Android and iOS. **One package, no engine registration, no platform setup, under 3 MB added to your download.**
 
-> [!IMPORTANT]
-> **`0.1.0-dev`: a prerelease of the one-package rewrite.** `office_viewer` 0.1 merges the former `office_viewer_engine_pdf`, `office_viewer_engine_dart` and `office_viewer_engine_convert` into this package and replaces the controller/engine API. Read the [migration guide](docs/migration-0.1.md) before upgrading from 0.0.x. Legacy XLS, DOC and PPT open through pure-Dart readers. PDF renders through the operating system's own renderer (no bundled PDFium).
+```bash
+flutter pub add office_viewer
+```
+
+> [!NOTE]
+> **Upgrading from 0.0.x?** `0.1` merges `office_viewer_engine_pdf`, `office_viewer_engine_dart` and `office_viewer_engine_convert` into this package and reworks the controller, engine and view options. Read the [migration guide](docs/migration-0.1.md); for most apps it means deleting three dependencies and the engine registration block.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/juzuli/office_viewer/main/screenshots/word.png" width="180" alt="Word (DOCX) device preview" />
@@ -16,12 +20,14 @@ A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Andr
 
 ## Features
 
-- One dependency: PDF and DOCX / XLSX / PPTX are built in and registered on first use
+- One dependency, zero setup: PDF, DOCX / XLSX / PPTX and the legacy DOC / XLS / PPT are built in and registered on first use
+- Light: about 2.7 MB added to an Android arm64 download (PDF is drawn by the operating system, legacy formats are pure Dart, fonts are subset); see [Size](#size)
+- A custom viewport: pan, pinch zoom anchored under the fingers, double-tap, fling, scrollbars, tiles rendered off the UI thread with bounded memory
 - Fit-width zoom with pinch / double-tap, a zoom ladder (`zoomIn` / `zoomOut` / `fitWidth` / `fitPage` / `actualSize`) and true percentages
 - Part switching (pages, sheets, slides) with `next` / `previous` / `goToPart`, queued until the view is ready
 - Typed load status (`idle` / `loading` / `passwordNeeded` / `ready` / `failed`), a built-in password prompt and error view with retry
 - Loads are cancellable: a newer `load()` cancels the one before it
-- Search, selection, links and outline APIs over the engines that provide text (the viewer UI for them follows in 0.1.x)
+- Search, selection, links and outline APIs over the engines that provide text (PDF today; the viewer UI for them follows in 0.1.x)
 - Custom engines go before the built-ins with `register()`; host tests use `FakeOfficeEngine`
 
 ## Requirements
@@ -30,34 +36,35 @@ A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Andr
 |---|---|
 | Flutter | `>=3.47.0` |
 | Dart | `^3.13.0` |
-| Platforms | **Android** and **iOS** only |
+| Platforms | **Android** and **iOS** (macOS builds and runs, and is used for development and tests; it is not a release target yet) |
 | Android `minSdk` | 21 |
 | iOS deployment target | **15.0+** |
 
 ## Support
 
-| | Android | iOS |
-|---|:---:|:---:|
-| **PDF** | ✓ | ✓ |
-| **Word (DOCX)** | ✓ | ✓ |
-| **Excel (XLSX)** | ✓ | ✓ |
-| **PowerPoint (PPTX)** | ✓ | ✓ |
-| **Excel 97–2003 (XLS)** | ✓ | ✓ |
-| **Word 97–2003 (DOC)** | ✓ | ✓ |
-| **PowerPoint 97–2003 (PPT)** | ✓ | ✓ |
-| **Pan / zoom / fit-width** | ✓ | ✓ |
-| **Password-protected PDF** | ✓ | ✓ |
-| **Password-protected OOXML** | prompt, then unsupported | prompt, then unsupported |
+| | Android | iOS | Notes |
+|---|:---:|:---:|---|
+| **PDF** | ✓ | ✓ | Drawn by the OS: Android `PdfRenderer`, Apple CoreGraphics. No bundled PDFium |
+| **Word (DOCX)** | ✓ | ✓ | Pure Dart |
+| **Excel (XLSX)** | ✓ | ✓ | Pure Dart, with charts |
+| **PowerPoint (PPTX)** | ✓ | ✓ | Pure Dart, with charts |
+| **Excel 97–2003 (XLS)** | ✓ | ✓ | Pure-Dart reader |
+| **Word 97–2003 (DOC)** | ✓ | ✓ | Pure-Dart reader |
+| **PowerPoint 97–2003 (PPT)** | ✓ | ✓ | Pure-Dart reader |
+| **Pan / zoom / fit-width** | ✓ | ✓ | |
+| **Password-protected PDF** | ✓ | ✓ | RC4 40/128, AES-128, AES-256; built-in prompt |
+| **Password-protected OOXML / legacy** | prompt, then unsupported | prompt, then unsupported | Decryption is planned |
 
-Password-protected OOXML files report `PasswordRequiredError` (and `EncryptionUnsupportedError` once a password is tried): decryption is planned. PDF passwords work.
+How PDF passwords work everywhere: the pure-Dart PDF layer verifies the password and, where the OS renderer cannot unlock a file itself (Android 10 and older, and 11 to 14 without the PDF SDK extension), the page content is decrypted by the Dart layer and drawn by the OS. Encrypted OOXML and legacy files report `PasswordRequiredError` (and `EncryptionUnsupportedError` once a password is tried).
 
 ### Limitations
 
-- **Mobile only for now.** Web, Windows, macOS, and Linux are not available yet.
+- **Mobile first.** Android and iOS are the release targets. macOS builds and runs but is not tested as a product; web, Windows and Linux are not available yet.
 - **OpenDocument / plain text** (ODT / ODS / ODP, CSV / TXT) are not supported yet.
 - **Older binary formats.** Excel 95 (BIFF5/7), Word 6/95 and PowerPoint 95 are not supported; XLS, DOC and PPT from Office 97–2003 open through pure-Dart readers.
 - **Legacy DOC fidelity.** Floating shapes and text boxes, WordArt, embedded OLE objects (shown as a grey placeholder), EMF/WMF pictures (placeholder), multiple columns, even-page headers, text highlight and revision marks are not rendered; encrypted DOC reports `PasswordRequiredError`. Details in [docs/legacy-readers.md](docs/legacy-readers.md).
 - **Legacy PPT fidelity.** Pictures stored as EMF, WMF or PICT draw as grey placeholders; WordArt, tables and charts are drawn as plain shapes; text hyperlinks are read but not clickable yet; notes, animations and transitions are skipped. Encrypted PPT files report `PasswordRequiredError` (decryption is planned).
+- **Not verified on iOS hardware for 0.1.0.** The iOS code is shared with macOS (CoreGraphics + Swift) and compiles; the release device smoke ran on Android API 24 and 37 and on macOS. See [docs/deviations.md](docs/deviations.md).
 - **Viewing only.** Edit, print, and annotations are out of scope; your app owns the chrome and those workflows.
 - **You open the file.** Pass bytes or a local path after your own download / picker; `content://` and security-scoped URLs are not paths, pass bytes. Cloud open is not built in.
 - **Large sheets.** Huge workbooks can pressure mid-range phones; sheet extent is clamped and tiles are culled.
@@ -66,10 +73,10 @@ Password-protected OOXML files report `PasswordRequiredError` (and `EncryptionUn
 ## Install
 
 ```bash
-flutter pub add office_viewer:^0.1.0-dev.1
+flutter pub add office_viewer
 ```
 
-That is the whole setup. There is nothing to register and no platform configuration.
+That is the whole setup. There is nothing to register, no asset to declare and no platform configuration; the fonts ship as package assets and the Android / iOS glue is a plugin.
 
 ```dart
 import 'package:office_viewer/office_viewer.dart';
@@ -169,11 +176,11 @@ final text = await controller.loadPartText(0);
 await controller.copySelection();
 ```
 
-These work on documents whose engine provides text (the `OfficeCapability.text` / `outline` / `links` capabilities). The built-in PDF adapter and Office engine do not provide text yet; the viewer UI for highlights, selection and links follows in 0.1.x.
+These work on documents whose engine provides text (the `OfficeCapability.text` / `outline` / `links` capabilities). The built-in PDF engine does (from its pure-Dart layer); the Office engine does not yet. The viewer UI for highlights, selection and links follows in 0.1.x.
 
 ### Options
 
-Scroll modes, zoom bounds and gesture locks are `OfficeViewOptions` on the controller; the paper look is `OfficeDocumentView(partDecoration: ...)`:
+Scroll modes, zoom bounds and gesture locks are `OfficeViewOptions` on the controller; the paper look (colour, shadow, spacing) is `OfficeDocumentView(partDecoration: OfficePartDecoration(...))`:
 
 ```dart
 final controller = OfficeDocumentController(
@@ -204,8 +211,8 @@ See the pub sample in [`example/`](example/) and the full Leafpane host in [`exa
 
 | Engine | Formats | Notes |
 |---|---|---|
-| `PdfEngine` | pdf | OS renderers (Android PdfRenderer, Apple CoreGraphics) plus a pure-Dart PDF layer. No bundled PDFium. |
-| `OfficeSuiteEngine` | docx/xlsx/pptx/xls/doc/ppt | Pure Dart OOXML plus pure-Dart XLS (BIFF8), DOC (Word 97–2003) and PPT (PowerPoint 97–2003) readers. No native Office binaries. |
+| `PdfEngine` | pdf | OS renderers (Android PdfRenderer, Apple CoreGraphics) plus a pure-Dart PDF layer for structure, passwords, text, links and outline. No bundled PDFium. |
+| `OfficeSuiteEngine` | docx/xlsx/pptx/xls/doc/ppt | Pure Dart OOXML plus pure-Dart XLS (BIFF8), DOC (Word 97–2003) and PPT (PowerPoint 97–2003) readers, drawn in a worker isolate. No native Office binaries. |
 
 Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom engines take precedence over the built-ins. `clear()` empties the registry, `resetToDefaults()` restores the built-ins. For a file picker, use `OfficeEngineRegistry.instance.supportedExtensions`. Writing an engine: `package:office_viewer/engine_support.dart` and [docs/engine-contract.md](docs/engine-contract.md). Host tests: `package:office_viewer/testing.dart` (`FakeOfficeEngine`).
 
@@ -216,10 +223,14 @@ Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom e
 - **Engine**: `OfficeEngine.open()` returns an `OfficeDocumentHandle` that renders tiles and, optionally, text, links and an outline.
 - **Registry**: detects the format from the content, picks the first available engine that supports it, and re-dispatches once on a `FormatMismatchError`.
 
+## Size
+
+Measured by [`tool/size/measure.sh`](tool/size/measure.sh) (a blank Flutter app versus the same app with only `office_viewer` added; Android arm64 release): **+2.68 MB download (+4.8 MB APK) on Android, +2.8 MB on the iOS proxy (macOS arm64)**. The budget is 3 MB added download on Android and 4 MB on iOS (iOS is checked through the macOS arm64 build). Breakdown and history: [docs/size.md](docs/size.md). For comparison the 0.0.x four-package stack added about 10.8 MB.
+
 ## Migrating
 
 From 0.0.x: see [docs/migration-0.1.md](docs/migration-0.1.md). In short: remove the three engine packages, delete the registration code, rename a few controller members.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Bundled fonts and dependencies: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Contributor setup: [CONTRIBUTING.md](CONTRIBUTING.md).
+MIT, see [LICENSE](LICENSE). Bundled fonts (SIL OFL, subset and renamed) and dependencies: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Contributor setup: [CONTRIBUTING.md](CONTRIBUTING.md).

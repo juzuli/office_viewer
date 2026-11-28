@@ -1,6 +1,136 @@
-> **Baseline note (P2a):** the numbers below were measured in P0 on the four-package layout (`office_viewer_engine_pdf`, `_dart` and `_convert` are merged into `office_viewer` since `0.1.0-dev.1`; Office Oxide is gone from the package). Re-measure with `tool/size/measure.sh` once the native PDF backends replace pdfrx.
+# Size
 
-# Size baseline (P0)
+The roadmap budget (`docs/roadmap-0.1.md` §2.1): adding `office_viewer` to an
+app adds **at most 3 MB to the Android arm64 download and at most 4 MB on iOS**.
+`tool/size/measure.sh` enforces it (exit status 1 when over) and the
+`size-budget` workflow runs it on every pull request that touches the package.
+
+## Result for 0.1.0 (measured 2026-11-29)
+
+Flutter 3.47.3 / Dart 3.13.3, macOS arm64 host. `tool/size/measure.sh` creates
+two throwaway apps outside the repository (so `example_app`, its sample
+documents and the `pdf_corpus` symlink cannot affect the numbers):
+
+* **blank**: `flutter create --empty`, a Material "hello" app;
+* **with**: the same app plus `office_viewer` as its only added dependency and
+  one tiny `OfficeDocumentView` usage (so the built-in engines are not
+  tree-shaken away).
+
+"Compressed" is the sum over archive entries of zlib level 9: the proxy for a
+store download (an APK stores native libraries uncompressed; Play serves
+compressed splits). `bundletool` is not installed on the maintainer's machine,
+so the script prints `bundletool get-size` only when it is available (`PATH` or
+`$BUNDLETOOL`); the gate is enforced on the compressed estimate.
+
+### Android arm64 release (`flutter build apk --release --target-platform android-arm64`)
+
+| | blank | with office_viewer | added |
+|---|---:|---:|---:|
+| APK file | 15,043,320 B | 19,857,571 B | +4,814,251 B (4.81 MB) |
+| App bundle (`appbundle`) | 15,388,788 B | 19,744,854 B | +4,356,066 B |
+| **Download estimate (zlib-9)** | 6,967,521 B | 9,644,179 B | **+2,676,658 B (2.68 MB)** |
+| Budget | | | 3,000,000 B: **pass, 0.32 MB headroom** |
+
+Breakdown of the added bytes (with minus blank):
+
+| Component | Raw | Compressed | Notes |
+|---|---:|---:|---|
+| Dart AOT (`libapp.so`) | +3,670,016 | +1,540,094 | all of `office_viewer` plus the parts of `archive`, `xml`, `pointycastle`, `crypto` it uses and the extra Flutter framework it retains |
+| Fonts (20 TTF, `assets/fonts/OV*.ttf`) | +1,972,172 | +1,115,895 | subset, unhinted, renamed (see below) |
+| Kotlin / Java (dex) | +33,956 | +15,594 | the PdfRenderer backend, Pigeon channel and temp-file manager |
+| Other Flutter assets | +12,871 | +5,062 | font manifest, licences |
+| Native libraries | 0 | 0 | no `.so` besides `libflutter.so` / `libapp.so` (no PDFium, no Office Oxide, no `jni`) |
+| **Total** | **+5,689,018** | **+2,676,658** | |
+
+Dart AOT instruction bytes per package in the with-app (4,179,460 B in all;
+`--print-instructions-sizes-to`): `flutter` 1,577,532 (37.7%), **`office_viewer`
+1,095,328 (26.2%)**, `archive` 265,684 (6.4%), `dart:core` 197,664, `dart:ui`
+157,648. The package's own code is 1.1 MB of instructions; the rest of the AOT
+delta is framework code the viewer pulls in (gestures, painting, Material
+widgets of the default states) and snapshot data.
+
+### macOS release (the iOS proxy)
+
+iOS cannot be packaged on the maintainer's host (Xcode 16.2 on macOS 27: the
+asset-catalog step fails), so **iOS itself was not measured**. The shared Swift
+code and the Flutter engine linkage are the same as on iOS, so the arm64 slices
+of the macOS `.app` are the proxy (`flutter build macos --release` builds a
+universal binary; the script thins to arm64 before compressing).
+
+| | raw added | compressed added |
+|---|---:|---:|
+| macOS `.app`, universal (arm64 + x86_64) | +10,327,362 B | +4,512,100 B |
+| macOS `.app`, arm64 slices (**iOS proxy**) | +6,067,522 B | **+2,797,048 B (2.80 MB)** |
+| Budget | | 4,000,000 B: **pass** |
+
+Components of the arm64 proxy: Dart AOT +1,610,772 compressed (`App.framework`),
+fonts +1,115,895, runner binary with the Swift plugin +62,901, everything else
+under 10 KB. Run `tool/size/measure.sh` on a host that can build iOS (or in CI)
+and read the iOS `Runner.app` numbers before announcing an iOS figure.
+
+### Against the P0 baseline
+
+| | P0 (four packages: PDFium + Office Oxide + 20 full fonts + Dart) | 0.1.0 |
+|---|---:|---:|
+| Added APK size | +17,400,497 B | **+4,814,251 B** |
+| Added download estimate | +10,759,863 B | **+2,676,658 B** |
+
+What removed the difference: PDFium (3.30 MB compressed) is replaced by the OS
+renderers and about 34 KB of Kotlin; Office Oxide (1.17 MB) by pure-Dart readers
+(part of the AOT figure above); fonts went from 3.69 MB to 1.12 MB compressed;
+the `jni` native libraries are gone.
+
+Nothing needed fixing to meet the budget: no test fixture, unsubset font or
+data table ships in the package. The published package contains only `lib/`,
+`assets/fonts/`, `android/`, `darwin/`, `pigeons/`, `example/` and the metadata
+(see `.pubignore`); `test/`, `tool/`, `example_app/`, `docs/` and `website/` are
+excluded and `flutter pub publish --dry-run` reports a 3 MB archive (3,724,501 B, 325
+files: fonts 1.1 MB, screenshots 1.3 MB, the example's samples 1.0 MB), none of
+which reaches an app other than the fonts.
+
+### Where the next growth will come from
+
+Headroom is 0.32 MB on Android. P6 (search, selection, links, thumbnails), P7
+(web, desktop) and P8 (CSV / TXT / ODF / OOXML decryption) add Dart code; every
+change that touches `lib/`, `assets/`, `android/` or `darwin/` runs the gate. If
+it goes red first look at: the Dart AOT per-package table above, any new
+dependency, and font coverage (each extra family or script costs 100 to 350 KB
+compressed).
+
+### Re-running
+
+```bash
+tool/size/measure.sh                 # Android + macOS, enforcing; builds take ~15 min cold
+tool/size/measure.sh --skip-macos    # Android only
+tool/size/measure.sh --no-enforce    # report only
+SIZE_WORK=/tmp/size tool/size/measure.sh   # keep the throwaway apps between runs
+ANDROID_BUDGET_BYTES=3000000 IOS_BUDGET_BYTES=4000000 tool/size/measure.sh
+```
+
+Output: `build/size/report.txt`, `summary.json`, per-app build logs and the
+`--analyze-size` JSON. Exit status: 0 within budget, 1 over budget, 3 a build or
+tool failed.
+
+## Fonts after P3 (measured 2026-11-28)
+
+`tool/fonts/build_fonts.py` (fontTools 4.60.2) subsets the 20 TTFs to Basic
+Latin, Latin-1, Latin Extended-A/B, Greek, Cyrillic, general punctuation,
+currency, letterlike, arrows, maths, box drawing, geometric shapes and the fi/fl
+ligatures, drops hinting, and renames the families (OFL Reserved Font Names).
+Output: `assets/fonts/OV*.ttf`, `OFL.txt`, `PROVENANCE.md`.
+
+| | 20 TTFs raw | gzip -9 (APK/IPA deflate proxy) |
+|---|---:|---:|
+| P0 baseline (Liberation, Carlito, Caladea as shipped) | 7,426,636 | 3,688,159 |
+| After P3 | 1,972,172 | 1,116,135 (1.06 MiB, 1.12 MB) |
+
+That is 70% smaller compressed and under the 1.5 MB threshold (P0 spike: 1.116
+MB; same recipe). Per family (gzip -9): OV Sans 229 KB, OV Serif 236 KB, OV Mono
+213 KB, OV Humanist Metric (Calibri metrics) 344 KB, OV Caladea Metric 94 KB.
+Only the families a document uses are registered at runtime, but all 20 files
+stay in the asset bundle (the size above is what the app ships).
+
+# Size baseline (P0, historical)
 
 Measured 2026-11-28 with `tool/size/measure.sh` on Flutter 3.47.3 / Dart 3.13.3,
 macOS arm64. It builds (a) a minimal blank Flutter app (`flutter create --empty`)
@@ -94,22 +224,3 @@ So the iOS native and font payload added by the engines is about 17.5 MB raw
   (about 3.3 MB deflated by itself), Office Oxide (1.2 MB) and most of the font
   payload (3.7 MB to about 1.1 MB), and keep the Dart AOT delta small. These
   are exactly the P3/P4/P6 items, so no new work is implied here.
-
-## Fonts after P3 (measured 2026-11-28)
-
-`tool/fonts/build_fonts.py` (fontTools 4.60.2) subsets the 20 TTFs to Basic
-Latin, Latin-1, Latin Extended-A/B, Greek, Cyrillic, general punctuation,
-currency, letterlike, arrows, maths, box drawing, geometric shapes and the fi/fl
-ligatures, drops hinting, and renames the families (OFL Reserved Font Names).
-Output: `assets/fonts/OV*.ttf`, `OFL.txt`, `PROVENANCE.md`.
-
-| | 20 TTFs raw | gzip -9 (APK/IPA deflate proxy) |
-|---|---:|---:|
-| P0 baseline (Liberation, Carlito, Caladea as shipped) | 7,426,636 | 3,688,159 |
-| After P3 | 1,972,172 | 1,116,135 (1.06 MiB, 1.12 MB) |
-
-That is 70% smaller compressed and under the 1.5 MB threshold (P0 spike: 1.116
-MB; same recipe). Per family (gzip -9): OV Sans 229 KB, OV Serif 236 KB, OV Mono
-213 KB, OV Humanist Metric (Calibri metrics) 344 KB, OV Caladea Metric 94 KB.
-Only the families a document uses are registered at runtime, but all 20 files
-stay in the asset bundle (the size above is what the app ships).

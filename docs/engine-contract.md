@@ -214,16 +214,24 @@ Priority is registration order; there is no numeric priority.
 
 ## Built-in engines
 
-- **`PdfEngine`** (`lib/src/engines/pdf/pdfrx_adapter.dart`): a *temporary*
-  adapter over pdfrx/PDFium. Parts are pages; tiles are BGRA `PixelTile`s;
-  cancellation and priority are passed to pdfrx; `PdfPasswordException`
-  becomes `PasswordRequiredError` or `IncorrectPasswordError`. Replaced by
-  the OS backends and the Dart PDF layer in P4.
+- **`PdfEngine`** (`lib/src/engines/pdf/pdf_engine.dart`): the operating
+  system draws, a pure-Dart layer understands the file. Tiles come from an OS
+  backend (Android `PdfRenderer`, Apple CoreGraphics; a Pigeon channel with
+  temp-file hand-off, no third-party native code) and are `PixelTile`s;
+  page count, sizes, labels, the outline, links and text come from the Dart PDF
+  layer (`dartpdf/`) running in a worker isolate. Passwords are verified by the
+  Dart security handler (RC4 40/128, AESV2, AESV3) before any native open; a
+  wrong or missing password is `PasswordRequiredError` / `IncorrectPasswordError`.
+  A file the OS rejects but the Dart layer parses is opened from a Dart
+  rewrite. Cancellation and priority are honoured per tile.
 - **`OfficeSuiteEngine`** (`lib/src/engines/office/`): DOCX/XLSX/PPTX in pure
-  Dart. Tiles are premultiplied RGBA `PixelTile`s (an `ImageTile` path comes
-  with the P3 pipeline). Encrypted OOXML → `PasswordRequiredError`; a legacy
-  binary Office file → `FormatMismatchError(actual: doc/xls/ppt)` (no engine
-  claims those yet, so the registry reports an unsupported-format error).
+  Dart plus the legacy XLS, DOC and PPT readers (`legacy/`, see
+  [legacy-readers.md](legacy-readers.md)), all producing the same IR that one
+  painter draws in a worker isolate. Tiles are premultiplied RGBA
+  `PixelTile`s. Routing is by content: encrypted OOXML or an encrypted legacy
+  file is `PasswordRequiredError`; Excel 95, Word 6/95 and PowerPoint 95 are
+  `UnsupportedFormatError`; a compound file of another kind is a
+  `FormatMismatchError`.
 
 ## Deviations from the roadmap
 

@@ -10,8 +10,7 @@ flutter run
 ```
 
 Use the app-bar menu to switch bundled samples (PDF, DOCX, XLSX, PPTX and the
-legacy DOC / XLS / PPT files). Legacy files show an "unsupported" message until
-the pure-Dart readers land in a later 0.1 prerelease.
+legacy DOC / XLS / PPT files); all of them open with no setup.
 
 For the fuller Leafpane host (file picker, zoom and page controls, password
 flow), see [`../example_app/`](../example_app/).

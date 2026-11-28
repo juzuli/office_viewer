@@ -4,17 +4,21 @@
 on the following. Pub dependencies keep their own licenses: see each package's
 `LICENSE` after `flutter pub get`.
 
+No PDFium, pdfrx or other third-party native code is bundled: PDF pages are
+drawn by the operating system (Android `PdfRenderer`, Apple CoreGraphics), and
+the legacy Office formats are read by pure-Dart code written from the open
+Microsoft specifications.
+
 ## Dart dependencies
 
 | Package | Use | License |
 |---|---|---|
 | `archive` | ZIP / OPC package reading | MIT (see the package) |
 | `xml` | OOXML parsing | MIT (see the package) |
-| `crypto` | Hashing for document encryption (later phases) | BSD-3-Clause |
-| `pointycastle` | AES for document encryption (later phases) | MIT |
+| `crypto` | MD5 / SHA hashing for PDF password handling | BSD-3-Clause |
+| `pointycastle` | AES for encrypted PDFs | MIT |
 | `meta` | Annotations | BSD-3-Clause |
-| `pdfrx` (+ PDFium) | **Temporary** PDF renderer, removed in P4 | MIT (pdfrx); BSD-3-Clause / Apache-2.0 (PDFium) |
-| `pigeon` | Dev-only: generates the native channel code (unused until P4) | BSD-3-Clause |
+| `pigeon` | Dev-only: generates the Dart / Kotlin / Swift channel code for the PDF backends | BSD-3-Clause |
 
 ## Bundled fonts (SIL OFL 1.1)
 
@@ -51,6 +55,6 @@ package.
 
 `tool/oracle/office_oxide` is a standalone, dev-only Dart package that drives
 the [Office Oxide](https://github.com/yfedoseev/office_oxide) native library
-(MIT OR Apache-2.0) to produce reference conversions for legacy-format parity
-tests. See `tool/oracle/office_oxide/THIRD_PARTY_LICENSES.md`. It is excluded
-from the published package.
+(MIT OR Apache-2.0) to produce reference conversions for the legacy-reader
+parity tests. **It is not part of the published package and nothing from it is
+shipped in an app.** See `tool/oracle/office_oxide/THIRD_PARTY_LICENSES.md`.
