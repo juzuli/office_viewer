@@ -8,11 +8,13 @@ import 'package:office_viewer/testing.dart';
 class _Binding implements OfficeViewportBinding {
   final reveals = <(int, Rect?)>[];
   @override
-  double? fitWidthScale(int part) => 1;
-  @override
-  double? fitPageScale(int part) => 1;
-  @override
   void revealRect(int part, Rect? rect) => reveals.add((part, rect));
+  @override
+  void goToPart(int part) {}
+  @override
+  void setZoom(ZoomLevel level, {Offset? focalPoint}) {}
+  @override
+  Offset? get viewPosition => null;
 }
 
 Future<OfficeDocumentController> _ready(

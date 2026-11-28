@@ -18,13 +18,15 @@ Future<OfficeDocumentController> _ready(FakeOfficeEngine engine) async {
 
 class _Binding implements OfficeViewportBinding {
   final reveals = <(int, Rect?)>[];
-  double fitWidth = 0.5;
-  @override
-  double? fitWidthScale(int part) => fitWidth;
-  @override
-  double? fitPageScale(int part) => fitWidth / 2;
+  final goTos = <int>[];
   @override
   void revealRect(int part, Rect? rect) => reveals.add((part, rect));
+  @override
+  void goToPart(int part) => goTos.add(part);
+  @override
+  void setZoom(ZoomLevel level, {Offset? focalPoint}) {}
+  @override
+  Offset? get viewPosition => null;
 }
 
 void main() {
@@ -67,15 +69,19 @@ void main() {
     });
 
     test(
-      'scroll-driven sync flags the change so the view does not re-scroll',
+      'a part reported by the view updates the state without scrolling it',
       () async {
         final c = await _ready(FakeOfficeEngine(partCount: 3));
-        c.syncPartFromScroll(2);
+        final binding = _Binding();
+        c.attachViewport(binding);
+        c.viewportPartChanged(2);
         expect(c.currentPart, 2);
-        expect(c.takePartSyncFromScroll(), isTrue);
-        expect(c.takePartSyncFromScroll(), isFalse);
+        expect(binding.goTos, isEmpty);
         c.goToPart(1);
-        expect(c.takePartSyncFromScroll(), isFalse);
+        expect(c.currentPart, 1);
+        expect(binding.goTos, [1]);
+        c.viewportPartChanged(9); // out of range: ignored
+        expect(c.currentPart, 1);
       },
     );
   });

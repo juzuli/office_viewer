@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
@@ -22,6 +23,7 @@ class OfficeSearchController extends ChangeNotifier {
 
   SearchQuery? _query;
   final List<SearchHit> _hits = [];
+  final Map<int, List<SearchHit>> _byPart = {};
   int _current = -1;
   bool _searching = false;
   bool _truncated = false;
@@ -38,6 +40,9 @@ class OfficeSearchController extends ChangeNotifier {
   List<SearchHit> get hits => List.unmodifiable(_hits);
 
   int get hitCount => _hits.length;
+
+  /// The hits grouped by part index, for highlighting visible parts.
+  Map<int, List<SearchHit>> get hitsByPart => UnmodifiableMapView(_byPart);
 
   /// Index of the current hit in [hits], or -1.
   int get currentIndex => _current;
@@ -71,6 +76,7 @@ class OfficeSearchController extends ChangeNotifier {
     _cancelRunning();
     final generation = ++_generation;
     _hits.clear();
+    _byPart.clear();
     _current = -1;
     _truncated = false;
     final handle = _owner.handle;
@@ -99,6 +105,7 @@ class OfficeSearchController extends ChangeNotifier {
           break;
         }
         _hits.add(hit);
+        (_byPart[hit.partIndex] ??= []).add(hit);
         if (_hits.length == 1) {
           _current = 0;
           _owner.reveal(
@@ -143,6 +150,7 @@ class OfficeSearchController extends ChangeNotifier {
     final changed = _query != null || _hits.isNotEmpty || _searching;
     _query = null;
     _hits.clear();
+    _byPart.clear();
     _current = -1;
     _searching = false;
     _truncated = false;
