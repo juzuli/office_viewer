@@ -176,6 +176,7 @@ class XlsxSheetIndex {
     required this.mergeMaxRow,
     required this.mergeAnchors,
     required this.charts,
+    this.showGridLines = true,
   });
 
   final int index;
@@ -209,6 +210,9 @@ class XlsxSheetIndex {
   /// The key of a cell in [mergeAnchors].
   static int anchorKey(int col, int row) => (row << 15) | col;
   final List<SheetChart> charts;
+
+  /// Whether the painter draws the computed gridlines.
+  final bool showGridLines;
 
   int get cellCount => cellCols.length;
   int get mergeCount => mergeMinCol.length;
@@ -375,6 +379,7 @@ class XlsxSheetIndex {
       mergeMaxRow: mMaxR,
       mergeAnchors: anchors,
       charts: const [],
+      showGridLines: sheet.showGridLines,
     );
     for (var m = 0; m < sheet.merges.length; m++) {
       final mr = sheet.merges[m];
@@ -435,6 +440,7 @@ class XlsxSheetIndex {
       mergeMaxRow: mMaxR,
       mergeAnchors: anchors,
       charts: charts,
+      showGridLines: sheet.showGridLines,
     );
   }
 

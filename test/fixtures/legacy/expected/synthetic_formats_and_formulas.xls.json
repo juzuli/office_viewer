@@ -1,0 +1,87 @@
+{
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Formats",
+      "state": "visible",
+      "merges": [],
+      "cells": {
+        "A1": {
+          "kind": "str",
+          "value": "Percent",
+          "numFmtId": 0
+        },
+        "B1": {
+          "kind": "num",
+          "value": "0.256",
+          "numFmtId": 0
+        },
+        "A2": {
+          "kind": "str",
+          "value": "Currency",
+          "numFmtId": 0
+        },
+        "B2": {
+          "kind": "num",
+          "value": "1234.5",
+          "numFmtId": 0
+        },
+        "A3": {
+          "kind": "str",
+          "value": "Date",
+          "numFmtId": 0
+        },
+        "B3": {
+          "kind": "num",
+          "value": "41640",
+          "numFmtId": 0
+        },
+        "C3": {
+          "kind": "num",
+          "value": "41640",
+          "numFmtId": 0
+        },
+        "A4": {
+          "kind": "str",
+          "value": "Scientific",
+          "numFmtId": 0
+        },
+        "B4": {
+          "kind": "num",
+          "value": "12345.678",
+          "numFmtId": 0
+        },
+        "B5": {
+          "kind": "num",
+          "value": "3.14159265",
+          "numFmtId": 0
+        },
+        "A6": {
+          "kind": "str",
+          "value": "Text formula",
+          "numFmtId": 0
+        },
+        "B6": {
+          "kind": "str",
+          "value": "computed text",
+          "numFmtId": 0
+        },
+        "B7": {
+          "kind": "str",
+          "value": "TRUE",
+          "numFmtId": 0
+        },
+        "B8": {
+          "kind": "str",
+          "value": "#DIV/0!",
+          "numFmtId": 0
+        },
+        "B9": {
+          "kind": "num",
+          "value": "42",
+          "numFmtId": 0
+        }
+      }
+    }
+  ]
+}

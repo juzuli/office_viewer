@@ -194,7 +194,7 @@ void main() {
   });
 
   test(
-    'legacy OLE bytes (truncated CFB header) → UnsupportedFormatError',
+    'legacy OLE bytes (truncated CFB header) → CorruptDocumentError',
     () async {
       final ole = Uint8List.fromList([
         0xD0,
@@ -209,7 +209,7 @@ void main() {
       final engine = OfficeSuiteEngine();
       expect(
         () => engine.open(DocumentSource.bytes(ole, fileName: 'a.doc')),
-        throwsA(isA<UnsupportedFormatError>()),
+        throwsA(isA<CorruptDocumentError>()),
       );
     },
   );

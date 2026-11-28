@@ -1,0 +1,134 @@
+{
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "Data",
+      "state": "visible",
+      "merges": [],
+      "cells": {
+        "A1": {
+          "kind": "str",
+          "value": "Name",
+          "numFmtId": 0
+        },
+        "B1": {
+          "kind": "str",
+          "value": "Value",
+          "numFmtId": 0
+        },
+        "A2": {
+          "kind": "str",
+          "value": "cafÃ© crÃ¨me",
+          "numFmtId": 0
+        },
+        "B2": {
+          "kind": "num",
+          "value": "120",
+          "numFmtId": 0
+        },
+        "A3": {
+          "kind": "str",
+          "value": "ä¸­ææ é¢",
+          "numFmtId": 0
+        },
+        "B3": {
+          "kind": "num",
+          "value": "333.33",
+          "numFmtId": 0
+        },
+        "A4": {
+          "kind": "str",
+          "value": "A longer shared string that is here to be a little more realistic.",
+          "numFmtId": 0
+        },
+        "B4": {
+          "kind": "num",
+          "value": "1234.5678",
+          "numFmtId": 0
+        },
+        "A5": {
+          "kind": "str",
+          "value": "inline label",
+          "numFmtId": 0
+        },
+        "B5": {
+          "kind": "num",
+          "value": "-0.5",
+          "numFmtId": 0
+        },
+        "A6": {
+          "kind": "str",
+          "value": "Total",
+          "numFmtId": 0
+        },
+        "B6": {
+          "kind": "num",
+          "value": "1687.3978",
+          "numFmtId": 0
+        },
+        "A7": {
+          "kind": "str",
+          "value": "TRUE",
+          "numFmtId": 0
+        },
+        "B7": {
+          "kind": "str",
+          "value": "FALSE",
+          "numFmtId": 0
+        },
+        "A8": {
+          "kind": "str",
+          "value": "#DIV/0!",
+          "numFmtId": 0
+        },
+        "B8": {
+          "kind": "str",
+          "value": "#N/A",
+          "numFmtId": 0
+        },
+        "A9": {
+          "kind": "num",
+          "value": "1",
+          "numFmtId": 0
+        },
+        "B9": {
+          "kind": "num",
+          "value": "2",
+          "numFmtId": 0
+        },
+        "C9": {
+          "kind": "num",
+          "value": "3",
+          "numFmtId": 0
+        },
+        "A11": {
+          "kind": "str",
+          "value": "A longer shared string that is here to be a little more realistic.",
+          "numFmtId": 0
+        },
+        "A14": {
+          "kind": "str",
+          "value": "Name",
+          "numFmtId": 0
+        }
+      }
+    },
+    {
+      "name": "Second",
+      "state": "visible",
+      "merges": [],
+      "cells": {
+        "A1": {
+          "kind": "num",
+          "value": "7",
+          "numFmtId": 0
+        },
+        "A2": {
+          "kind": "num",
+          "value": "8",
+          "numFmtId": 0
+        }
+      }
+    }
+  ]
+}

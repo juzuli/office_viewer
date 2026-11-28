@@ -5,6 +5,7 @@ import '../../../errors.dart';
 import '../../../format.dart';
 import '../../../io/source_reader.dart';
 import '../../../source.dart';
+import '../container/cfb_reader.dart';
 import '../container/sniff.dart';
 import '../container/zip_index.dart';
 import '../fonts/font_families.dart';
@@ -13,7 +14,7 @@ import '../model/display_list.dart';
 import '../model/part_content.dart';
 import '../ooxml/docx/docx_model.dart';
 import '../ooxml/docx/docx_parser.dart';
-import '../ooxml/opc/cfb_directory.dart';
+import '../legacy/xls/xls_to_ir.dart';
 import '../ooxml/opc/encrypted_detector.dart';
 import '../ooxml/opc/package_reader.dart';
 import '../ooxml/pptx/pptx_inheritance.dart';
@@ -167,22 +168,7 @@ Future<OpenOutcome> _open(OpenJob job) async {
 
   switch (sniffContainer(bytes)) {
     case FileContainer.cfb:
-      final detection = detectEncryption(bytes);
-      if (detection.encrypted) {
-        return job.hasPassword
-            ? const OpenFailure(
-                'encryptionUnsupported',
-                'Password-protected Office documents are not supported yet.',
-              )
-            : const OpenFailure('password', 'Document is password protected.');
-      }
-      final entries = readCfbDirectory(bytes);
-      final actual = entries == null ? null : cfbLegacyFormat(entries);
-      return OpenFailure(
-        'mismatch',
-        'This is a legacy binary Office file, not an OOXML package.',
-        actualFormat: actual ?? OfficeFormat.unknown,
-      );
+      return _openCfb(bytes, job);
     case FileContainer.zip:
       break;
     case FileContainer.text:
@@ -222,6 +208,52 @@ Future<OpenOutcome> _open(OpenJob job) async {
   }
 }
 
+/// A compound file: password-protected OOXML, IRM, or a legacy binary
+/// document, told apart by its stream names ([sniffCfb]).
+OpenOutcome _openCfb(Uint8List bytes, OpenJob job) {
+  final cfb = CfbReader.parse(bytes, limits: job.limits);
+  switch (cfb.kind) {
+    case CfbKind.encryptedOoxml:
+      return job.hasPassword
+          ? const OpenFailure(
+              'encryptionUnsupported',
+              'Password-protected Office documents are not supported yet.',
+            )
+          : const OpenFailure('password', 'Document is password protected.');
+    case CfbKind.rightsManaged:
+      return const OpenFailure(
+        'encryptionUnsupported',
+        'Rights-managed (IRM) Office documents are not supported.',
+      );
+    case CfbKind.excel97:
+      final workbook = XlsReader(limits: job.limits).readCfb(cfb);
+      return _buildXlsxFrom(
+        workbook,
+        ZipIndex.empty(limits: job.limits),
+        OfficeFormat.xls,
+      );
+    case CfbKind.word97:
+      return const OpenFailure(
+        'mismatch',
+        'This is a legacy Word document (.doc), not an OOXML package.',
+        actualFormat: OfficeFormat.doc,
+      );
+    case CfbKind.powerPoint97:
+      return const OpenFailure(
+        'mismatch',
+        'This is a legacy PowerPoint presentation (.ppt), not an OOXML '
+            'package.',
+        actualFormat: OfficeFormat.ppt,
+      );
+    case CfbKind.unknown:
+      return const OpenFailure(
+        'unsupported',
+        'Unrecognised compound file (not a Word, Excel or PowerPoint '
+            'document).',
+      );
+  }
+}
+
 OfficeFormat? _sniffFormat(PackageReader package, String? fileName) {
   final ct = package.contentTypes;
   if (ct.hasMainPartType('wordprocessingml')) return OfficeFormat.docx;
@@ -236,8 +268,16 @@ OfficeFormat? _sniffFormat(PackageReader package, String? fileName) {
   return null;
 }
 
-OpenSuccess _buildXlsx(PackageReader package, ZipIndex zip) {
-  final workbook = const XlsxParser().parse(package);
+OpenSuccess _buildXlsx(PackageReader package, ZipIndex zip) =>
+    _buildXlsxFrom(const XlsxParser().parse(package), zip, OfficeFormat.xlsx);
+
+/// Turns a parsed spreadsheet IR (OOXML or legacy XLS) into sendable sheet
+/// content.
+OpenSuccess _buildXlsxFrom(
+  XlsxWorkbook workbook,
+  ZipIndex zip,
+  OfficeFormat format,
+) {
   final sheets = <SheetContent>[];
   final families = <String>{};
   var charts = false;
@@ -266,7 +306,7 @@ OpenSuccess _buildXlsx(PackageReader package, ZipIndex zip) {
   }
   if (charts || families.isEmpty) families.add(BundledFonts.sans);
   return OpenSuccess(
-    format: OfficeFormat.xlsx,
+    format: format,
     zip: zip,
     families: families,
     warnings: workbook.warnings,

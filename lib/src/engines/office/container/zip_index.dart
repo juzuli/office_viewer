@@ -41,6 +41,11 @@ class ZipEntryInfo {
 class ZipIndex {
   ZipIndex._(this.bytes, this.limits, this._entries, this.names);
 
+  /// A zip with no entries, for documents that are not zip based (legacy
+  /// binary files): every lookup misses.
+  factory ZipIndex.empty({ResourceLimits limits = ResourceLimits.defaults}) =>
+      ZipIndex._(Uint8List(0), limits, const {}, const []);
+
   /// The whole file.
   final Uint8List bytes;
   final ResourceLimits limits;
