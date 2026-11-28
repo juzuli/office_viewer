@@ -20,8 +20,8 @@ import 'limits.dart';
 import 'pipeline/open_pipeline.dart';
 
 /// The built-in engine for Office documents: DOCX, XLSX, PPTX, the legacy
-/// XLS, DOC and PPT, and the text formats CSV/TSV and TXT (pure Dart, no
-/// native code).
+/// XLS, DOC and PPT, OpenDocument text, spreadsheets and presentations, and
+/// the text formats CSV/TSV and TXT (pure Dart, no native code).
 ///
 /// Compound files (legacy binary and encrypted OOXML) are routed by their
 /// content ([CfbReader]/[sniffCfb]), not by the file extension: an Excel 97
@@ -57,6 +57,9 @@ class OfficeSuiteEngine extends OfficeEngine {
     OfficeFormat.ppt,
     OfficeFormat.csv,
     OfficeFormat.txt,
+    OfficeFormat.odt,
+    OfficeFormat.ods,
+    OfficeFormat.odp,
   };
 
   @override
@@ -115,6 +118,7 @@ class OfficeSuiteEngine extends OfficeEngine {
     switch (r.format) {
       case OfficeFormat.pptx:
       case OfficeFormat.ppt:
+      case OfficeFormat.odp:
         return PptxHandle(
           format: r.format,
           zip: r.zip,
@@ -125,6 +129,7 @@ class OfficeSuiteEngine extends OfficeEngine {
         );
       case OfficeFormat.xlsx:
       case OfficeFormat.xls:
+      case OfficeFormat.ods:
       case OfficeFormat.csv:
         return XlsxHandle(
           format: r.format,
@@ -136,6 +141,7 @@ class OfficeSuiteEngine extends OfficeEngine {
         );
       case OfficeFormat.docx:
       case OfficeFormat.doc:
+      case OfficeFormat.odt:
       case OfficeFormat.txt:
         final handle = DocxHandle(
           format: r.format,

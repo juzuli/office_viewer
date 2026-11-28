@@ -32,6 +32,10 @@ import '../ooxml/xlsx/xlsx_models.dart';
 import '../ooxml/xlsx/xlsx_parser.dart';
 import '../ooxml/xlsx/xlsx_sheet_index.dart';
 import '../model/text_block.dart';
+import '../odf/odf_package.dart';
+import '../odf/odp_to_ir.dart';
+import '../odf/ods_to_ir.dart';
+import '../odf/odt_to_ir.dart';
 import '../text/csv_reader.dart';
 import '../text/encoding.dart';
 import '../text/txt_reader.dart';
@@ -233,6 +237,9 @@ Future<OpenOutcome> _openBytes(
         : const OpenFailure('password', 'Document is password protected.');
   }
 
+  // OpenDocument: a zip whose `mimetype` says so.
+  if (OdfPackage.looksLikeOdf(zip)) return _openOdf(zip, job);
+
   final package = PackageReader.fromIndex(zip);
   final format = _sniffFormat(package, job.source.fileName);
   if (format == null) {
@@ -251,6 +258,24 @@ Future<OpenOutcome> _openBytes(
       return _buildDocx(package, zip);
     default:
       return const OpenFailure('unsupported', 'Unsupported format.');
+  }
+}
+
+/// An OpenDocument package: ODT to the document IR, ODS to the sheet IR, ODP
+/// to the slide IR.
+OpenOutcome _openOdf(ZipIndex zip, OpenJob job) {
+  final pkg = OdfPackage.open(
+    zip,
+    limits: job.limits,
+    fileName: job.source.fileName,
+  );
+  switch (pkg.kind) {
+    case OdfKind.text:
+      return _buildDocxFrom(OdtConverter(pkg).convert(), zip, OfficeFormat.odt);
+    case OdfKind.spreadsheet:
+      return _buildXlsxFrom(OdsConverter(pkg).convert(), zip, OfficeFormat.ods);
+    case OdfKind.presentation:
+      return _buildPptxFrom(OdpConverter(pkg).convert(), zip, OfficeFormat.odp);
   }
 }
 
