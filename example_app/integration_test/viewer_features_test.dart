@@ -5,6 +5,7 @@
 //   cd example_app
 //   flutter test integration_test/viewer_features_test.dart -d <emulator-id|macos>
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -170,9 +171,13 @@ void main() {
     await waitFor(tester, () => c.currentPart == 0);
     await tester.pump(const Duration(milliseconds: 600));
     final links = await c.loadLinks(0);
-    final toDetails = links.firstWhere(
-      (l) => l.target is PartTarget && (l.target as PartTarget).part == 2,
-    );
+    // Resolved to (page, y) once the document is paginated, a named bookmark
+    // before; either way it leads to page three.
+    final toDetails = links.firstWhere((l) {
+      final t = l.target;
+      return (t is PartTarget && t.part == 2) ||
+          (t is NamedTarget && t.name == '_Toc2');
+    });
     final at = screenOf(tester, 0, toDetails.rects.first.center);
     await tester.tapAt(at);
     await tester.pump(const Duration(milliseconds: 500));
@@ -217,6 +222,28 @@ void main() {
     final text = (await c.loadPartText(0))!;
     expect(text.text, contains('Sample'));
 
+    // Android lets only the focused window read the clipboard back (a headless
+    // emulator has none), so there the platform call is recorded instead.
+    List<String>? captured;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final seen = captured = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            seen.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+    }
+
     // Long-press the word "Sample" of the title.
     final i = text.text.indexOf('Sample');
     final box = text.rectsForRange(i, i + 6).first;
@@ -232,8 +259,12 @@ void main() {
     expect(find.text('Copy'), findsOneWidget);
     await tester.tap(find.text('Copy'));
     await tester.pump(const Duration(milliseconds: 600));
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    expect(data?.text, 'Sample');
+    if (captured == null) {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      expect(data?.text, 'Sample');
+    } else {
+      expect(captured, ['Sample']);
+    }
     expect(find.textContaining('Copied 6 characters'), findsOneWidget);
 
     // Thumbnails: the strip renders every slide.

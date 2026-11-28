@@ -36,6 +36,7 @@ class DocumentLinks {
     _generation++;
     _loaded.clear();
     _loading.clear();
+    _prefetch();
   }
 
   void _prefetch() {

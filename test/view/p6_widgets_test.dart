@@ -141,6 +141,49 @@ void main() {
     });
   });
 
+  group('links of a progressive document', () {
+    test(
+      'links cached while paginating are dropped once it is final',
+      () async {
+        final engine = FakeOfficeEngine(
+          partCount: 2,
+          progressiveInitialParts: 1,
+          links: {
+            0: [
+              PartLink(
+                partIndex: 0,
+                rects: const [Rect.fromLTWH(0, 0, 10, 10)],
+                target: const NamedTarget('late'),
+              ),
+            ],
+          },
+        );
+        final c = OfficeDocumentController(
+          registry: OfficeEngineRegistry(engines: [engine]),
+        );
+        addTearDown(c.dispose);
+        await c.load(const DocumentSource.file('a.docx'));
+        expect((await c.loadLinks(0)).single.target, const NamedTarget('late'));
+        // The engine now knows where the bookmark is...
+        engine.links[0] = [
+          PartLink(
+            partIndex: 0,
+            rects: const [Rect.fromLTWH(0, 0, 10, 10)],
+            target: const PartTarget(1),
+          ),
+        ];
+        expect(
+          (await c.loadLinks(0)).single.target,
+          const NamedTarget('late'),
+          reason: 'cached until the document is final',
+        );
+        (c.handle! as FakeDocumentHandle).appendParts(1, isFinal: true);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect((await c.loadLinks(0)).single.target, const PartTarget(1));
+      },
+    );
+  });
+
   group('search', () {
     testWidgets('the bar searches, counts, steps and wraps', (tester) async {
       tester.view.physicalSize = kViewport;

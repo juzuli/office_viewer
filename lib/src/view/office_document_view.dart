@@ -169,6 +169,7 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
   OfficeDocumentHandle? _handle;
   TilePipeline? _pipeline;
   DocumentLinks? _links;
+  bool _wasFinal = true;
   OfficeViewOptions? _lastOptions;
   double _dpr = 1;
   final ValueNotifier<MouseCursor> _cursor = ValueNotifier(MouseCursor.defer);
@@ -276,6 +277,11 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
 
   void _onParts() {
     if (_pipeline != null) _viewport.syncParts();
+    // A progressive document just became final: its links (bookmarks) resolve
+    // now, so look them up again.
+    final final_ = _controller.partsFinal;
+    if (final_ && !_wasFinal) _links?.reset();
+    _wasFinal = final_;
   }
 
   void _onController() {
@@ -297,6 +303,7 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
       devicePixelRatio: _dpr,
     );
     _links = DocumentLinks(_viewport);
+    _wasFinal = _controller.partsFinal;
     _viewport.syncParts();
   }
 
@@ -343,7 +350,13 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
           debugPrint('office_viewer: blocked link scheme "${uri.scheme}"');
         }
       case PartTarget() || NamedTarget():
-        unawaited(_controller.goToTarget(link.target));
+        unawaited(
+          _controller.goToTarget(link.target).then((followed) {
+            if (!followed) {
+              debugPrint('office_viewer: link target ${link.target} not found');
+            }
+          }),
+        );
     }
   }
 

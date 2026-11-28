@@ -437,6 +437,9 @@ class OfficeDocumentController extends ChangeNotifier {
     if (_disposed) return;
     final known = _parts.value.length;
     _caches?.evictParts(update.changed.where((i) => i < known));
+    // Once the document is final its bookmarks resolve: links cached while it
+    // was paginating may hold unresolved names.
+    if (update.isFinal) _linkCache.clear();
     // A part whose content changed (NUMPAGES settled) has new text and links.
     for (final i in update.changed) {
       if (i < known) {
