@@ -324,8 +324,9 @@ final class StandardSecurityHandler {
   }
 
   bool _authR56(Uint8List pw) {
-    if (u.length < 48 || o.length < 48 || ue == null || oe == null)
+    if (u.length < 48 || o.length < 48 || ue == null || oe == null) {
       return false;
+    }
     final u48 = Uint8List.sublistView(u, 0, 48);
     final zeroIv = Uint8List(16);
     // User password.

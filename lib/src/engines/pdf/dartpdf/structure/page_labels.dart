@@ -1,5 +1,4 @@
 import '../file.dart';
-import '../objects.dart';
 import 'names.dart';
 
 final class _LabelRange {

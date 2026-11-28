@@ -17,6 +17,10 @@ final class PdfParser {
   /// Applied to every string parsed (file strings are encrypted).
   Uint8List Function(Uint8List)? decryptString;
 
+  /// Whether `N G R` is read as an indirect reference (off for content
+  /// streams, where it never occurs and the lookahead would cost time).
+  bool allowRefs = true;
+
   /// Parses one object. A bare keyword is returned as a [PdfKeyword]; end of
   /// input is a [PdfKeyword] with an empty value.
   PdfObject parseObject([int depth = 0]) {
@@ -37,7 +41,7 @@ final class PdfParser {
         final v = lexer.numValue;
         // Possible indirect reference: "N G R".
         final save = lexer.pos;
-        if (v >= 0 && v == v.toInt()) {
+        if (allowRefs && v >= 0 && v == v.toInt()) {
           final t2 = lexer.next();
           if (t2 == Tok.integer && lexer.numValue >= 0) {
             final g = lexer.numValue;

@@ -3,7 +3,6 @@ import 'dart:ui' show Rect;
 
 import '../../../../api/links.dart';
 import '../file.dart';
-import '../objects.dart';
 import 'names.dart';
 import 'page_tree.dart';
 

@@ -365,8 +365,9 @@ final class PdfFile {
 
   PdfObject? _loadDirect(int num, XRefEntry entry) {
     final cands = <int>[entry.offset + _shift];
-    if (_headerOffset != 0 && _shift == 0)
+    if (_headerOffset != 0 && _shift == 0) {
       cands.add(entry.offset + _headerOffset);
+    }
     for (final off in cands) {
       final parser = PdfParser(Lexer(bytes), limits: limits);
       final sec = security;

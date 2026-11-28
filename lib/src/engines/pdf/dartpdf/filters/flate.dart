@@ -234,8 +234,9 @@ Uint8List inflate(Uint8List data, {int maxBytes = 256 * 1024 * 1024}) {
             } else {
               rep = 11 + bits.bits(7);
             }
-            if (i + rep > nlen + ndist)
+            if (i + rep > nlen + ndist) {
               throw const FormatException('bad repeat');
+            }
             while (rep-- > 0) {
               all[i++] = prev;
             }
