@@ -28,14 +28,14 @@
     "fidelity_typography_docx": {
       "format": "docx",
       "reference": "quicklook",
-      "ssim": 0.0295,
-      "mad": 0.059
+      "ssim": 0.0311,
+      "mad": 0.0589
     },
     "fidelity_typography_doc": {
       "format": "doc",
       "reference": "quicklook",
-      "ssim": 0.0612,
-      "mad": 0.0568
+      "ssim": 0.0605,
+      "mad": 0.057
     },
     "fidelity_typography_odt": {
       "format": "odt",
@@ -46,14 +46,14 @@
     "fidelity_rtl_docx": {
       "format": "docx",
       "reference": "quicklook",
-      "ssim": 0.06,
-      "mad": 0.0333
+      "ssim": 0.0616,
+      "mad": 0.0335
     },
     "fidelity_rtl_doc": {
       "format": "doc",
       "reference": "quicklook",
       "ssim": 0.0,
-      "mad": 0.0335
+      "mad": 0.0338
     },
     "fidelity_rtl_odt": {
       "format": "odt",
@@ -64,10 +64,64 @@
     "fidelity_tables_doc": {
       "format": "doc",
       "reference": "quicklook",
-      "ssim": 0.0603,
-      "mad": 0.019
+      "ssim": 0.1071,
+      "mad": 0.0175
     },
     "fidelity_tables_odt": {
+      "format": "odt",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_tabs_docx": {
+      "format": "docx",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_runs_docx": {
+      "format": "docx",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_sections_docx": {
+      "format": "docx",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_columns_docx": {
+      "format": "docx",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_headers_docx": {
+      "format": "docx",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_footnotes_docx": {
+      "format": "docx",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_floats_docx": {
+      "format": "docx",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_tables_docx": {
+      "format": "docx",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_tabs_odt": {
       "format": "odt",
       "reference": "self",
       "ssim": 1.0,

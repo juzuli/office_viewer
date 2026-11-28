@@ -45,6 +45,34 @@
 - path: test/fixtures/fidelity/tables.odt
   format: odt
   reference: self
+# Synthetic fixtures (tool/fidelity/gen_fixtures.dart): features Quick Look cannot show
+- path: test/fixtures/fidelity/tabs.docx
+  format: docx
+  reference: self
+- path: test/fixtures/fidelity/runs.docx
+  format: docx
+  reference: self
+- path: test/fixtures/fidelity/sections.docx
+  format: docx
+  reference: self
+- path: test/fixtures/fidelity/columns.docx
+  format: docx
+  reference: self
+- path: test/fixtures/fidelity/headers.docx
+  format: docx
+  reference: self
+- path: test/fixtures/fidelity/footnotes.docx
+  format: docx
+  reference: self
+- path: test/fixtures/fidelity/floats.docx
+  format: docx
+  reference: self
+- path: test/fixtures/fidelity/tables.docx
+  format: docx
+  reference: self
+- path: test/fixtures/fidelity/tabs.odt
+  format: odt
+  reference: self
 #
 # Spreadsheets and presentations (P9b / P9c add their rows here)
 - path: test/fixtures/office/large_sheet.xlsx
