@@ -2,6 +2,8 @@ import 'dart:ui';
 
 import 'package:xml/xml.dart';
 
+import '../../../../errors.dart';
+import '../../fonts/font_families.dart';
 import '../../model/style.dart';
 import '../theme/color.dart';
 import '../theme/theme.dart';
@@ -234,6 +236,8 @@ class DocxStyleSheet {
         tableBordersByStyle: tableBorders,
         warnings: warnings,
       );
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('styles.xml parse failed: $e');
       return DocxStyleSheet.empty(theme).copyWarnings(warnings);
@@ -402,29 +406,7 @@ class DocxStyleSheet {
   }
 }
 
-String _mapFontFamily(String name) {
-  final lower = name.toLowerCase();
-  if (lower.contains('courier') ||
-      lower.contains('consolas') ||
-      lower.contains('mono')) {
-    return 'Liberation Mono';
-  }
-  // Metric-compatible substitutes bundled with the engine (same as PPTX/XLSX).
-  if (lower.contains('cambria') || lower.contains('caladea')) {
-    return 'Caladea';
-  }
-  if (lower.contains('calibri') || lower.contains('carlito')) {
-    return 'Carlito';
-  }
-  if (lower.contains('georgia') ||
-      lower.contains('garamond') ||
-      lower.contains('times') ||
-      lower.contains('serif') ||
-      lower.contains('roman')) {
-    return 'Liberation Serif';
-  }
-  return 'Liberation Sans';
-}
+String _mapFontFamily(String name) => BundledFonts.resolve(name);
 
 DocxParaStyleProps _parseParaProps(
   XmlElement pPr,

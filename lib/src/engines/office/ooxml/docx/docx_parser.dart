@@ -1,10 +1,13 @@
-import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:xml/xml.dart';
 
+import '../../../../errors.dart';
+import '../../limits.dart';
 import '../../model/style.dart';
 import '../opc/package_reader.dart';
+import '../opc/relationships.dart';
+import '../drawing/charts/chart_model.dart';
 import '../pptx/pptx_part_paths.dart';
 import '../theme/color.dart';
 import '../theme/theme.dart';
@@ -62,12 +65,13 @@ class DocxParser {
     }
 
     final docRels = package.relationshipsForPart(mainPart);
-    final mediaByRelId = <String, Uint8List>{};
+    final mediaByRelId = <String, String>{};
     for (final r in docRels.items) {
       if (r.type == _relImage && !r.external) {
         final resolved = _resolvePartTarget(mainPart, r.target);
-        final bytes = package.readPartBytes(resolved);
-        if (bytes != null) mediaByRelId[r.id] = bytes;
+        // Bytes are read lazily at render time (ImageStore); only the path
+        // goes into the IR.
+        if (package.hasPart(resolved)) mediaByRelId[r.id] = resolved;
       }
     }
 
@@ -120,6 +124,8 @@ class DocxParser {
     XmlDocument docXml;
     try {
       docXml = XmlDocument.parse(documentText);
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('document.xml invalid: $e');
       return DocxDocument(
@@ -141,14 +147,10 @@ class DocxParser {
     }
 
     final sections = <DocSection>[];
-    var defaultSection = _defaultSection();
     final blocks = <DocBodyBlock>[];
+    var previous = _defaultSection();
 
     if (body != null) {
-      final sectPr = docxChild(body, 'sectPr');
-      if (sectPr != null) {
-        defaultSection = _parseSectPr(sectPr, defaultSection);
-      }
       for (final child in body.childElements) {
         final local = child.name.local;
         if (local == 'sectPr') continue;
@@ -161,11 +163,15 @@ class DocxParser {
             package,
             mainPart,
           );
-          if (p.pageBreakBefore && blocks.isNotEmpty) {
-            sections.add(defaultSection);
-            blocks.add(DocSectionBreak(defaultSection));
-          }
           blocks.add(p);
+          // A `w:sectPr` inside `w:pPr` ends a section at this paragraph.
+          final pPr = docxChild(child, 'pPr');
+          final inline = pPr == null ? null : docxChild(pPr, 'sectPr');
+          if (inline != null) {
+            previous = _parseSectPr(inline, previous);
+            sections.add(previous);
+            blocks.add(DocSectionBreak(previous));
+          }
         } else if (local == 'tbl') {
           blocks.add(
             _parseTable(
@@ -179,14 +185,17 @@ class DocxParser {
           );
         }
       }
+      final sectPr = docxChild(body, 'sectPr');
+      if (sectPr != null) previous = _parseSectPr(sectPr, previous);
     }
+    // The last section is described by the body-level `w:sectPr`.
+    sections.add(previous);
 
-    sections.add(defaultSection);
     _applyNumbering(blocks, numbering);
 
     return DocxDocument(
       body: blocks,
-      sections: sections.isEmpty ? [defaultSection] : sections,
+      sections: sections,
       styles: styleSheet,
       numbering: numbering,
       theme: theme,
@@ -254,8 +263,8 @@ class DocxParser {
     var bottom = fallback.contentBottomPt;
     var hdrDist = fallback.headerDistancePt;
     var ftrDist = fallback.footerDistancePt;
-    String? headerRel;
-    String? footerRel;
+    String? headerRel = fallback.headerRelId;
+    String? footerRel = fallback.footerRelId;
 
     final pgSz = docxChild(sectPr, 'pgSz');
     if (pgSz != null) {
@@ -301,7 +310,7 @@ class DocxParser {
   List<DocBodyBlock> _parseBodyBlocks(
     String xml,
     DocxStyleSheet sheet,
-    Map<String, Uint8List> media,
+    Map<String, String> media,
     List<String> warnings,
     PackageReader package,
     String partPath,
@@ -335,6 +344,8 @@ class DocxParser {
       }
       _applyNumbering(blocks, DocxNumbering.empty);
       return blocks;
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('Header/footer parse failed: $e');
       return const [];
@@ -345,7 +356,7 @@ class DocxParser {
     String path,
     PackageReader package,
     DocxStyleSheet sheet,
-    Map<String, Uint8List> media,
+    Map<String, String> media,
     List<String> warnings,
   ) {
     final text = package.readPartUtf8(path);
@@ -367,6 +378,8 @@ class DocxParser {
         }
         out.add(DocFootnote(id: id, blocks: blocks));
       }
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('footnotes parse: $e');
     }
@@ -376,7 +389,7 @@ class DocxParser {
   DocParagraph _parseParagraph(
     XmlElement p,
     DocxStyleSheet sheet,
-    Map<String, Uint8List> media,
+    Map<String, String> media,
     List<String> warnings,
     PackageReader package,
     String partPath,
@@ -402,34 +415,38 @@ class DocxParser {
     ilvl ??= paraProps.ilvl ?? (numId != null ? 0 : null);
     final runs = <DocRun>[];
 
-    void collect(XmlElement parent) {
+    void collect(XmlElement parent, String? link) {
       for (final child in parent.childElements) {
         final local = child.name.local;
         if (local == 'pPr') continue;
         if (local == 'r') {
-          runs.addAll(
-            _parseRun(
-              child,
-              sheet,
-              pStyleId,
-              media,
-              warnings,
-              package,
-              partPath,
-            ),
+          final parsed = _parseRun(
+            child,
+            sheet,
+            pStyleId,
+            media,
+            warnings,
+            package,
+            partPath,
           );
-        } else if (local == 'hyperlink' || local == 'smartTag') {
-          collect(child);
+          runs.addAll(
+            link == null ? parsed : parsed.map((r) => r.withLink(link)),
+          );
+        } else if (local == 'hyperlink') {
+          collect(child, _hyperlinkTarget(child, package, partPath) ?? link);
+        } else if (local == 'smartTag') {
+          collect(child, link);
         } else if (local == 'fldSimple') {
-          runs.add(_parseFldSimple(child, sheet, pStyleId));
+          final f = _parseFldSimple(child, sheet, pStyleId);
+          runs.add(link == null ? f : f.withLink(link));
         } else if (local == 'AlternateContent') {
           final branch = _selectAlternate(child, media);
-          if (branch != null) collect(branch);
+          if (branch != null) collect(branch, link);
         }
       }
     }
 
-    collect(p);
+    collect(p, null);
     if (runs.isEmpty) {
       runs.add(const DocRun(text: ''));
     }
@@ -444,11 +461,31 @@ class DocxParser {
     );
   }
 
+  /// `w:hyperlink`: an external relationship target, or `#anchor`.
+  String? _hyperlinkTarget(
+    XmlElement el,
+    PackageReader package,
+    String partPath,
+  ) {
+    final anchor = docxAttr(el, 'anchor');
+    if (anchor != null && anchor.isNotEmpty) return '#$anchor';
+    final id = docxAttr(el, 'id');
+    if (id == null) return null;
+    final rels = _relsCache[package] ??= {};
+    final r = (rels[partPath] ??= package.relationshipsForPart(
+      partPath,
+    )).byId(id);
+    return r == null || !r.external ? null : r.target;
+  }
+
+  static final Expando<Map<String, Relationships>> _relsCache = Expando();
+  static final Expando<List<int>> _cellCounts = Expando();
+
   List<DocRun> _parseRun(
     XmlElement r,
     DocxStyleSheet sheet,
     String? paraStyleId,
-    Map<String, Uint8List> media,
+    Map<String, String> media,
     List<String> warnings,
     PackageReader package,
     String partPath,
@@ -541,7 +578,7 @@ class DocxParser {
   /// (picture or chart); otherwise the `mc:Fallback` branch.
   XmlElement? _selectAlternate(
     XmlElement alternate,
-    Map<String, Uint8List> media,
+    Map<String, String> media,
   ) {
     XmlElement? fallback;
     for (final c in alternate.childElements) {
@@ -558,7 +595,7 @@ class DocxParser {
     return fallback;
   }
 
-  bool _isSupportedDrawing(XmlElement drawing, Map<String, Uint8List> media) {
+  bool _isSupportedDrawing(XmlElement drawing, Map<String, String> media) {
     for (final el in drawing.descendants.whereType<XmlElement>()) {
       if (el.name.local == 'blip') {
         final embed = docxAttr(el, 'embed');
@@ -577,7 +614,7 @@ class DocxParser {
   DocTable _parseTable(
     XmlElement tbl,
     DocxStyleSheet sheet,
-    Map<String, Uint8List> media,
+    Map<String, String> media,
     List<String> warnings,
     PackageReader package,
     String partPath,
@@ -620,6 +657,16 @@ class DocxParser {
         cells.add(_parseCell(tc, sheet, media, warnings, package, partPath));
       }
       rows.add(DocTableRow(cells: cells, heightPt: rowH));
+      final counter = _cellCounts[package] ??= [0];
+      counter[0] += cells.length;
+      if (counter[0] > package.limits.maxTableCells) {
+        throw limitBreach(
+          'maxTableCells',
+          counter[0],
+          package.limits.maxTableCells,
+          'Document table cells',
+        );
+      }
     }
 
     return DocTable(rows: rows, columnWidthsPt: colWidths, borders: borders);
@@ -674,7 +721,7 @@ class DocxParser {
   DocTableCell _parseCell(
     XmlElement tc,
     DocxStyleSheet sheet,
-    Map<String, Uint8List> media,
+    Map<String, String> media,
     List<String> warnings,
     PackageReader package,
     String partPath,
@@ -825,11 +872,13 @@ class DocxParser {
         placement: placement,
         widthPt: wPt,
         heightPt: hPt,
-        chartXml: chartXml,
+        model: ChartModel.parse(chartXml, titleFallback: 'Chart'),
         wrap: wrap,
         offsetLeftPt: offsetL,
         offsetTopPt: offsetT,
       );
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('chart drawing parse: $e');
       return null;
@@ -838,7 +887,7 @@ class DocxParser {
 
   DocImage? _parseDrawing(
     XmlElement drawing,
-    Map<String, Uint8List> media,
+    Map<String, String> media,
     List<String> warnings,
   ) {
     try {
@@ -850,6 +899,8 @@ class DocxParser {
           return _parseInlineOrAnchor(el, media, DocImagePlacement.anchor);
         }
       }
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('drawing parse: $e');
     }
@@ -858,7 +909,7 @@ class DocxParser {
 
   DocImage? _parseInlineOrAnchor(
     XmlElement container,
-    Map<String, Uint8List> media,
+    Map<String, String> media,
     DocImagePlacement placement,
   ) {
     double wPt = 100;
@@ -872,7 +923,7 @@ class DocxParser {
       }
     }
 
-    Uint8List? bytes;
+    String? imagePath;
     for (final blip in container.descendants.whereType<XmlElement>()) {
       if (blip.name.local == 'blip') {
         var embed = docxAttr(blip, 'embed');
@@ -884,7 +935,7 @@ class DocxParser {
             }
           }
         }
-        if (embed != null) bytes = media[embed];
+        if (embed != null) imagePath = media[embed];
       }
     }
 
@@ -916,7 +967,7 @@ class DocxParser {
       placement: placement,
       widthPt: wPt,
       heightPt: hPt,
-      bytes: bytes,
+      imagePath: imagePath,
       wrap: wrap,
       offsetLeftPt: offsetL,
       offsetTopPt: offsetT,

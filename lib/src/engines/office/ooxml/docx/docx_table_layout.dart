@@ -64,6 +64,10 @@ class DocxTableLayout {
     return placements;
   }
 
+  /// The column widths of [table] scaled to [widthPt].
+  List<double> resolveColumnWidths(DocTable table, double widthPt) =>
+      _resolveColumnWidths(table, widthPt);
+
   List<double> _resolveColumnWidths(DocTable table, double widthPt) {
     if (table.columnWidthsPt.isNotEmpty) {
       var total = 0.0;

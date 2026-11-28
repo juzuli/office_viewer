@@ -1,5 +1,6 @@
 import 'package:xml/xml.dart';
 
+import '../../../../errors.dart';
 import 'docx_xml.dart';
 
 enum DocNumFmt {
@@ -121,6 +122,8 @@ class DocxNumbering {
           }
         }
       }
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('numbering.xml parse failed: $e');
     }

@@ -1,4 +1,12 @@
-/// Hard caps for untrusted office packages (plan §9).
+import '../../errors.dart';
+
+/// Hard caps for untrusted office packages (roadmap §5).
+///
+/// Every field is enforced; a breach throws [ResourceLimitError] with the
+/// field name in `limit`, the observed value in `actual` and the cap in `max`
+/// (see [limitBreach]). The two cache budgets ([imageCacheBytes],
+/// [displayListCacheBytes]) bound memory instead of failing a document: they
+/// evict (and degrade, for a single item larger than the whole budget).
 class ResourceLimits {
   const ResourceLimits({
     this.maxCompressedBytes = 100 * 1024 * 1024,
@@ -15,18 +23,54 @@ class ResourceLimits {
     this.displayListCacheBytes = 32 * 1024 * 1024,
   });
 
+  /// Size of the package file itself.
   final int maxCompressedBytes;
+
+  /// Sum of the declared uncompressed sizes of all zip entries.
   final int maxUncompressedBytes;
+
+  /// Maximum `uncompressed / compressed` ratio, per entry and for the package.
   final int maxCompressionRatio;
+
+  /// Number of zip entries.
   final int maxEntries;
+
+  /// Element nesting depth of any XML part.
   final int maxXmlDepth;
+
+  /// Number of elements in any one XML part.
   final int maxElementCount;
+
+  /// Merged ranges on one worksheet.
   final int maxMergedRanges;
+
+  /// Shapes on one slide (all nesting levels).
   final int maxSlideShapes;
+
+  /// Group-shape nesting on one slide.
   final int maxGroupNesting;
+
+  /// Table cells: per DOCX document and per XLSX worksheet.
   final int maxTableCells;
+
+  /// Decoded-image memory per open document (UI isolate).
   final int imageCacheBytes;
+
+  /// Prepared (native Path/Paragraph) part memory per open document.
   final int displayListCacheBytes;
 
   static const ResourceLimits defaults = ResourceLimits();
 }
+
+/// The error for a breach of [limit] (a [ResourceLimits] field name).
+ResourceLimitError limitBreach(
+  String limit,
+  num actual,
+  num max, [
+  String? what,
+]) => ResourceLimitError(
+  '${what ?? limit} exceeds the $limit limit ($actual > $max).',
+  limit: limit,
+  actual: actual,
+  max: max,
+);

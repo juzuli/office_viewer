@@ -1,7 +1,7 @@
-import 'dart:typed_data';
 import 'dart:ui';
 
 import '../../model/style.dart';
+import '../drawing/charts/chart_model.dart';
 import '../theme/theme.dart';
 import 'docx_numbering.dart';
 import 'docx_styles.dart';
@@ -31,8 +31,9 @@ class DocxDocument {
   final List<DocFootnote> footnotes;
   final List<String> warnings;
 
-  /// Relationship id → raw image bytes (from document part rels).
-  final Map<String, Uint8List> mediaByRelId;
+  /// Relationship id → image part path (from document part rels). The bytes
+  /// are read lazily at render time, never carried in the IR.
+  final Map<String, String> mediaByRelId;
 }
 
 sealed class DocBodyBlock {
@@ -145,9 +146,11 @@ class DocBorder {
 
 enum DocBorderStyle { none, single, double_ }
 
+/// Marks where a section ends (after the paragraph that holds its `w:sectPr`).
 class DocSectionBreak extends DocBodyBlock {
   const DocSectionBreak(this.section);
 
+  /// The properties of the section that **ends** here.
   final DocSection section;
 }
 
@@ -207,6 +210,7 @@ class DocRun {
     this.tab = false,
     this.brKind,
     this.field,
+    this.link,
   });
 
   final String text;
@@ -218,6 +222,20 @@ class DocRun {
   /// null = no break; line, page, column.
   final DocBreakKind? brKind;
   final DocField? field;
+
+  /// Hyperlink target: an external URL, or `#bookmark` for an anchor.
+  final String? link;
+
+  DocRun withLink(String? target) => DocRun(
+    text: text,
+    style: style,
+    image: image,
+    chart: chart,
+    tab: tab,
+    brKind: brKind,
+    field: field,
+    link: target,
+  );
 
   bool get hasContent =>
       text.isNotEmpty ||
@@ -244,7 +262,7 @@ class DocImage {
     required this.placement,
     required this.widthPt,
     required this.heightPt,
-    this.bytes,
+    this.imagePath,
     this.wrap = DocWrapType.none,
     this.offsetLeftPt = 0,
     this.offsetTopPt = 0,
@@ -254,7 +272,9 @@ class DocImage {
   final DocImagePlacement placement;
   final double widthPt;
   final double heightPt;
-  final Uint8List? bytes;
+
+  /// The image part path inside the package, or null when it is missing.
+  final String? imagePath;
   final DocWrapType wrap;
   final double offsetLeftPt;
   final double offsetTopPt;
@@ -267,7 +287,7 @@ class DocChart {
     required this.placement,
     required this.widthPt,
     required this.heightPt,
-    required this.chartXml,
+    required this.model,
     this.wrap = DocWrapType.none,
     this.offsetLeftPt = 0,
     this.offsetTopPt = 0,
@@ -276,7 +296,9 @@ class DocChart {
   final DocImagePlacement placement;
   final double widthPt;
   final double heightPt;
-  final String chartXml;
+
+  /// The chart, parsed once.
+  final ChartModel model;
   final DocWrapType wrap;
   final double offsetLeftPt;
   final double offsetTopPt;

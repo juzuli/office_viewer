@@ -1,5 +1,6 @@
 import 'package:xml/xml.dart';
 
+import '../../../../errors.dart';
 import '../../limits.dart';
 import '../opc/package_reader.dart';
 import '../opc/relationships.dart';
@@ -105,6 +106,8 @@ class XlsxParser {
           }
         }
       }
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('workbook.xml parse failed: $e');
     }
@@ -208,6 +211,8 @@ class XlsxParser {
         }
         out.add(buf.toString());
       }
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('sharedStrings parse failed: $e');
     }
@@ -283,8 +288,12 @@ class XlsxParser {
         for (final mc in mergeCellsEl.childElements) {
           if (mc.name.local != 'mergeCell') continue;
           if (merges.length >= limits.maxMergedRanges) {
-            warnings.add('Merge cell limit reached on ${entry.name}');
-            break;
+            throw limitBreach(
+              'maxMergedRanges',
+              merges.length + 1,
+              limits.maxMergedRanges,
+              'Worksheet "${entry.name}" merged ranges',
+            );
           }
           final range = CellRange.parseRef(mc.getAttribute('ref'));
           if (range == null) continue;
@@ -331,14 +340,12 @@ class XlsxParser {
             if (c.name.local != 'c') continue;
 
             if (cellCount >= limits.maxTableCells) {
-              truncated = true;
-              if (!warnings.any((w) => w.contains('cell limit'))) {
-                warnings.add(
-                  'Worksheet cell limit reached (${limits.maxTableCells}); '
-                  'remaining cells skipped',
-                );
-              }
-              break;
+              throw limitBreach(
+                'maxTableCells',
+                cellCount + 1,
+                limits.maxTableCells,
+                'Worksheet "${entry.name}" cells',
+              );
             }
 
             final refStr = c.getAttribute('r');
@@ -392,9 +399,10 @@ class XlsxParser {
             cells[refStr ?? '${CellRef.colToLetters(col)}${rowNum + 1}'] = cell;
             cellCount++;
           }
-          if (truncated) break;
         }
       }
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('Sheet ${entry.name} parse failed: $e');
     }
@@ -458,6 +466,8 @@ class XlsxParser {
         );
         if (chart != null) out.add(chart);
       }
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       warnings.add('Drawing parse failed ($drawingPath): $e');
     }

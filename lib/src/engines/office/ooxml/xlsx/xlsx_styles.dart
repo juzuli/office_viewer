@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:xml/xml.dart';
 
+import '../../../../errors.dart';
 import '../theme/color.dart';
 import '../theme/theme.dart';
 import '../xml/units.dart';
@@ -231,6 +232,8 @@ class XlsxStylesheet {
         cellXfs: xfs,
         warnings: w,
       );
+    } on ResourceLimitError {
+      rethrow;
     } catch (e) {
       w.add('styles.xml parse failed: $e');
       return XlsxStylesheet.empty.copyWith(warnings: w);

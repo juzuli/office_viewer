@@ -3,7 +3,7 @@ import 'dart:ui';
 /// Resolved character / run styling in points.
 class ComputedRunStyle {
   const ComputedRunStyle({
-    this.fontFamily = 'Liberation Sans',
+    this.fontFamily = 'OV Sans',
     this.fontSizePt = 11,
     this.bold = false,
     this.italic = false,
@@ -54,4 +54,27 @@ class ComputedParaStyle {
   final Color? borderBottomColor;
   final double borderBottomWidthPt;
   final double borderBottomSpacePt;
+
+  ComputedParaStyle copyWith({
+    TextAlign? alignment,
+    double? lineSpacingMultiple,
+    double? spaceBeforePt,
+    double? spaceAfterPt,
+    double? indentLeftPt,
+    double? indentRightPt,
+    double? indentFirstPt,
+  }) => ComputedParaStyle(
+    alignment: alignment ?? this.alignment,
+    lineSpacingMultiple: lineSpacingMultiple ?? this.lineSpacingMultiple,
+    lineSpacingExactPt: lineSpacingExactPt,
+    spaceBeforePt: spaceBeforePt ?? this.spaceBeforePt,
+    spaceAfterPt: spaceAfterPt ?? this.spaceAfterPt,
+    indentLeftPt: indentLeftPt ?? this.indentLeftPt,
+    indentRightPt: indentRightPt ?? this.indentRightPt,
+    indentFirstPt: indentFirstPt ?? this.indentFirstPt,
+    contextualSpacing: contextualSpacing,
+    borderBottomColor: borderBottomColor,
+    borderBottomWidthPt: borderBottomWidthPt,
+    borderBottomSpacePt: borderBottomSpacePt,
+  );
 }

@@ -1,132 +1,101 @@
 import 'dart:ui';
 
-import '../drawing/charts/chart_painter.dart';
-import '../drawing/shapes.dart';
-import '../../fonts/font_registry.dart';
+import '../../fonts/font_families.dart';
 import '../../model/display_list.dart';
+import '../../model/path_data.dart';
 import '../../model/style.dart';
-import 'preset_geometry/presets.dart';
+import '../../model/part_content.dart';
+import '../../model/text_block.dart';
+import '../drawing/charts/chart_model.dart';
+import '../drawing/shapes.dart';
 import '../theme/theme.dart';
+import 'preset_geometry/presets.dart';
 import 'pptx_inheritance.dart';
 import 'pptx_ir.dart';
 
-/// Builds [DisplayList] commands from merged PPTX slide IR.
+/// Turns merged PPTX slide IR into a sendable [SlideContent].
+///
+/// Runs in the worker. Nothing is measured or laid out here (that needs
+/// `dart:ui` text layout): text becomes [TextBlock]s that the UI isolate lays
+/// out when a tile is requested; preset geometry becomes [PathData]; charts
+/// are parsed once into a [ChartModel].
 class PptxLayout {
   const PptxLayout();
 
-  /// Optional [decodedImages] maps image part path → decoded [Image].
-  DisplayList layout(
+  SlideContent layout(
     PptxSlide slide,
     OfficeTheme theme, {
-    Map<String, Image>? decodedImages,
     bool applyInheritance = true,
   }) {
     final merged = applyInheritance
         ? const PptxInheritance().merge(slide)
         : slide;
-    final ops = <DisplayOp>[];
     final size = merged.size;
-
+    final ops = <DisplayOp>[];
     final bg = merged.backgroundFill?.color ?? const Color(0xFFFFFFFF);
     ops.add(FillRectOp(Rect.fromLTWH(0, 0, size.width, size.height), bg));
-
     for (final node in merged.shapes) {
-      _emitNode(ops, node, decodedImages, theme);
+      _emitNode(ops, node, node.transform, theme, topLevel: true);
     }
-
-    return DisplayList(ops: ops, size: size);
+    return SlideContent(
+      display: DisplayList(ops: ops, size: size),
+      name: merged.name,
+    );
   }
 
+  /// Emits [node] placed by [xfrm]. A top-level node uses its own transform;
+  /// a group child gets a transform already mapped into the group's space.
   void _emitNode(
-    List<DisplayOp> ops,
+    List<DisplayOp> out,
     PptxShapeNode node,
-    Map<String, Image>? decodedImages,
-    OfficeTheme theme,
-  ) {
-    if (node is PptxGroup) {
-      ops.add(PushTransformOp(transformMatrixFor(node.transform)));
-      for (final child in node.children) {
-        _emitChildInGroup(ops, child, node.transform, decodedImages, theme);
-      }
-      ops.add(const PopTransformOp());
-      return;
-    }
-    if (node is PptxShape) {
-      if (node.hidden) return;
-      _emitShape(ops, node, node.transform, decodedImages);
-      return;
-    }
-    if (node is PptxPicture) {
-      _emitPicture(ops, node, decodedImages);
-      return;
-    }
-    if (node is PptxTable) {
-      _emitTable(ops, node, theme);
-      return;
-    }
-    if (node is PptxChart) {
-      _emitChart(ops, node);
-    }
-  }
-
-  void _emitChildInGroup(
-    List<DisplayOp> ops,
-    PptxShapeNode child,
-    ShapeTransform groupXfrm,
-    Map<String, Image>? decodedImages,
-    OfficeTheme theme,
-  ) {
-    final childXfrm = _childTransformInGroup(child.transform, groupXfrm);
-    // `childXfrm` is expressed in the group's local space; the group's own
-    // matrix (pushed by the caller) supplies its offset/rotation exactly once.
-    if (child is PptxShape) {
-      if (child.hidden) return;
-      _emitShape(ops, child, childXfrm, decodedImages);
-    } else if (child is PptxPicture) {
-      _emitPicture(ops, child.copyTransform(childXfrm), decodedImages);
-    } else if (child is PptxTable) {
-      _emitTable(
-        ops,
-        PptxTable(
-          transform: childXfrm,
-          columnWidthsPt: child.columnWidthsPt,
-          rows: child.rows,
-          firstRow: child.firstRow,
-          bandRow: child.bandRow,
-          styleId: child.styleId,
-        ),
-        theme,
-      );
-    } else if (child is PptxChart) {
-      _emitChart(
-        ops,
-        PptxChart(
-          transform: childXfrm,
-          chartXml: child.chartXml,
-          titleFallback: child.titleFallback,
-        ),
-      );
-    } else if (child is PptxGroup) {
-      ops.add(PushTransformOp(transformMatrixFor(childXfrm)));
-      for (final gc in child.children) {
-        _emitChildInGroup(ops, gc, childXfrm, decodedImages, theme);
-      }
-      ops.add(const PopTransformOp());
+    ShapeTransform xfrm,
+    OfficeTheme theme, {
+    bool topLevel = false,
+  }) {
+    switch (node) {
+      case PptxGroup():
+        final children = <DisplayOp>[];
+        for (final child in node.children) {
+          _emitNode(
+            children,
+            child,
+            _childTransformInGroup(child.transform, xfrm),
+            theme,
+          );
+        }
+        if (children.isEmpty) return;
+        final m = transformMatrixFor(xfrm);
+        out.add(
+          GroupOp(
+            transform: m,
+            bounds: transformBounds(m, unionBounds(children)),
+            children: children,
+          ),
+        );
+      case PptxShape():
+        if (node.hidden) return;
+        _emitShape(out, node, xfrm);
+      case PptxPicture():
+        out.add(
+          ImageOp(image: ImageRef(node.imagePartPath), dst: xfrm.boundsRect),
+        );
+      case PptxTable():
+        _emitTable(out, node, xfrm, theme);
+      case PptxChart():
+        _emitChart(out, node, xfrm);
     }
   }
 
-  /// Maps [child] from the group's child coordinate space (`chOff`/`chExt`)
-  /// into the group's local space (`0..width`, `0..height`). The group's own
-  /// offset is *not* added here: it is applied once by the group matrix.
+  /// Maps [child] from the group's child space (`chOff`/`chExt`) into the
+  /// group's local space (`0..width`, `0..height`). The group's own offset is
+  /// applied once by the group matrix.
   ShapeTransform _childTransformInGroup(
     ShapeTransform child,
     ShapeTransform group,
   ) {
     final gw = group.childExtentW > 0 ? group.childExtentW : group.width;
     final gh = group.childExtentH > 0 ? group.childExtentH : group.height;
-    if (gw <= 0 || gh <= 0) {
-      return child;
-    }
+    if (gw <= 0 || gh <= 0) return child;
     final sx = group.width / gw;
     final sy = group.height / gh;
     return child.copyWith(
@@ -137,167 +106,148 @@ class PptxLayout {
     );
   }
 
-  void _emitShape(
-    List<DisplayOp> ops,
-    PptxShape shape,
-    ShapeTransform xfrm,
-    Map<String, Image>? decodedImages,
-  ) {
+  GroupOp _placed(ShapeTransform xfrm, List<DisplayOp> children) {
+    final m = transformMatrixFor(xfrm);
+    return GroupOp(
+      transform: m,
+      bounds: transformBounds(m, unionBounds(children)),
+      children: children,
+    );
+  }
+
+  void _emitShape(List<DisplayOp> out, PptxShape shape, ShapeTransform xfrm) {
     final rect = Rect.fromLTWH(0, 0, xfrm.width, xfrm.height);
     final path = presetPath(
       shape.presetGeometry,
       rect,
       adjust: shape.adjustValues,
     );
+    final children = <DisplayOp>[];
 
-    ops.add(PushTransformOp(transformMatrixFor(xfrm)));
-
+    Color? fill;
     switch (shape.fill) {
       case SolidShapeFill(:final color):
-        ops.add(FillPathOp(path, color));
+        fill = color;
       case GradientShapeFill(:final stops, angleDeg: _):
-        if (stops.isNotEmpty) {
-          ops.add(FillPathOp(path, _averageGradientColor(stops)));
-        }
+        if (stops.isNotEmpty) fill = _averageGradientColor(stops);
       case null:
         break;
     }
-
     final outline = shape.outline;
-    if (outline != null && outline.fill != null && outline.widthPt > 0) {
-      ops.add(StrokePathOp(path, outline.fill!.color, outline.widthPt));
+    final hasStroke =
+        outline != null && outline.fill != null && outline.widthPt > 0;
+    if (fill != null || hasStroke) {
+      children.add(
+        PathOp.of(
+          path,
+          PaintSpec(
+            fill: fill,
+            stroke: hasStroke ? outline.fill!.color : null,
+            strokeWidth: hasStroke ? outline.widthPt : 0,
+          ),
+        ),
+      );
     }
 
     final body = shape.textBody;
     if (body != null && xfrm.width > 0 && xfrm.height > 0) {
-      final contentParas = body.paragraphs
-          .where((p) => p.runs.map((r) => r.text).join().trim().isNotEmpty)
-          .toList();
-      final textWidth = xfrm.width > 8
-          ? xfrm.width - 8
-          : xfrm.width.clamp(1.0, xfrm.width);
+      final text = _textOp(body, xfrm, shape.placeholderType);
+      if (text != null) children.add(text);
+    }
+    if (children.isEmpty) return;
+    out.add(_placed(xfrm, children));
+  }
 
-      // Pre-measure so wrapped / multi-line paras don't stamp over the next
-      // bullet (legacy convert often emits long body lines).
-      final measured =
-          <({String text, double indent, double height, PptxParagraph para})>[];
-      for (final para in contentParas) {
-        final raw = para.runs.map((r) => r.text).join();
-        final bullet = para.bullet;
-        final text = (bullet != null && bullet.isNotEmpty)
-            ? '$bullet  $raw'
-            : raw;
-        final indent = para.style.indentLeftPt > 0
-            ? para.style.indentLeftPt
-            : (bullet != null ? 12.0 : 4.0);
-        final runStyle = para.runs.first.style;
-        final maxW = (textWidth - indent).clamp(1.0, textWidth);
-        final height = _measureTextHeight(
-          text: text,
-          maxWidth: maxW,
-          style: runStyle,
-          align: para.style.alignment,
-        );
-        measured.add((text: text, indent: indent, height: height, para: para));
-      }
-
-      final totalH = measured.fold<double>(0, (a, m) => a + m.height);
-      final centerVertically = _isTitleLike(shape.placeholderType);
-      final topPad = centerVertically ? ((xfrm.height - totalH) / 2) : 8.0;
-      var y = topPad.isFinite && topPad > 4 ? topPad : 4.0;
-      if (y > xfrm.height) y = 4.0;
-
-      // Keep overflow from painting into shapes below this text frame.
-      ops.add(PushClipOp(Rect.fromLTWH(0, 0, xfrm.width, xfrm.height)));
-      for (final m in measured) {
-        if (y >= xfrm.height) break;
-        final runStyle = m.para.runs.first.style;
-        final boxH = m.height.clamp(
-          1.0,
-          (xfrm.height - y).clamp(1.0, xfrm.height),
-        );
-        final box = Rect.fromLTWH(
-          m.indent,
-          y,
-          (textWidth - m.indent).clamp(1.0, textWidth),
-          boxH,
-        );
-        ops.add(
-          DrawTextRawOp(
-            text: m.text,
-            box: box,
-            fontFamily: FontRegistry.instance.familyFor(runStyle.fontFamily),
-            fontSizePt: runStyle.fontSizePt,
-            bold: runStyle.bold,
-            italic: runStyle.italic,
-            color: runStyle.color,
-            align: m.para.style.alignment,
+  TextOp? _textOp(PptxTextBody body, ShapeTransform xfrm, String? placeholder) {
+    final paras = <TextPara>[];
+    for (final para in body.paragraphs) {
+      final raw = para.runs.map((r) => r.text).join();
+      if (raw.trim().isEmpty) continue;
+      final runs = <StyledRun>[];
+      var at = 0;
+      for (final r in para.runs) {
+        if (r.text.isEmpty) continue;
+        runs.add(
+          StyledRun(
+            start: at,
+            end: at + r.text.length,
+            style: _withFamily(r.style),
           ),
         );
-        y += m.height;
+        at += r.text.length;
       }
-      ops.add(const PopClipOp());
-    }
-
-    ops.add(const PopTransformOp());
-  }
-
-  /// Layout height matching [DisplayListPainter] so wrap/LF advance correctly.
-  double _measureTextHeight({
-    required String text,
-    required double maxWidth,
-    required ComputedRunStyle style,
-    required TextAlign align,
-  }) {
-    final family = FontRegistry.instance.familyFor(style.fontFamily);
-    final fontSize = style.fontSizePt <= 0 ? 18.0 : style.fontSizePt;
-    final builder =
-        ParagraphBuilder(
-            ParagraphStyle(
-              textAlign: align,
-              fontFamily: family,
-              fontSize: fontSize,
-              fontWeight: style.bold ? FontWeight.w700 : FontWeight.w400,
-              fontStyle: style.italic ? FontStyle.italic : FontStyle.normal,
-            ),
-          )
-          ..pushStyle(
-            TextStyle(
-              color: style.color,
-              fontFamily: family,
-              fontSize: fontSize,
-              fontWeight: style.bold ? FontWeight.w700 : FontWeight.w400,
-              fontStyle: style.italic ? FontStyle.italic : FontStyle.normal,
-            ),
-          )
-          ..addText(text.isEmpty ? ' ' : text);
-    final paragraph = builder.build()
-      ..layout(
-        ParagraphConstraints(width: maxWidth.clamp(1.0, double.infinity)),
+      final first = runs.isEmpty ? const ComputedRunStyle() : runs.first.style;
+      final bullet = para.bullet;
+      final hasBullet = bullet != null && bullet.isNotEmpty;
+      final indent = para.style.indentLeftPt > 0
+          ? para.style.indentLeftPt
+          : (hasBullet ? 12.0 : 0.0);
+      final gap = first.fontSizePt * 0.15;
+      paras.add(
+        TextPara(
+          text: raw,
+          runs: runs,
+          style: para.style.copyWith(
+            indentLeftPt: indent,
+            spaceAfterPt: para.style.spaceAfterPt > 0
+                ? para.style.spaceAfterPt
+                : gap,
+          ),
+          marker: hasBullet
+              ? TextMarker(
+                  text: bullet,
+                  style: first,
+                  gutterPt: indent.clamp(10.0, 24.0),
+                )
+              : null,
+        ),
       );
-    // Small gap between paragraphs; never less than ~1.15 line.
-    final minH = fontSize * 1.15;
-    return paragraph.height < minH ? minH : paragraph.height + fontSize * 0.15;
+    }
+    if (paras.isEmpty) return null;
+    final centered =
+        placeholder == 'title' ||
+        placeholder == 'ctrTitle' ||
+        placeholder == 'subTitle';
+    final w = xfrm.width;
+    final h = xfrm.height;
+    final box = centered
+        ? Rect.fromLTWH(4, 4, (w - 8).clamp(1.0, w), (h - 8).clamp(1.0, h))
+        : Rect.fromLTWH(4, 8, (w - 8).clamp(1.0, w), (h - 12).clamp(1.0, h));
+    return TextOp(
+      TextBlock(
+        paras: paras,
+        vAlign: centered ? TextVAlign.middle : TextVAlign.top,
+        clip: true,
+      ),
+      box,
+    );
   }
 
-  bool _isTitleLike(String? type) =>
-      type == 'title' || type == 'ctrTitle' || type == 'subTitle';
+  ComputedRunStyle _withFamily(ComputedRunStyle s) => ComputedRunStyle(
+    fontFamily: BundledFonts.resolve(s.fontFamily),
+    fontSizePt: s.fontSizePt <= 0 ? 18 : s.fontSizePt,
+    bold: s.bold,
+    italic: s.italic,
+    underline: s.underline,
+    strike: s.strike,
+    color: s.color,
+  );
 
-  void _emitTable(List<DisplayOp> ops, PptxTable table, OfficeTheme theme) {
-    final xfrm = table.transform;
-    if (xfrm.width <= 0 || xfrm.height <= 0) return;
-    if (table.rows.isEmpty) return;
-
+  void _emitTable(
+    List<DisplayOp> out,
+    PptxTable table,
+    ShapeTransform xfrm,
+    OfficeTheme theme,
+  ) {
+    if (xfrm.width <= 0 || xfrm.height <= 0 || table.rows.isEmpty) return;
     final accent = theme.colorScheme.accent1;
-    final headerFill = accent;
-    // Medium Style 2 – Accent 1 band: ~20% tint of accent1 toward white.
     final bandFill = _tint(accent, 0.80);
     const plainFill = Color(0xFFFFFFFF);
     final grid = table.bandRow || table.firstRow
         ? const Color(0xFFFFFFFF)
         : const Color(0xFFB0B0B0);
 
-    // Scale grid to the graphicFrame so tables sit in the slide frame
+    // Scale the grid to the graphicFrame so tables sit in the slide frame
     // instead of painting at absolute EMU sizes that look over-zoomed.
     final colCount = table.rows
         .map((r) => r.cells.length)
@@ -318,8 +268,7 @@ class PptxLayout {
     final colWs = [for (final w in rawCols) w * scaleX];
     final rowHs = [for (final h in rawRows) h * scaleY];
 
-    ops.add(PushTransformOp(transformMatrixFor(xfrm)));
-
+    final children = <DisplayOp>[];
     var y = 0.0;
     for (var r = 0; r < table.rows.length; r++) {
       final row = table.rows[r];
@@ -336,25 +285,43 @@ class PptxLayout {
         final fill =
             cell.fill ??
             (isHeader
-                ? headerFill
+                ? accent
                 : isBand
                 ? bandFill
                 : plainFill);
-        ops.add(FillRectOp(cellRect, fill));
-        ops.add(StrokePathOp(Path()..addRect(cellRect), grid, 0.75));
+        children.add(FillRectOp(cellRect, fill));
+        children.add(
+          PathOp.of(
+            PathData.rect(cellRect),
+            PaintSpec(stroke: grid, strokeWidth: 0.75),
+          ),
+        );
         if (cell.text.trim().isNotEmpty) {
           final style = cell.style;
-          final textColor = isHeader ? const Color(0xFFFFFFFF) : style.color;
-          ops.add(
-            DrawTextRawOp(
-              text: cell.text,
-              box: Rect.fromLTWH(x + 4, y + 4, colW - 8, rowH - 6),
-              fontFamily: FontRegistry.instance.familyFor(style.fontFamily),
-              fontSizePt: style.fontSizePt > 0 ? style.fontSizePt : 12,
-              bold: isHeader || style.bold,
-              italic: style.italic,
-              color: textColor,
-              align: TextAlign.left,
+          children.add(
+            TextOp(
+              TextBlock(
+                clip: true,
+                paras: [
+                  TextPara.plain(
+                    cell.text,
+                    ComputedRunStyle(
+                      fontFamily: BundledFonts.resolve(style.fontFamily),
+                      fontSizePt: style.fontSizePt > 0 ? style.fontSizePt : 12,
+                      bold: isHeader || style.bold,
+                      italic: style.italic,
+                      color: isHeader ? const Color(0xFFFFFFFF) : style.color,
+                    ),
+                    style: const ComputedParaStyle(lineSpacingMultiple: 1.0),
+                  ),
+                ],
+              ),
+              Rect.fromLTWH(
+                x + 4,
+                y + 4,
+                (colW - 8).clamp(1.0, colW),
+                (rowH - 6).clamp(1.0, rowH),
+              ),
             ),
           );
         }
@@ -362,8 +329,7 @@ class PptxLayout {
       }
       y += rowH;
     }
-
-    ops.add(const PopTransformOp());
+    out.add(_placed(xfrm, children));
   }
 
   /// Mix [color] toward white by [amount] (0 = unchanged, 1 = white).
@@ -377,30 +343,17 @@ class PptxLayout {
     );
   }
 
-  void _emitChart(List<DisplayOp> ops, PptxChart chart) {
-    final xfrm = chart.transform;
+  void _emitChart(List<DisplayOp> out, PptxChart chart, ShapeTransform xfrm) {
     if (xfrm.width <= 0 || xfrm.height <= 0) return;
-
-    final painted = const ChartPainter().paintCachedChart(
+    final model = ChartModel.parse(
       chart.chartXml,
-      size: Size(xfrm.width, xfrm.height),
       titleFallback: chart.titleFallback ?? 'Chart',
     );
-
-    ops.add(PushTransformOp(transformMatrixFor(xfrm)));
-    ops.addAll(painted.ops);
-    ops.add(const PopTransformOp());
-  }
-
-  void _emitPicture(
-    List<DisplayOp> ops,
-    PptxPicture pic,
-    Map<String, Image>? decodedImages,
-  ) {
-    final image = decodedImages?[pic.imagePartPath];
-    if (image == null) return;
-    final rect = pic.transform.boundsRect;
-    ops.add(DrawImageOp(rect, image));
+    out.add(
+      _placed(xfrm, [
+        ChartOp(model, Rect.fromLTWH(0, 0, xfrm.width, xfrm.height)),
+      ]),
+    );
   }
 
   Color _averageGradientColor(List<GradientStop> stops) {
@@ -419,14 +372,4 @@ class PptxLayout {
       (b / n * 255).round().clamp(0, 255),
     );
   }
-}
-
-extension on PptxPicture {
-  PptxPicture copyTransform(ShapeTransform t) => PptxPicture(
-    transform: t,
-    imagePartPath: imagePartPath,
-    imageBytes: imageBytes,
-    placeholderType: placeholderType,
-    placeholderIdx: placeholderIdx,
-  );
 }

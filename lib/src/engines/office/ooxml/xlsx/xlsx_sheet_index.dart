@@ -1,0 +1,544 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' show Color, Rect, Size;
+
+import '../../../../viewer_limits.dart' show clampSheetExtent;
+import '../../fonts/font_families.dart';
+import '../drawing/charts/chart_model.dart';
+import 'number_format.dart';
+import 'xlsx_chart_resolver.dart';
+import 'xlsx_layout.dart';
+import 'xlsx_models.dart';
+import 'xlsx_parser.dart';
+import 'xlsx_styles.dart';
+
+/// One axis (columns or rows) with O(log n) offsets: a default size plus a
+/// sorted sparse list of custom sizes (zero for hidden lines).
+///
+/// Memory is proportional to the number of customised lines, not to the sheet
+/// extent, so a million-row sheet costs nothing until rows are customised.
+class XlsxAxis {
+  XlsxAxis._(this.defaultSize, this._idx, this._size, this._deltaBefore);
+
+  /// [custom] maps a 0-based line index to its size in points (0 = hidden).
+  factory XlsxAxis(double defaultSize, Map<int, double> custom) {
+    final keys = custom.keys.toList()..sort();
+    final idx = Int32List.fromList(keys);
+    final size = Float64List(keys.length);
+    final delta = Float64List(keys.length + 1);
+    var acc = 0.0;
+    for (var i = 0; i < keys.length; i++) {
+      size[i] = custom[keys[i]]!;
+      delta[i] = acc;
+      acc += size[i] - defaultSize;
+    }
+    delta[keys.length] = acc;
+    return XlsxAxis._(defaultSize, idx, size, delta);
+  }
+
+  final double defaultSize;
+  final Int32List _idx;
+  final Float64List _size;
+
+  /// `_deltaBefore[k]`: sum over custom entries `< k` of (size - default).
+  final Float64List _deltaBefore;
+
+  /// Number of customised lines.
+  int get customCount => _idx.length;
+
+  int _lowerBound(int line) {
+    var lo = 0, hi = _idx.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (_idx[mid] < line) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  /// Size of line [i] in points.
+  double size(int i) {
+    final k = _lowerBound(i);
+    if (k < _idx.length && _idx[k] == i) return _size[k];
+    return defaultSize;
+  }
+
+  /// Offset of the start of line [i] from line 0, in points.
+  double offset(int i) {
+    if (i <= 0) return i * defaultSize;
+    return i * defaultSize + _deltaBefore[_lowerBound(i)];
+  }
+
+  /// The line containing position [pos] (clamped at 0); lines of zero size
+  /// are never returned.
+  int lineAt(double pos, {int maxLine = 1 << 30}) {
+    if (pos <= 0) return 0;
+    var lo = 0, hi = maxLine;
+    while (lo < hi) {
+      final mid = lo + ((hi - lo + 1) >> 1);
+      if (offset(mid) <= pos) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
+  }
+}
+
+/// A style resolved for painting; plain sendable data.
+class CellStyleSpec {
+  const CellStyleSpec({
+    required this.fontFamily,
+    required this.fontSizePt,
+    required this.bold,
+    required this.italic,
+    required this.underline,
+    required this.strike,
+    required this.color,
+    required this.fill,
+    required this.borderTop,
+    required this.borderRight,
+    required this.borderBottom,
+    required this.borderLeft,
+    required this.hAlign,
+    required this.vAlign,
+    required this.wrap,
+  });
+
+  final String fontFamily;
+  final double fontSizePt;
+  final bool bold, italic, underline, strike;
+  final Color color;
+  final Color? fill;
+
+  /// `(widthPt, color)`; width 0 = no border.
+  final (double, Color) borderTop, borderRight, borderBottom, borderLeft;
+  final XlsxHorizontalAlign hAlign;
+  final XlsxVerticalAlign vAlign;
+  final bool wrap;
+}
+
+/// A chart placed on the sheet, in sheet points.
+class SheetChart {
+  const SheetChart(this.bounds, this.model);
+  final Rect bounds;
+  final ChartModel model;
+}
+
+/// Cell flag bits.
+abstract final class CellFlag {
+  /// A number or date: general alignment is right.
+  static const int numeric = 1;
+
+  /// A boolean or error: general alignment is centre.
+  static const int centered = 2;
+
+  /// Inside a merge but not its anchor: not drawn on its own.
+  static const int covered = 4;
+}
+
+/// A sheet prepared for tile painting: sendable data, built once in the worker.
+///
+/// * cells are **row-sorted** in parallel arrays (`rowIds`/`rowStart` index
+///   them; columns ascend within a row) so a region is found by binary search;
+/// * hidden rows and columns are applied (zero size);
+/// * display strings are formatted here (number formats), not at paint time;
+/// * column/row offsets are O(log n) through [XlsxAxis].
+///
+/// The grid starts at ([originCol], [originRow]) (the first populated cell),
+/// like the previous painter, so a sheet whose data starts far from A1 is not
+/// mostly empty.
+class XlsxSheetIndex {
+  XlsxSheetIndex({
+    required this.index,
+    required this.name,
+    required this.cols,
+    required this.rows,
+    required this.originCol,
+    required this.originRow,
+    required this.lastCol,
+    required this.lastRow,
+    required this.rowIds,
+    required this.rowStart,
+    required this.cellCols,
+    required this.texts,
+    required this.styleIds,
+    required this.flags,
+    required this.colorHints,
+    required this.styles,
+    required this.mergeMinCol,
+    required this.mergeMinRow,
+    required this.mergeMaxCol,
+    required this.mergeMaxRow,
+    required this.mergeAnchors,
+    required this.charts,
+  });
+
+  final int index;
+  final String name;
+  final XlsxAxis cols;
+  final XlsxAxis rows;
+  final int originCol;
+  final int originRow;
+
+  /// Last painted column/row (inclusive).
+  final int lastCol;
+  final int lastRow;
+
+  /// Populated rows ascending; `rowStart[i]..rowStart[i+1]` index the cells of
+  /// row `rowIds[i]`.
+  final Int32List rowIds;
+  final Int32List rowStart;
+  final Int32List cellCols;
+  final List<String> texts;
+  final Int32List styleIds;
+  final Uint8List flags;
+
+  /// Cell array index -> ARGB text colour hint from the number format.
+  final Map<int, int> colorHints;
+  final List<CellStyleSpec> styles;
+  final Int32List mergeMinCol, mergeMinRow, mergeMaxCol, mergeMaxRow;
+
+  /// `(row << 15) | col` of a merge anchor -> merge number.
+  final Map<int, int> mergeAnchors;
+
+  /// The key of a cell in [mergeAnchors].
+  static int anchorKey(int col, int row) => (row << 15) | col;
+  final List<SheetChart> charts;
+
+  int get cellCount => cellCols.length;
+  int get mergeCount => mergeMinCol.length;
+
+  /// Left edge of column [c] in sheet points (origin at the first populated
+  /// column).
+  double colLeft(int c) => cols.offset(c) - cols.offset(originCol);
+  double colWidth(int c) => cols.size(c);
+  double rowTop(int r) => rows.offset(r) - rows.offset(originRow);
+  double rowHeight(int r) => rows.size(r);
+
+  /// Sheet extent in points (clamped).
+  Size get size =>
+      clampSheetExtent(Size(colLeft(lastCol + 1), rowTop(lastRow + 1)));
+
+  /// The column containing x (points), clamped to the painted grid.
+  int colAt(double x) =>
+      math.min(cols.lineAt(x + cols.offset(originCol)), lastCol + 1);
+  int rowAt(double y) =>
+      math.min(rows.lineAt(y + rows.offset(originRow)), lastRow + 1);
+
+  /// Index into the row arrays of the first populated row `>= row` (may be
+  /// `rowIds.length`).
+  int firstRowIndex(int row) {
+    var lo = 0, hi = rowIds.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (rowIds[mid] < row) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  /// Cell array index of (col,row), or -1.
+  int cellAt(int col, int row) {
+    final ri = firstRowIndex(row);
+    if (ri >= rowIds.length || rowIds[ri] != row) return -1;
+    var lo = rowStart[ri], hi = rowStart[ri + 1];
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (cellCols[mid] < col) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo < rowStart[ri + 1] && cellCols[lo] == col ? lo : -1;
+  }
+
+  /// First cell array index in row-array slot [ri] with column `>= col`.
+  int firstCellInRow(int ri, int col) {
+    var lo = rowStart[ri], hi = rowStart[ri + 1];
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (cellCols[mid] < col) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  /// Rough bytes held, for diagnostics.
+  int get estimatedBytes {
+    var n = cellCols.lengthInBytes * 3 + rowIds.lengthInBytes * 2;
+    for (final t in texts) {
+      n += 24 + t.length * 2;
+    }
+    return n;
+  }
+
+  /// Builds the index of [sheet]. Runs in the worker.
+  static XlsxSheetIndex build(XlsxSheet sheet, XlsxWorkbook wb) {
+    final range = XlsxLayout.paintRangeFor(sheet);
+    final defaultColPt = XlsxLayout.defaultColPt;
+
+    // Axes.
+    final colCustom = <int, double>{};
+    for (final cw in sheet.columnWidths) {
+      // Bound the span: `<col min=1 max=16384>` is common and must stay cheap.
+      final hi = math.min(cw.maxCol, range.maxCol + 1);
+      final lo = math.max(0, cw.minCol);
+      final size = cw.hidden ? 0.0 : XlsxLayout.excelColWidthToPoints(cw.width);
+      if (size == defaultColPt) continue;
+      for (var c = lo; c <= hi; c++) {
+        colCustom[c] = size;
+      }
+    }
+    final rowCustom = <int, double>{};
+    for (final rh in sheet.rowHeights) {
+      final size = rh.hidden ? 0.0 : rh.heightPt;
+      if (size == XlsxParser.defaultRowHeightPt) continue;
+      rowCustom[rh.row] = size;
+    }
+    final cols = XlsxAxis(defaultColPt, colCustom);
+    final rows = XlsxAxis(XlsxParser.defaultRowHeightPt, rowCustom);
+
+    // Styles actually used, resolved once.
+    final styleSlot = <int?, int>{};
+    final styles = <CellStyleSpec>[];
+    int styleFor(int? xfIndex) => styleSlot.putIfAbsent(xfIndex, () {
+      styles.add(_resolveStyle(wb.styles, xfIndex));
+      return styles.length - 1;
+    });
+
+    // Cells row-sorted.
+    final sorted = sheet.cells.values.toList()
+      ..sort((a, b) => a.row != b.row ? a.row - b.row : a.col - b.col);
+    final rowIds = <int>[];
+    final rowStart = <int>[];
+    final cellCols = Int32List(sorted.length);
+    final texts = List<String>.filled(sorted.length, '');
+    final styleIds = Int32List(sorted.length);
+    final flags = Uint8List(sorted.length);
+    final colorHints = <int, int>{};
+    var lastRow = -1;
+    for (var i = 0; i < sorted.length; i++) {
+      final cell = sorted[i];
+      if (cell.row != lastRow) {
+        rowIds.add(cell.row);
+        rowStart.add(i);
+        lastRow = cell.row;
+      }
+      cellCols[i] = cell.col;
+      styleIds[i] = styleFor(cell.styleIndex);
+      final shown = _display(cell, wb);
+      texts[i] = shown.text.text;
+      flags[i] = shown.flags;
+      final hint = shown.text.colorHint;
+      if (hint != null) colorHints[i] = hint.toARGB32();
+    }
+    rowStart.add(sorted.length);
+
+    // Merges, and the covered flag for stored cells inside them.
+    final mMinC = Int32List(sheet.merges.length);
+    final mMinR = Int32List(sheet.merges.length);
+    final mMaxC = Int32List(sheet.merges.length);
+    final mMaxR = Int32List(sheet.merges.length);
+    final anchors = <int, int>{};
+    final idx = XlsxSheetIndex(
+      index: sheet.index,
+      name: sheet.name,
+      cols: cols,
+      rows: rows,
+      originCol: range.minCol,
+      originRow: range.minRow,
+      lastCol: range.maxCol,
+      lastRow: range.maxRow,
+      rowIds: Int32List.fromList(rowIds),
+      rowStart: Int32List.fromList(rowStart),
+      cellCols: cellCols,
+      texts: texts,
+      styleIds: styleIds,
+      flags: flags,
+      colorHints: colorHints,
+      styles: styles,
+      mergeMinCol: mMinC,
+      mergeMinRow: mMinR,
+      mergeMaxCol: mMaxC,
+      mergeMaxRow: mMaxR,
+      mergeAnchors: anchors,
+      charts: const [],
+    );
+    for (var m = 0; m < sheet.merges.length; m++) {
+      final mr = sheet.merges[m];
+      mMinC[m] = mr.minCol;
+      mMinR[m] = mr.minRow;
+      mMaxC[m] = mr.maxCol;
+      mMaxR[m] = mr.maxRow;
+      anchors[anchorKey(mr.minCol, mr.minRow)] = m;
+      var ri = idx.firstRowIndex(mr.minRow);
+      while (ri < rowIds.length && rowIds[ri] <= mr.maxRow) {
+        final end = idx.rowStart[ri + 1];
+        var k = idx.firstCellInRow(ri, mr.minCol);
+        while (k < end && cellCols[k] <= mr.maxCol) {
+          if (!(rowIds[ri] == mr.minRow && cellCols[k] == mr.minCol)) {
+            flags[k] |= CellFlag.covered;
+          }
+          k++;
+        }
+        ri++;
+      }
+    }
+
+    // Charts: parsed once here, placed in sheet points.
+    final charts = <SheetChart>[];
+    if (sheet.charts.isNotEmpty) {
+      final resolver = XlsxChartRangeResolver(wb);
+      for (final c in sheet.charts) {
+        final x = idx.colLeft(c.fromCol) + c.colOffPt;
+        final y = idx.rowTop(c.fromRow) + c.rowOffPt;
+        charts.add(
+          SheetChart(
+            Rect.fromLTWH(x, y, c.widthPt, c.heightPt),
+            ChartModel.parse(c.chartXml, rangeResolver: resolver),
+          ),
+        );
+      }
+    }
+    return XlsxSheetIndex(
+      index: idx.index,
+      name: idx.name,
+      cols: cols,
+      rows: rows,
+      originCol: idx.originCol,
+      originRow: idx.originRow,
+      lastCol: idx.lastCol,
+      lastRow: idx.lastRow,
+      rowIds: idx.rowIds,
+      rowStart: idx.rowStart,
+      cellCols: cellCols,
+      texts: texts,
+      styleIds: styleIds,
+      flags: flags,
+      colorHints: colorHints,
+      styles: styles,
+      mergeMinCol: mMinC,
+      mergeMinRow: mMinR,
+      mergeMaxCol: mMaxC,
+      mergeMaxRow: mMaxR,
+      mergeAnchors: anchors,
+      charts: charts,
+    );
+  }
+
+  static CellStyleSpec _resolveStyle(XlsxStylesheet styles, int? xfIndex) {
+    final xf = styles.xf(xfIndex);
+    final font = xf.font(styles);
+    final fill = xf.fill(styles);
+    final border = xf.border(styles);
+    (double, Color) side(XlsxBorderSide s) => (_borderWidth(s.style), s.color);
+    return CellStyleSpec(
+      fontFamily: BundledFonts.resolve(font.name),
+      fontSizePt: font.sizePt,
+      bold: font.bold,
+      italic: font.italic,
+      underline: font.underline,
+      strike: font.strike,
+      color: font.color,
+      fill: _fillColor(fill),
+      borderTop: side(border.top),
+      borderRight: side(border.right),
+      borderBottom: side(border.bottom),
+      borderLeft: side(border.left),
+      hAlign: xf.hAlign,
+      vAlign: xf.vAlign,
+      wrap: xf.wrapText,
+    );
+  }
+
+  static Color? _fillColor(XlsxFill fill) {
+    if (!fill.isSolid) return null;
+    final fg = fill.fgColor;
+    if (fg != null && fg.a > 0 && fg != const Color(0xFFFFFFFF)) return fg;
+    final bg = fill.bgColor;
+    if (bg != null && bg != const Color(0xFFFFFFFF)) return bg;
+    return null;
+  }
+
+  static double _borderWidth(XlsxBorderStyle style) {
+    switch (style) {
+      case XlsxBorderStyle.none:
+        return 0;
+      case XlsxBorderStyle.hair:
+        return 0.5;
+      case XlsxBorderStyle.thin:
+      case XlsxBorderStyle.dashed:
+      case XlsxBorderStyle.dotted:
+        return 0.75;
+      case XlsxBorderStyle.medium:
+        return 1.5;
+      case XlsxBorderStyle.thick:
+      case XlsxBorderStyle.double:
+        return 2.25;
+    }
+  }
+
+  static ({FormattedCellValue text, int flags}) _display(
+    XlsxCell cell,
+    XlsxWorkbook wb,
+  ) {
+    final styles = wb.styles;
+    final xf = styles.xf(cell.styleIndex);
+    final fmtCode = xf.numFmtCode(styles);
+
+    Object? value;
+    var forceText = false;
+    var flags = 0;
+    switch (cell.type) {
+      case 's':
+        final idx = int.tryParse(cell.rawValue ?? '');
+        if (idx != null && idx >= 0 && idx < wb.sharedStrings.length) {
+          value = wb.sharedStrings[idx];
+          forceText = true;
+        } else {
+          value = cell.rawValue ?? '';
+        }
+      case 'inlineStr':
+      case 'str':
+        value = cell.inlineText ?? cell.rawValue ?? '';
+        forceText = true;
+      case 'b':
+        value = cell.rawValue == '1';
+        flags |= CellFlag.centered;
+      case 'e':
+        value = cell.rawValue ?? '#ERROR';
+        forceText = true;
+        flags |= CellFlag.centered;
+      default:
+        if (cell.inlineText != null) {
+          value = cell.inlineText;
+          forceText = true;
+        } else {
+          final n = double.tryParse(cell.rawValue ?? '');
+          value = n ?? cell.rawValue;
+          if (n != null) flags |= CellFlag.numeric;
+        }
+    }
+    return (
+      text: NumberFormat.format(
+        value: value,
+        formatCode: fmtCode,
+        date1904: wb.date1904,
+        forceText: forceText,
+      ),
+      flags: flags,
+    );
+  }
+}

@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'dart:ui';
 
 import '../drawing/shapes.dart';
@@ -93,13 +92,11 @@ class PptxPicture extends PptxShapeNode {
   PptxPicture({
     required super.transform,
     required this.imagePartPath,
-    this.imageBytes,
     super.placeholderType,
     super.placeholderIdx,
   });
 
   final String imagePartPath;
-  final Uint8List? imageBytes;
 }
 
 class PptxGroup extends PptxShapeNode {

@@ -34,16 +34,22 @@ class _TreeBudget {
 
   void countShape() {
     if (++_shapes > limits.maxSlideShapes) {
-      throw ResourceLimitError(
-        'Too many shapes in one slide (> ${limits.maxSlideShapes})',
+      throw limitBreach(
+        'maxSlideShapes',
+        _shapes,
+        limits.maxSlideShapes,
+        'Slide shapes',
       );
     }
   }
 
   void checkNesting(int depth) {
     if (depth > limits.maxGroupNesting) {
-      throw ResourceLimitError(
-        'Group nesting too deep (> ${limits.maxGroupNesting})',
+      throw limitBreach(
+        'maxGroupNesting',
+        depth,
+        limits.maxGroupNesting,
+        'Group nesting',
       );
     }
   }
@@ -91,6 +97,14 @@ class PptxParser {
     final slideEntries = _readSlideList(presDoc, presRels, presPath, warnings);
 
     final slides = <PptxSlide>[];
+    final themeFonts = ThemeFontScheme.parse(themeParts.themeXml ?? '');
+    // Layouts and masters are shared by many slides: parse each once.
+    final treeCache = <String, List<PptxShapeNode>>{};
+    final stylesCache = <String, PptxMasterStyles>{};
+    List<PptxShapeNode> treeOf(String path) => treeCache.putIfAbsent(
+      path,
+      () => _parseSpTreeFromPart(pkg, path, colorResolver, warnings),
+    );
     var idx = 0;
     for (final entry in slideEntries) {
       final slidePath = entry.path;
@@ -114,21 +128,22 @@ class PptxParser {
           ? _firstRelTarget(layoutRels, _relMaster, layoutPath!)
           : null;
 
-      final themeFonts = ThemeFontScheme.parse(themeParts.themeXml ?? '');
       final layoutShapes = layoutPath != null
-          ? _parseSpTreeFromPart(pkg, layoutPath, colorResolver, warnings)
+          ? treeOf(layoutPath)
           : <PptxShapeNode>[];
       final masterShapes = masterPath != null
-          ? _parseSpTreeFromPart(pkg, masterPath, colorResolver, warnings)
+          ? treeOf(masterPath)
           : <PptxShapeNode>[];
-      final masterXml = masterPath != null
-          ? pkg.readPartUtf8(masterPath)
-          : null;
-      final masterStyles = PptxMasterStyles.parse(
-        masterXml,
-        colorResolver,
-        themeFonts,
-      );
+      final masterStyles = masterPath == null
+          ? PptxMasterStyles.parse(null, colorResolver, themeFonts)
+          : stylesCache.putIfAbsent(
+              masterPath,
+              () => PptxMasterStyles.parse(
+                pkg.readPartUtf8(masterPath),
+                colorResolver,
+                themeFonts,
+              ),
+            );
 
       final bg = _parseSlideBackground(slideDoc, colorResolver);
       final shapes = _parseSpTree(
@@ -175,9 +190,7 @@ class PptxParser {
         return name;
       }
     }
-    return pkg.readPartBytes('ppt/presentation.xml') != null
-        ? 'ppt/presentation.xml'
-        : null;
+    return pkg.hasPart('ppt/presentation.xml') ? 'ppt/presentation.xml' : null;
   }
 
   static PptxThemeParts _loadTheme(
@@ -477,11 +490,13 @@ class PptxParser {
       return null;
     }
 
-    final bytes = pkg.readPartBytes(imagePath);
+    if (!pkg.hasPart(imagePath)) {
+      warnings.add('Missing image part $imagePath in $partPath');
+      return null;
+    }
     return PptxPicture(
       transform: xfrm,
       imagePartPath: imagePath,
-      imageBytes: bytes,
       placeholderType: ph?.type,
       placeholderIdx: ph?.idx,
     );

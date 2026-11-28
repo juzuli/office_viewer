@@ -1,190 +1,158 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import '../../../api/cancellation.dart';
 import '../../../api/tiles.dart';
-
 import '../model/display_list.dart';
 import 'display_list_painter.dart';
+import 'image_store.dart';
+import 'prepared_part.dart';
+import 'ui_scheduler.dart';
 
+/// Records one tile of a part and returns it as an [ImageTile]
+/// (`Picture.toImage`, no `toByteData`, no per-pixel work in Dart).
+///
+/// A render goes through three stages so a burst of tiles never blocks a
+/// frame: *prepare* (native paths/paragraphs for the visible ops, time-sliced
+/// with event-loop yields), *record* (one scheduled task, drawing only
+/// prepared objects) and *rasterise* (`toImage`, on the raster thread). At
+/// most [maxConcurrent] renders run at once; others queue.
 class TileRenderer {
-  TileRenderer({int maxImageCacheBytes = 64 * 1024 * 1024})
-    : _imageCache = _BytesImageCache(maxImageCacheBytes);
+  TileRenderer({this.maxConcurrent = 2});
 
-  final _BytesImageCache _imageCache;
+  final int maxConcurrent;
 
-  /// Decoded images currently cached (for diagnostics and tests).
-  int get cachedImageCount => _imageCache.length;
+  int _running = 0;
+  final Queue<Completer<void>> _waiting = Queue();
+  int _inFlight = 0;
 
-  /// Disposes every cached image. The renderer stays usable (the cache refills).
-  void dispose() => _imageCache.clear();
+  /// Renders in progress or queued.
+  int get inFlight => _inFlight;
 
-  Future<PixelTile> render(
-    DisplayList list,
-    ui.Rect region,
-    double scale,
-  ) async {
-    final pinned = <_ImageEntry>[];
-    try {
-      return await _renderResolved(list, region, scale, pinned);
-    } finally {
-      for (final e in pinned) {
-        _imageCache.unpin(e);
-      }
-    }
-  }
+  /// Highest number of renders that ran at the same moment (tests).
+  int peakConcurrency = 0;
 
-  Future<PixelTile> _renderResolved(
-    DisplayList list,
-    ui.Rect region,
-    double scale,
-    List<_ImageEntry> pinned,
-  ) async {
-    final resolved = await _resolveImageBytes(list, pinned);
-    final s = scale.clamp(0.05, 4.0);
-    final w = math.max(1, (region.width * s).ceil());
-    final h = math.max(1, (region.height * s).ceil());
-
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(
-      recorder,
-      ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+  /// Renders [region] (part points) of a display-list part at [scale].
+  Future<ImageTile> renderDisplayList({
+    required PreparedPart prepared,
+    required ui.Rect region,
+    required double scale,
+    ImageStore? images,
+    CancellationToken? cancel,
+  }) {
+    final ops = prepared.display.ops;
+    return renderCustom(
+      region: region,
+      scale: scale,
+      images: images,
+      cancel: cancel,
+      imageRefs: () => DisplayListPainter.collectImages(ops, region),
+      prepare: (c) => prepared.prepare(region, cancelled: c),
+      paint: (canvas, leases) => DisplayListPainter(
+        prepared: prepared,
+        images: leases,
+      ).paint(canvas, ops, region),
+      pin: prepared.pin,
+      unpin: prepared.unpin,
     );
-    canvas.scale(s);
-    canvas.translate(-region.left, -region.top);
-    DisplayListPainter.paint(canvas, resolved);
-
-    final picture = recorder.endRecording();
-    ui.Image? image;
-    try {
-      image = await picture.toImage(w, h);
-      // rawRgba is already premultiplied: no per-pixel work in Dart.
-      final byteData = await image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      );
-      if (byteData == null) {
-        return PixelTile(pixels: _emptyRgba, width: 1, height: 1);
-      }
-      return PixelTile(
-        pixels: byteData.buffer.asUint8List(
-          byteData.offsetInBytes,
-          byteData.lengthInBytes,
-        ),
-        width: w,
-        height: h,
-      );
-    } finally {
-      picture.dispose();
-      image?.dispose();
-    }
   }
 
-  Future<DisplayList> _resolveImageBytes(
-    DisplayList list,
-    List<_ImageEntry> pinned,
-  ) async {
-    var changed = false;
-    final ops = <DisplayOp>[];
-    for (final op in list.ops) {
-      if (op is DrawImageBytesOp) {
-        changed = true;
-        final entry = await _imageCache.resolve(op.bytes);
-        if (entry != null) pinned.add(entry);
-        final image = entry?.image;
-        if (image != null) {
-          ops.add(DrawImageOp(op.rect, image, opacity: op.opacity));
-        } else {
-          ops.add(FillRectOp(op.rect, const ui.Color(0xFFE0E0E0)));
+  /// The general form, also used by the sheet painter.
+  Future<ImageTile> renderCustom({
+    required ui.Rect region,
+    required double scale,
+    required Future<void> Function(bool Function() cancelled) prepare,
+    required void Function(ui.Canvas canvas, Map<ImageRef, ImageLease> images)
+    paint,
+    Map<ImageRef, double> Function()? imageRefs,
+    ImageStore? images,
+    CancellationToken? cancel,
+    void Function()? pin,
+    void Function()? unpin,
+  }) async {
+    _inFlight++;
+    final leases = <ImageRef, ImageLease>{};
+    var pinned = false;
+    try {
+      await _acquire();
+      try {
+        cancel?.throwIfCancelled();
+        pin?.call();
+        pinned = true;
+        final s = scale.clamp(0.05, 4.0);
+        final w = math.max(1, (region.width * s).ceil());
+        final h = math.max(1, (region.height * s).ceil());
+
+        bool cancelled() => cancel?.isCancelled ?? false;
+        await prepare(cancelled);
+        cancel?.throwIfCancelled();
+
+        if (images != null && imageRefs != null) {
+          final wanted = imageRefs();
+          await Future.wait([
+            for (final e in wanted.entries)
+              images.resolve(e.key, (e.value * s).ceil()).then((l) {
+                leases[e.key] = l;
+              }),
+          ]);
+          cancel?.throwIfCancelled();
         }
-      } else {
-        ops.add(op);
+
+        final picture = await UiScheduler.run(() {
+          final recorder = ui.PictureRecorder();
+          final canvas = ui.Canvas(
+            recorder,
+            ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+          );
+          canvas.scale(s);
+          canvas.translate(-region.left, -region.top);
+          paint(canvas, leases);
+          return recorder.endRecording();
+        }, label: 'office.tile.record');
+
+        ui.Image image;
+        try {
+          image = await picture.toImage(w, h);
+        } finally {
+          picture.dispose();
+        }
+        if (cancel?.isCancelled ?? false) {
+          image.dispose();
+          cancel!.throwIfCancelled();
+        }
+        return ImageTile(image);
+      } finally {
+        if (pinned) unpin?.call();
+        for (final l in leases.values) {
+          l.release();
+        }
+        _release();
       }
-    }
-    if (!changed) return list;
-    return DisplayList(ops: ops, size: list.size);
-  }
-
-  static final Uint8List _emptyRgba = Uint8List.fromList([255, 255, 255, 255]);
-}
-
-class _ImageEntry {
-  _ImageEntry(this.image) : bytes = image.width * image.height * 4;
-
-  final ui.Image image;
-  final int bytes;
-  int pins = 0;
-  bool evicted = false;
-}
-
-/// LRU of decoded images keyed by the *identity* of the encoded bytes (the
-/// display list keeps one `Uint8List` per embedded image), bounded by decoded
-/// size. Evicted images are disposed once no in-flight render still uses them.
-class _BytesImageCache {
-  _BytesImageCache(this.maxBytes);
-
-  final int maxBytes;
-  // Insertion order == recency order (re-inserted on every hit).
-  final _entries = LinkedHashMap<Uint8List, _ImageEntry>.identity();
-  int _used = 0;
-
-  int get length => _entries.length;
-
-  /// Returns a pinned entry (caller must [unpin]) or null if undecodable.
-  Future<_ImageEntry?> resolve(Uint8List bytes) async {
-    var entry = _entries.remove(bytes);
-    if (entry == null) {
-      final image = await _decode(bytes);
-      if (image == null) return null;
-      // A concurrent render may have decoded the same bytes meanwhile.
-      entry = _entries.remove(bytes);
-      if (entry != null) {
-        image.dispose();
-      } else {
-        entry = _ImageEntry(image);
-        _used += entry.bytes;
-      }
-    }
-    entry.pins++;
-    _entries[bytes] = entry;
-    _evict(keep: entry);
-    return entry;
-  }
-
-  Future<ui.Image?> _decode(Uint8List bytes) async {
-    try {
-      final codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      codec.dispose();
-      return frame.image;
-    } catch (_) {
-      return null;
+    } finally {
+      _inFlight--;
     }
   }
 
-  void unpin(_ImageEntry entry) {
-    entry.pins--;
-    if (entry.evicted && entry.pins <= 0) entry.image.dispose();
+  Future<void> _acquire() async {
+    if (_running < maxConcurrent) {
+      _running++;
+      peakConcurrency = math.max(peakConcurrency, _running);
+      return;
+    }
+    final c = Completer<void>();
+    _waiting.add(c);
+    await c.future;
+    peakConcurrency = math.max(peakConcurrency, _running);
   }
 
-  void _evict({required _ImageEntry keep}) {
-    while (_used > maxBytes && _entries.length > 1) {
-      final key = _entries.keys.first;
-      final e = _entries[key]!;
-      if (identical(e, keep)) break;
-      _entries.remove(key);
-      _used -= e.bytes;
-      e.evicted = true;
-      if (e.pins <= 0) e.image.dispose();
+  void _release() {
+    if (_waiting.isNotEmpty) {
+      // Hand the slot straight to the next waiter.
+      _waiting.removeFirst().complete();
+    } else {
+      _running--;
     }
-  }
-
-  void clear() {
-    for (final e in _entries.values) {
-      e.evicted = true;
-      if (e.pins <= 0) e.image.dispose();
-    }
-    _entries.clear();
-    _used = 0;
   }
 }

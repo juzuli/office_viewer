@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-
+import '../../container/zip_index.dart';
 import 'cfb_directory.dart';
 
 /// Compound File Binary (OLE / legacy Office) magic.
@@ -54,23 +53,29 @@ EncryptionDetection detectEncryption(Uint8List bytes) {
     return const EncryptionDetection(encrypted: false, legacyOle: false);
   }
   try {
-    final archive = ZipDecoder().decodeBytes(bytes, verify: true);
-    var hasInfo = false;
-    var hasPackage = false;
-    for (final f in archive) {
-      final name = f.name.replaceAll('\\', '/').toLowerCase();
-      if (name == 'encryptioninfo' || name.endsWith('/encryptioninfo')) {
-        hasInfo = true;
-      }
-      if (name == 'encryptedpackage' || name.endsWith('/encryptedpackage')) {
-        hasPackage = true;
-      }
-    }
-    if (hasInfo || hasPackage) {
-      return const EncryptionDetection(encrypted: true, legacyOle: false);
-    }
+    return detectZipEncryption(ZipIndex.parse(bytes));
   } catch (_) {
-    // Not a decryptable zip; open path will classify as corrupt.
+    // Not a readable zip; the open path will classify it as corrupt.
   }
   return const EncryptionDetection(encrypted: false, legacyOle: false);
+}
+
+/// Whether an already parsed zip is really an encrypted-package wrapper
+/// (zip-root entries named like the CFB streams).
+EncryptionDetection detectZipEncryption(ZipIndex zip) {
+  var hasInfo = false;
+  var hasPackage = false;
+  for (final raw in zip.names) {
+    final name = ZipIndex.normalize(raw);
+    if (name == 'encryptioninfo' || name.endsWith('/encryptioninfo')) {
+      hasInfo = true;
+    }
+    if (name == 'encryptedpackage' || name.endsWith('/encryptedpackage')) {
+      hasPackage = true;
+    }
+  }
+  return EncryptionDetection(
+    encrypted: hasInfo || hasPackage,
+    legacyOle: false,
+  );
 }

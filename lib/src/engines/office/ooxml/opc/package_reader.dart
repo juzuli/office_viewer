@@ -1,39 +1,51 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-
 import '../../../../errors.dart';
-
+import '../../container/zip_index.dart';
 import '../../limits.dart';
+import '../xml/guarded_parse.dart';
 import 'content_types.dart';
 import 'relationships.dart';
 
-/// Read-only OPC zip view with zip-bomb guards.
+/// Read-only OPC view over a [ZipIndex].
+///
+/// Nothing is inflated until a part is asked for ([readPartBytes] /
+/// [readPartUtf8]); every inflate is guarded per entry (declared size and
+/// compression ratio, before inflating) and every XML part is pre-scanned for
+/// depth and element floods before a parser sees it.
 class PackageReader {
   PackageReader._({
     required this.limits,
-    required Map<String, Uint8List> entries,
+    required this.index,
     required this.contentTypes,
-    required List<String> warnings,
-  }) : _entries = entries, // ignore: prefer_initializing_formals
-       warnings = List.unmodifiable(warnings);
+    required this.warnings,
+  });
 
   final ResourceLimits limits;
+
+  /// The zip this package reads from (shared, parsed once).
+  final ZipIndex index;
   final List<String> warnings;
   final ContentTypes contentTypes;
-  final Map<String, Uint8List> _entries;
 
-  Iterable<String> get partNames => _entries.keys;
+  /// Normalised (lower-case) part names.
+  Iterable<String> get partNames => index.names.map(ZipIndex.normalize);
 
-  Uint8List? readPartBytes(String partPath) {
-    final key = _normalize(partPath);
-    return _entries[key];
-  }
+  bool hasPart(String partPath) => index.contains(partPath);
 
+  Uint8List? readPartBytes(String partPath) => index.read(partPath);
+
+  /// The part as UTF-8 text; XML parts are depth/element-guarded first.
   String? readPartUtf8(String partPath) {
-    final bytes = readPartBytes(partPath);
+    final bytes = index.read(partPath);
     if (bytes == null) return null;
+    final lower = partPath.toLowerCase();
+    if (lower.endsWith('.xml') ||
+        lower.endsWith('.rels') ||
+        lower.endsWith('.vml')) {
+      guardXmlBytes(bytes, limits, name: partPath);
+    }
     try {
       // Must decode as UTF-8 — String.fromCharCodes treats bytes as code units
       // and corrupts multi-byte characters (e.g. smart quotes → Ã□).
@@ -57,108 +69,45 @@ class PackageReader {
     return Relationships.parse(text);
   }
 
+  /// Parses the zip of [compressedBytes] and wraps it.
   static PackageReader open(
     Uint8List compressedBytes, {
     ResourceLimits limits = ResourceLimits.defaults,
     int? maxBytes,
-  }) {
-    final effectiveMax =
-        maxBytes != null && maxBytes < limits.maxCompressedBytes
-        ? maxBytes
-        : limits.maxCompressedBytes;
-    if (compressedBytes.length > effectiveMax) {
-      throw ResourceLimitError(
-        'Compressed package exceeds limit '
-        '(${compressedBytes.length} > $effectiveMax)',
-      );
-    }
+  }) => PackageReader.fromIndex(
+    ZipIndex.parse(compressedBytes, limits: limits, maxBytes: maxBytes),
+  );
 
+  /// Wraps an already parsed [index] (the pipeline parses each zip once).
+  static PackageReader fromIndex(ZipIndex index) {
     final warnings = <String>[];
-    Archive archive;
-    try {
-      archive = ZipDecoder().decodeBytes(compressedBytes, verify: true);
-    } catch (e) {
-      throw CorruptDocumentError('Invalid ZIP package: $e');
-    }
-
-    if (archive.length > limits.maxEntries) {
-      throw ResourceLimitError(
-        'Too many zip entries (${archive.length} > ${limits.maxEntries})',
-      );
-    }
-
-    var uncompressedTotal = 0;
-    final entries = <String, Uint8List>{};
-
-    for (final file in archive) {
-      if (file.isFile != true) continue;
-      final name = _normalize(file.name);
-      final uncompressed = file.size > 0 ? file.size : file.content.length;
-
-      uncompressedTotal += uncompressed;
-      if (uncompressedTotal > limits.maxUncompressedBytes) {
-        throw ResourceLimitError(
-          'Uncompressed total exceeds limit '
-          '($uncompressedTotal > ${limits.maxUncompressedBytes})',
-        );
-      }
-
-      final Uint8List data;
-      try {
-        data = file.content;
-      } catch (e) {
-        warnings.add('Failed to read $name: $e');
-        continue;
-      }
-
-      if (entries.containsKey(name)) {
-        warnings.add('Duplicate zip entry: $name');
-      }
-      entries[name] = data;
-    }
-
-    if (compressedBytes.isNotEmpty &&
-        uncompressedTotal / compressedBytes.length >
-            limits.maxCompressionRatio) {
-      throw ResourceLimitError(
-        'Package compression ratio exceeds limit '
-        '($uncompressedTotal / ${compressedBytes.length})',
-      );
-    }
-
-    final ctText = entries.containsKey('[content_types].xml')
-        ? utf8.decode(entries['[content_types].xml']!, allowMalformed: true)
-        : entries.containsKey('[Content_Types].xml')
-        ? utf8.decode(entries['[Content_Types].xml']!, allowMalformed: true)
-        : null;
-
+    final ctBytes = index.read('[Content_Types].xml');
     ContentTypes types;
-    if (ctText == null) {
+    if (ctBytes == null) {
       warnings.add('Missing [Content_Types].xml');
       types = ContentTypes(defaults: const {}, overrides: const {});
     } else {
-      types = ContentTypes.parse(ctText);
+      guardXmlBytes(ctBytes, index.limits, name: '[Content_Types].xml');
+      types = ContentTypes.parse(utf8.decode(ctBytes, allowMalformed: true));
     }
-
-    // Case-insensitive lookup alias for content types part.
-    if (!entries.containsKey('[Content_Types].xml') &&
-        entries.containsKey('[content_types].xml')) {
-      entries['[Content_Types].xml'] = entries['[content_types].xml']!;
-    }
-
     return PackageReader._(
-      limits: limits,
-      entries: entries,
+      limits: index.limits,
+      index: index,
       contentTypes: types,
       warnings: warnings,
     );
   }
+}
 
-  static String _normalize(String path) {
-    var p = path.replaceAll('\\', '/');
-    while (p.startsWith('/')) {
-      p = p.substring(1);
-    }
-    return p.toLowerCase();
+/// Maps zip-level failures that happen while *reading* an optional part to a
+/// warning instead of failing the document. Limit breaches always propagate.
+T? softRead<T>(T Function() read, List<String> warnings, String what) {
+  try {
+    return read();
+  } on ResourceLimitError {
+    rethrow;
+  } on CorruptDocumentError catch (e) {
+    warnings.add('$what: ${e.message}');
+    return null;
   }
 }
