@@ -208,18 +208,28 @@ void main() {
     }
   }
 
-  // Formats README lists as unsupported must really be unsupported.
-  for (final label in ['OpenDocument / plain text', 'Legacy DOC / XLS / PPT']) {
-    final limitation = RegExp(
-      '\\*\\*${RegExp.escape(label)}\\*\\*\\s*\\(([^)]*)\\)',
-    ).firstMatch(readme);
-    if (limitation == null) {
-      _fail('README no longer lists `$label` under Limitations');
-      continue;
-    }
-    for (final f in _splitFormats(limitation.group(1)!)) {
-      if (supported.contains(f)) {
-        _fail('README lists `$f` as unsupported but an engine claims it');
+  // Formats README lists as unsupported must really be unsupported. Every
+  // Limitations bullet of the form `**Label** (FMT, FMT) ...` is checked, so
+  // a format moving from unsupported to supported only needs its bullet
+  // updated, not this tool.
+  final limitationsStart = readme.indexOf('### Limitations');
+  if (limitationsStart < 0) {
+    _fail('README has no "### Limitations" section');
+  } else {
+    final nextHeading = readme.indexOf('\n#', limitationsStart + 1);
+    final limitations = readme.substring(
+      limitationsStart,
+      nextHeading < 0 ? readme.length : nextHeading,
+    );
+    final bullets = RegExp(r'\*\*([^*]+)\*\*\s*\(([^)]*)\)');
+    for (final m in bullets.allMatches(limitations)) {
+      for (final f in _splitFormats(m.group(2)!)) {
+        if (supported.contains(f)) {
+          _fail(
+            'README lists `$f` as unsupported (${m.group(1)}) but an engine '
+            'claims it',
+          );
+        }
       }
     }
   }

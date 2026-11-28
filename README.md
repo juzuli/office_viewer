@@ -53,7 +53,7 @@ Password-protected OOXML files report `PasswordRequiredError` (and `EncryptionUn
 
 - **Mobile only for now.** Web, Windows, macOS, and Linux are not available yet.
 - **OpenDocument / plain text** (ODT / ODS / ODP, CSV / TXT) are not supported yet.
-- **Legacy DOC / PPT** are not supported in this prerelease yet: they fail with `UnsupportedFormatError`. XLS (Excel 97–2003) already opens; Excel 95 (BIFF5/7) is not supported. Pure-Dart DOC / PPT readers are planned for 0.1.0.
+- **Legacy DOC / PPT** (DOC, PPT) are not supported in this prerelease yet: they fail with `UnsupportedFormatError`. XLS (Excel 97–2003) already opens; Excel 95 (BIFF5/7) is not supported. Pure-Dart DOC / PPT readers are planned for 0.1.0.
 - **Viewing only.** Edit, print, and annotations are out of scope; your app owns the chrome and those workflows.
 - **You open the file.** Pass bytes or a local path after your own download / picker; `content://` and security-scoped URLs are not paths, pass bytes. Cloud open is not built in.
 - **Large sheets.** Huge workbooks can pressure mid-range phones; sheet extent is clamped and tiles are culled.
@@ -200,8 +200,8 @@ See the pub sample in [`example/`](example/) and the full Leafpane host in [`exa
 
 | Engine | Formats | Notes |
 |---|---|---|
-| `PdfEngine` | pdf | Temporary pdfrx / PDFium adapter; replaced by the OS renderers in a later phase. |
-| `OfficeSuiteEngine` | docx/xlsx/pptx | Pure Dart OOXML. No native Office binaries. |
+| `PdfEngine` | pdf | OS renderers (Android PdfRenderer, Apple CoreGraphics) plus a pure-Dart PDF layer. No bundled PDFium. |
+| `OfficeSuiteEngine` | docx/xlsx/pptx/xls | Pure Dart OOXML plus a pure-Dart XLS (BIFF8) reader. No native Office binaries. |
 
 Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom engines take precedence over the built-ins. `clear()` empties the registry, `resetToDefaults()` restores the built-ins. For a file picker, use `OfficeEngineRegistry.instance.supportedExtensions`. Writing an engine: `package:office_viewer/engine_support.dart` and [docs/engine-contract.md](docs/engine-contract.md). Host tests: `package:office_viewer/testing.dart` (`FakeOfficeEngine`).
 
