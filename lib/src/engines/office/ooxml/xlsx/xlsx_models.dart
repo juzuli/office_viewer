@@ -136,7 +136,18 @@ class XlsxAnchor {
     this.widthPt = 0,
     this.heightPt = 0,
     this.absolute = false,
+    this.fromColFrac = 0,
+    this.fromRowFrac = 0,
+    this.toColFrac = 0,
+    this.toRowFrac = 0,
   });
+
+  /// Offsets as fractions of the cell (legacy XLS anchors: 1/1024 of the
+  /// column width, 1/256 of the row height), added to the point offsets.
+  final double fromColFrac;
+  final double fromRowFrac;
+  final double toColFrac;
+  final double toRowFrac;
 
   final int fromCol;
   final int fromRow;
@@ -277,7 +288,12 @@ class XlsxWorkbook {
     required this.date1904,
     required this.warnings,
     this.themeXml,
+    this.media = const {},
   });
+
+  /// Images of readers whose container is not a zip (legacy XLS), by the
+  /// package path the pictures refer to.
+  final Map<String, Uint8List> media;
 
   final List<XlsxSheet> sheets;
   final XlsxStylesheet styles;

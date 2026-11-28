@@ -758,15 +758,23 @@ class XlsxSheetIndex {
         a.heightPt,
       );
     }
-    final x = colLeft(a.fromCol) + a.colOffPt;
-    final y = rowTop(a.fromRow) + a.rowOffPt;
+    final x =
+        colLeft(a.fromCol) + a.colOffPt + a.fromColFrac * colWidth(a.fromCol);
+    final y =
+        rowTop(a.fromRow) + a.rowOffPt + a.fromRowFrac * rowHeight(a.fromRow);
     final toCol = a.toCol, toRow = a.toRow;
     if (toCol != null && toRow != null) {
       return Rect.fromLTRB(
         x,
         y,
-        math.max(x, colLeft(toCol) + a.toColOffPt),
-        math.max(y, rowTop(toRow) + a.toRowOffPt),
+        math.max(
+          x,
+          colLeft(toCol) + a.toColOffPt + a.toColFrac * colWidth(toCol),
+        ),
+        math.max(
+          y,
+          rowTop(toRow) + a.toRowOffPt + a.toRowFrac * rowHeight(toRow),
+        ),
       );
     }
     return Rect.fromLTWH(x, y, a.widthPt, a.heightPt);

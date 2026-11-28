@@ -7,6 +7,9 @@ import '../../limits.dart';
 import '../../ooxml/xlsx/cell_ref.dart';
 import '../../ooxml/xlsx/xlsx_models.dart';
 import '../legacy_common.dart';
+import '../odraw/odraw_blip.dart';
+import '../odraw/odraw_records.dart';
+import '../odraw/odraw_shapes.dart';
 import 'biff_reader.dart';
 import 'records.dart';
 import 'sst.dart';
@@ -25,7 +28,8 @@ import 'xf_styles.dart';
 /// `DEFCOLWIDTH`, `DEFAULTROWHEIGHT`, `LABELSST`, `LABEL`, `NUMBER`, `RK`,
 /// `MULRK`, `BOOLERR`, `BLANK`, `MULBLANK`, `FORMULA` (cached result, incl.
 /// string results from the following `STRING`), `MERGECELLS`, `HLINK`,
-/// `WINDOW2` and `PANE`. Charts, pictures and drawing objects are skipped
+/// `WINDOW2`, `PANE` and the pictures of `MSODRAWING` / `MSODRAWINGGROUP`
+/// (through the OfficeArt reader). Charts and other drawing objects are skipped
 /// and reported in [XlsxWorkbook.warnings]; formula text is not decoded
 /// (cached values are shown).
 ///
@@ -112,6 +116,12 @@ class _Run {
   var damaged = 0;
   var totalCells = 0;
 
+  /// `MSODRAWINGGROUP` payloads (the picture table lives there).
+  final _drawingGroup = <Uint8List>[];
+  OdBlipStore? _blips;
+  final media = <String, Uint8List>{};
+  final _mediaByBlip = <int, String>{};
+
   void warnOnce(String message) {
     if (_once.add(message)) warnings.add(message);
   }
@@ -142,6 +152,7 @@ class _Run {
       sharedStrings: sst,
       date1904: date1904,
       warnings: warnings,
+      media: media,
     );
   }
 
@@ -230,6 +241,8 @@ class _Run {
         styles.addXf(r);
       case BiffId.palette:
         styles.addPalette(r);
+      case BiffId.msoDrawingGroup:
+        _drawingGroup.add(r.joined);
     }
   }
 
@@ -378,7 +391,7 @@ class _Run {
           s.paneY = r.data[2] | (r.data[3] << 8);
         }
       case BiffId.msoDrawing:
-        warnOnce('Pictures and drawing shapes are not rendered.');
+        s.drawing.add(r.joined);
     }
   }
 
@@ -618,7 +631,19 @@ class _Run {
       }
     }
 
+    // A row with a ROW record has its height stored (also when it is the
+    // default one): the viewer must not autofit it to wrapped text.
+    final sized = {for (final h in heights) h.row};
+    for (final row in s.rowRecords) {
+      if (!sized.contains(row)) {
+        heights.add(
+          XlsxRowHeight(row: row, heightPt: 15.0, customHeight: true),
+        );
+      }
+    }
+
     final frozen = s.frozen && (s.paneX > 0 || s.paneY > 0);
+    final pictures = _pictures(s, info.name);
     return XlsxSheet(
       index: index,
       name: info.name,
@@ -634,7 +659,102 @@ class _Run {
       frozenCols: frozen ? s.paneX : 0,
       frozenRows: frozen ? s.paneY : 0,
       hidden: hidden,
+      pictures: pictures,
     );
+  }
+
+  // ---- pictures (MSODRAWING / MSODRAWINGGROUP) -------------------------
+
+  Uint8List _concat(List<Uint8List> parts) {
+    if (parts.length == 1) return parts.first;
+    final out = BytesBuilder(copy: false);
+    for (final p in parts) {
+      out.add(p);
+    }
+    return out.takeBytes();
+  }
+
+  /// The picture table of the workbook, read once.
+  OdBlipStore get _blipStore {
+    final cached = _blips;
+    if (cached != null) return cached;
+    var store = OdBlipStore.empty;
+    if (_drawingGroup.isNotEmpty) {
+      try {
+        final buf = _concat(_drawingGroup);
+        final records = OdRecords.read(buf, 0, buf.length);
+        final bstore = OdRecords.find(records, OdType.bstoreContainer);
+        if (bstore != null) store = OdBlipStore.read(bstore, null);
+      } on Object {
+        warnOnce('The picture table of the workbook could not be read.');
+      }
+    }
+    return _blips = store;
+  }
+
+  /// The package path of picture [pib] (1-based), registering its bytes.
+  String? _mediaPath(int pib) {
+    final known = _mediaByBlip[pib];
+    if (known != null) return known;
+    final blip = _blipStore[pib];
+    if (blip == null || blip.data.isEmpty) return null;
+    final path = 'xl/media/image$pib.${blip.format.extension}';
+    media[path] = blip.data;
+    return _mediaByBlip[pib] = path;
+  }
+
+  /// The pictures of a sheet: shapes with a picture index and a sheet anchor.
+  List<XlsxPicture> _pictures(_SheetState s, String sheetName) {
+    if (s.drawing.isEmpty) return const [];
+    final out = <XlsxPicture>[];
+    try {
+      final buf = _concat(s.drawing);
+      final records = OdRecords.read(buf, 0, buf.length);
+      final dg = OdRecords.find(records, OdType.dgContainer);
+      if (dg == null) return const [];
+      final drawing = OdDrawingParser(limits: OdLimits.from(limits)).parse(dg);
+      var skipped = false;
+      for (final shape in drawing.root.descendants) {
+        if (shape.isGroup || shape.isDeleted || shape.isHidden) continue;
+        final pib = shape.props.blipIndex;
+        final anchor = shape.clientAnchor;
+        if (pib == null || anchor == null || anchor.length < 18) continue;
+        final path = _mediaPath(pib);
+        if (path == null) {
+          skipped = true;
+          continue;
+        }
+        final c = LeCursor(anchor);
+        c.u16(); // flags
+        final col1 = c.u16(), dx1 = c.u16(), row1 = c.u16(), dy1 = c.u16();
+        final col2 = c.u16(), dx2 = c.u16(), row2 = c.u16(), dy2 = c.u16();
+        if (col1 > 255 || col2 > 255 || row2 < row1 || col2 < col1) continue;
+        out.add(
+          XlsxPicture(
+            anchor: XlsxAnchor(
+              fromCol: col1,
+              fromRow: row1,
+              fromColFrac: dx1 / 1024.0,
+              fromRowFrac: dy1 / 256.0,
+              toCol: col2,
+              toRow: row2,
+              toColFrac: dx2 / 1024.0,
+              toRowFrac: dy2 / 256.0,
+            ),
+            imagePath: path,
+          ),
+        );
+        if (out.length >= 2000) break;
+      }
+      if (skipped) {
+        warnOnce('Some pictures of "$sheetName" could not be read.');
+      }
+    } on ResourceLimitError {
+      rethrow;
+    } on Object {
+      warnOnce('The drawing of "$sheetName" could not be read.');
+    }
+    return out;
   }
 }
 
@@ -648,6 +768,9 @@ class _SheetState {
   final rowHeights = <XlsxRowHeight>[];
   final rowRecords = <int>{};
   final hyperlinks = <XlsxHyperlink>[];
+
+  /// `MSODRAWING` payloads: together the sheet's OfficeArt drawing.
+  final drawing = <Uint8List>[];
   int? defColWidth;
   double? defRowHeightPt;
   bool showGrid = true;

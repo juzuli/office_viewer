@@ -336,7 +336,7 @@ Future<OpenOutcome> _openCfb(Uint8List bytes, OpenJob job) async {
       ).readCfb(cfb);
       return _buildXlsxFrom(
         workbook,
-        ZipIndex.empty(limits: job.limits),
+        mediaZipIndex(workbook.media, limits: job.limits),
         OfficeFormat.xls,
       );
     case CfbKind.word97:
