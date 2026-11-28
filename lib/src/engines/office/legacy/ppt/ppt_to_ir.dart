@@ -172,6 +172,8 @@ class _Conv {
     );
     switch (s.kind) {
       case PptShapeKind.group:
+        final table = _asTable(s, t);
+        if (table != null) return table;
         final kids = <PptxShapeNode>[];
         for (final c in s.children) {
           final n = node(c);
@@ -181,7 +183,14 @@ class _Conv {
       case PptShapeKind.picture:
         final path = pathFor(s.pictureIndex ?? 0);
         if (path == null) return null;
-        return PptxPicture(transform: t, imagePartPath: path);
+        final c = s.crop;
+        return PptxPicture(
+          transform: t,
+          imagePartPath: path,
+          srcCrop: c == null || c.length < 4
+              ? null
+              : (l: c[0], t: c[1], r: c[2], b: c[3]),
+        );
       case PptShapeKind.shape:
         final centered = ph == 'title' || ph == 'ctrTitle' || ph == 'subTitle';
         final line = s.line;
@@ -191,17 +200,168 @@ class _Conv {
           presetGeometry: s.preset,
           adjustValues: s.adjust,
           fill: s.fill,
-          outline: line == null
-              ? null
-              : ShapeOutline(
-                  widthPt: line.widthPt,
-                  fill: SolidShapeFill(line.color),
-                ),
+          outline: _outline(line),
           textBody: s.text == null ? null : _body(s.text!, bullets: !centered),
           hidden: s.hidden,
           hyperlink: _link(s.hyperlink),
         );
     }
+  }
+
+  static ShapeOutline? _outline(PptLine? line) => line == null
+      ? null
+      : ShapeOutline(
+          widthPt: line.widthPt,
+          fill: SolidShapeFill(line.color),
+          dash: _dashes[line.dash],
+        );
+
+  /// `MSOLINEDASHING` as on / off lengths in line widths.
+  static const _dashes = <int, List<double>>{
+    1: [3, 1],
+    2: [1, 1],
+    3: [3, 1, 1, 1],
+    4: [3, 1, 1, 1, 1, 1],
+    5: [1, 3],
+    6: [4, 3],
+    7: [8, 3],
+    8: [4, 3, 1, 3],
+    9: [8, 3, 1, 3],
+    10: [8, 3, 1, 3, 1, 3],
+  };
+
+  /// A group of plain rectangles that tile a grid exactly is how PowerPoint
+  /// 97-2003 stores a table: map it to a [PptxTable] (merged cells included).
+  PptxTable? _asTable(PptShape g, ShapeTransform t) {
+    final cells = g.children;
+    if (cells.length < 3) return null;
+    for (final c in cells) {
+      if (c.kind != PptShapeKind.shape ||
+          c.width <= 0 ||
+          c.height <= 0 ||
+          c.rotationDeg != 0 ||
+          c.flipH ||
+          c.flipV ||
+          (c.preset != null && c.preset != 'rect')) {
+        return null;
+      }
+    }
+    List<double> edges(Iterable<double> values) {
+      final sorted = values.toList()..sort();
+      final out = <double>[];
+      for (final v in sorted) {
+        if (out.isEmpty || v - out.last > 1.0) out.add(v);
+      }
+      return out;
+    }
+
+    final xs = edges([
+      for (final c in cells) ...[c.x, c.x + c.width],
+    ]);
+    final ys = edges([
+      for (final c in cells) ...[c.y, c.y + c.height],
+    ]);
+    final cols = xs.length - 1, rows = ys.length - 1;
+    if (cols < 2 || rows < 2 || cols * rows > 600) return null;
+    int index(List<double> e, double v) {
+      var best = 0;
+      for (var i = 1; i < e.length; i++) {
+        if ((e[i] - v).abs() < (e[best] - v).abs()) best = i;
+      }
+      return best;
+    }
+
+    final grid = List.generate(rows, (_) => List<PptShape?>.filled(cols, null));
+    final origin = <PptShape, (int, int, int, int)>{};
+    for (final c in cells) {
+      final c0 = index(xs, c.x), c1 = index(xs, c.x + c.width);
+      final r0 = index(ys, c.y), r1 = index(ys, c.y + c.height);
+      if (c1 <= c0 || r1 <= r0) return null;
+      for (var r = r0; r < r1; r++) {
+        for (var k = c0; k < c1; k++) {
+          if (grid[r][k] != null) return null; // overlapping: not a grid
+          grid[r][k] = c;
+        }
+      }
+      origin[c] = (r0, c0, r1 - r0, c1 - c0);
+    }
+    for (final row in grid) {
+      if (row.any((c) => c == null)) return null; // gaps: not a grid
+    }
+
+    final sx = g.childExtentW > 0 ? g.width / g.childExtentW : 1.0;
+    final sy = g.childExtentH > 0 ? g.height / g.childExtentH : 1.0;
+    final tableRows = <PptxTableRow>[];
+    for (var r = 0; r < rows; r++) {
+      final tableCells = <PptxTableCell>[];
+      for (var k = 0; k < cols; k++) {
+        final shape = grid[r][k]!;
+        final (r0, c0, rs, cs) = origin[shape]!;
+        if (r != r0 || k != c0) {
+          tableCells.add(
+            PptxTableCell(text: '', hMerge: r == r0, vMerge: r != r0),
+          );
+          continue;
+        }
+        final body = shape.text == null
+            ? null
+            : _body(shape.text!, bullets: true);
+        var first = const ComputedRunStyle();
+        if (body != null) {
+          for (final p in body.paragraphs) {
+            if (p.runs.isNotEmpty) {
+              first = p.runs.first.style;
+              break;
+            }
+          }
+        }
+        final fill = shape.fill;
+        final fillColor = switch (fill) {
+          SolidShapeFill(:final color) => color,
+          GradientShapeFill(:final stops) when stops.isNotEmpty =>
+            stops.first.color,
+          _ => null,
+        };
+        final edge = _outline(shape.line) ?? const ShapeOutline(widthPt: 0);
+        tableCells.add(
+          PptxTableCell(
+            text: body == null
+                ? ''
+                : body.paragraphs
+                      .map((p) => p.runs.map((r) => r.text).join())
+                      .where((x) => x.isNotEmpty)
+                      .join('\n'),
+            style: first,
+            fill: fillColor,
+            noFill: fillColor == null,
+            body: body,
+            gridSpan: cs,
+            rowSpan: rs,
+            borderLeft: edge,
+            borderRight: edge,
+            borderTop: edge,
+            borderBottom: edge,
+          ),
+        );
+      }
+      tableRows.add(
+        PptxTableRow(heightPt: (ys[r + 1] - ys[r]) * sy, cells: tableCells),
+      );
+    }
+    return PptxTable(
+      transform: t.copyWith(
+        x: t.x + (xs.first - g.childOffsetX) * sx,
+        y: t.y + (ys.first - g.childOffsetY) * sy,
+        width: (xs.last - xs.first) * sx,
+        height: (ys.last - ys.first) * sy,
+        childOffsetX: 0,
+        childOffsetY: 0,
+        childExtentW: 0,
+        childExtentH: 0,
+      ),
+      columnWidthsPt: [for (var i = 0; i < cols; i++) (xs[i + 1] - xs[i]) * sx],
+      rows: tableRows,
+    );
   }
 
   PptxTextBody _body(PptTextBody b, {required bool bullets}) => PptxTextBody(

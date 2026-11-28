@@ -222,7 +222,7 @@ void main() {
     test('an empty paragraph keeps its line', () async {
       final t = (await _texts(
         _box(
-          txt(para('A') + '<a:p><a:endParaRPr sz="3000"/></a:p>' + para('B')),
+          txt('${para('A')}<a:p><a:endParaRPr sz="3000"/></a:p>${para('B')}'),
         ),
       ))[0];
       expect(t.block.paras, hasLength(3));

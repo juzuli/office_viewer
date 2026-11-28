@@ -841,12 +841,27 @@ class _Ctx {
           ..add(GradientStop(position: 0, color: base))
           ..add(GradientStop(position: 1, color: back));
       }
+      // 5 and 6 are the "from centre" and "follow the shape" shades: path
+      // gradients radiating from the fill-to point (the centre by default).
+      final radial = type == 5 || type == 6;
+      final toLeft = p.fixed(OdProp.fillToLeft);
+      final toTop = p.fixed(OdProp.fillToTop);
       return GradientShapeFill(
         stops: [
           for (final s in stops)
             GradientStop(position: s.position, color: withOpacity(s.color)),
         ],
+        // MS-ODRAW's angle runs clockwise from +x, like `a:lin/@ang`.
         angleDeg: p.fixed(OdProp.fillAngle) ?? 0,
+        path: radial ? (type == 6 ? 'shape' : 'circle') : null,
+        focus: radial
+            ? (
+                l: (toLeft ?? 0.5).clamp(0.0, 1.0),
+                t: (toTop ?? 0.5).clamp(0.0, 1.0),
+                r: 1 - (toLeft ?? 0.5).clamp(0.0, 1.0),
+                b: 1 - (toTop ?? 0.5).clamp(0.0, 1.0),
+              )
+            : null,
       );
     }
     if (type == 3 || type == 2) return null; // picture / texture fills

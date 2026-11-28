@@ -176,12 +176,14 @@ void main() {
         'line',
         'rect',
         'ellipse',
+        null, // the polygon: custom geometry now
       ]);
+      expect(s[5].customGeometry, isNotNull);
       final line = s[2];
       expect(line.transform.width, closeTo(113.4, 0.1));
       expect(line.transform.flipV, isTrue); // goes up to the right
       expect(line.outline!.fill!.color.toARGB32(), 0xFF112233);
-      expect(doc.warnings.join(), contains('Freeform'));
+      expect(doc.warnings.join(), isNot(contains('Freeform')));
     });
 
     test('images come from the package; tables become PptxTable', () {

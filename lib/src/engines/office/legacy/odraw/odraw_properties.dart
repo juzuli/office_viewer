@@ -32,6 +32,11 @@ abstract final class OdProp {
   static const fillBackOpacity = 0x0184;
   static const fillBlip = 0x0186;
   static const fillAngle = 0x018B;
+  static const fillFocus = 0x018C;
+  static const fillToLeft = 0x018D;
+  static const fillToTop = 0x018E;
+  static const fillToRight = 0x018F;
+  static const fillToBottom = 0x0190;
   static const fillShadeColors = 0x0197;
   static const fillBools = 0x01BF;
   static const lineColor = 0x01C0;

@@ -81,7 +81,7 @@ class PptxTableStyles {
         widthPt: 1,
         fill: SolidShapeFill(Color(0xFF000000)),
       );
-      return PptxTableStyle({
+      return const PptxTableStyle({
         'wholeTbl': PptxTableStylePart(
           left: black,
           right: black,
