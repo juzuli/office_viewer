@@ -89,6 +89,10 @@ class DocxPaginator {
   double _colMaxY = 0;
   int _sectionStartPage = 0;
   DocSectionType _pendingBreak = DocSectionType.nextPage;
+
+  /// Floating objects of the page that text wraps around.
+  final List<_Exclusion> _exclusions = [];
+  double _paraTop = 0;
   double _bottomExtra = 0;
 
   // Footnotes: numbers by order of reference, the notes of the page being
@@ -229,6 +233,7 @@ class DocxPaginator {
     final startsSection = pages.isEmpty || _forceNewPage;
     _reserve = 0;
     _bottomExtra = 0;
+    _exclusions.clear();
     _pageNotes.clear();
     _sec = _sectionNow();
     if (startsSection) _sectionStartPage = pages.length;
@@ -803,6 +808,7 @@ class DocxPaginator {
 
     final suppressBefore = _contextualSuppress(_prevParagraph, p);
     if (!suppressBefore) _y += p.paraStyle.spaceBeforePt;
+    _paraTop = _y;
     final items = _items(p);
     var sawBreak = false;
     var emitted = false;
@@ -823,10 +829,13 @@ class DocxPaginator {
           emitted = true;
         case _ImageItem(:final image):
           _placeImage(image, _left + p.paraStyle.indentLeftPt);
-          emitted = true;
+          emitted = image.float == null;
         case _ChartItem(:final chart):
           _placeChart(chart, _left + p.paraStyle.indentLeftPt);
-          emitted = true;
+          emitted = chart.float == null;
+        case _TextBoxItem(:final box):
+          _placeTextBox(box, _left + p.paraStyle.indentLeftPt);
+          emitted = box.float == null;
       }
     }
 
@@ -851,6 +860,7 @@ class DocxPaginator {
 
   List<_Item> _items(DocParagraph p) {
     final items = <_Item>[];
+    final floats = <_Item>[];
     // Split the paragraph at images, charts and page breaks; each text part
     // is one TextPara built from the runs between them.
     var group = <DocRun>[];
@@ -878,12 +888,29 @@ class DocxPaginator {
         if (group.any((r) => r.hasContent)) flush();
         group = <DocRun>[];
         items.add(const _PageBreakItem());
+      } else if (run.textBox != null) {
+        if (run.textBox!.float != null) {
+          floats.add(_TextBoxItem(run.textBox!));
+        } else {
+          if (group.any((r) => r.hasContent)) flush();
+          group = <DocRun>[];
+          items.add(_TextBoxItem(run.textBox!));
+        }
       } else if (run.image != null || run.chart != null) {
-        if (group.any((r) => r.hasContent)) flush();
-        group = <DocRun>[];
-        items.add(
-          run.chart != null ? _ChartItem(run.chart!) : _ImageItem(run.image!),
-        );
+        // Anchored objects float: they do not split the paragraph's text.
+        final anchored =
+            (run.image?.float != null) || (run.chart?.float != null);
+        if (anchored) {
+          floats.add(
+            run.chart != null ? _ChartItem(run.chart!) : _ImageItem(run.image!),
+          );
+        } else {
+          if (group.any((r) => r.hasContent)) flush();
+          group = <DocRun>[];
+          items.add(
+            run.chart != null ? _ChartItem(run.chart!) : _ImageItem(run.image!),
+          );
+        }
       } else {
         group.add(run);
       }
@@ -893,13 +920,24 @@ class DocxPaginator {
     } else if (items.isEmpty) {
       flush(force: true); // an empty paragraph still takes a line
     }
-    return items;
+    return [...floats, ...items];
   }
 
   void _placeText(DocParagraph src, double left, double width) {
+    // (left and width are reassigned when a float narrows the text)
     var builtFor = _page.index + 1;
     var built = _textPara(src, pageNumber: builtFor);
     var para = built.para;
+    // Text wraps around the floats of the page (square) or moves below them.
+    var narrowL = 0.0, narrowW = 0.0;
+    if (_exclusions.isNotEmpty) {
+      final h0 = _measure(para, width).fold<double>(0, (a, v) => a + v);
+      final r = _avoid(left, width, h0);
+      narrowL = r.$1 - left;
+      narrowW = r.$2 - width;
+      left = r.$1;
+      width = r.$2;
+    }
     final measured = _measureWithNotes(para, width, built.refs);
     final heights = measured.$1;
     final lineNotes = measured.$2;
@@ -920,6 +958,8 @@ class DocxPaginator {
       if (k == 0) {
         if (_pageHasBody) {
           _advanceColumn();
+          narrowL = 0;
+          narrowW = 0;
           continue;
         }
         k = 1;
@@ -928,6 +968,8 @@ class DocxPaginator {
       // Orphan: do not leave a single first line at the bottom.
       if (i == 0 && k == 1 && n > 1 && _pageHasBody) {
         _advanceColumn();
+        narrowL = 0;
+        narrowW = 0;
         continue;
       }
       // Widow: do not leave a single last line on the next page.
@@ -944,7 +986,12 @@ class DocxPaginator {
       final whole = i == 0 && k == n;
       _flushAnchors();
       // The paragraph may continue in another column.
-      final box = ui.Rect.fromLTWH(_left, _y, _width, sum);
+      final box = ui.Rect.fromLTWH(
+        _left + narrowL,
+        _y,
+        math.max(24, _width + narrowW),
+        sum,
+      );
       _page.ops.add(
         TextOp(
           TextBlock(
@@ -968,7 +1015,11 @@ class DocxPaginator {
       }
       _y += sum;
       i += k;
-      if (i < n) _advanceColumn();
+      if (i < n) {
+        _advanceColumn();
+        narrowL = 0;
+        narrowW = 0;
+      }
     }
   }
 
@@ -978,6 +1029,17 @@ class DocxPaginator {
     if (h > maxH && maxH > 0) {
       w = w * maxH / h;
       h = maxH;
+    }
+    final f = img.float;
+    if (f != null) {
+      final r = _floatRect(f, w, h);
+      if (img.imagePath != null) {
+        _addFloatOp(ImageOp(image: ImageRef(img.imagePath!), dst: r), f);
+      } else {
+        _addFloatOp(FillRectOp(r, const ui.Color(0xFFE0E0E0)), f);
+      }
+      _exclude(r, f);
+      return;
     }
     _ensureSpace(h);
     final dst = ui.Rect.fromLTWH(x + img.offsetLeftPt, _y, w, h);
@@ -995,6 +1057,13 @@ class DocxPaginator {
 
   void _placeChart(DocChart chart, double x) {
     final h = math.min(chart.heightPt, _sec.contentHeightPt);
+    final f = chart.float;
+    if (f != null) {
+      final r = _floatRect(f, chart.widthPt, h);
+      _addFloatOp(ChartOp(chart.model, r), f);
+      _exclude(r, f);
+      return;
+    }
     _ensureSpace(h);
     _page.ops.add(
       ChartOp(
@@ -1010,6 +1079,172 @@ class DocxPaginator {
     _pageHasBody = true;
     if (chart.placement == DocImagePlacement.inline ||
         chart.wrap == DocWrapType.topBottom) {
+      _y += h;
+    }
+  }
+
+  // --- floating objects and text boxes -----------------------------------------
+
+  /// The page rectangle of a floating object of size [w] x [h].
+  ui.Rect _floatRect(DocFloat f, double w, double h) {
+    final (baseL, baseW) = switch (f.relH) {
+      DocRelFrom.page => (0.0, _sec.pageWidthPt),
+      DocRelFrom.margin => (_sec.contentLeftPt, _sec.contentWidthPt),
+      _ => (_left, _width),
+    };
+    var x = switch (f.alignH) {
+      DocFloatAlign.start => baseL,
+      DocFloatAlign.center => baseL + (baseW - w) / 2,
+      DocFloatAlign.end => baseL + baseW - w,
+      DocFloatAlign.none => baseL + f.offsetH,
+    };
+    final (baseT, baseH) = switch (f.relV) {
+      DocRelFrom.page => (0.0, _sec.pageHeightPt),
+      DocRelFrom.margin => (_sec.contentTopPt, _sec.contentHeightPt),
+      _ => (_paraTop, h),
+    };
+    var y = switch (f.alignV) {
+      DocFloatAlign.start => baseT,
+      DocFloatAlign.center => baseT + (baseH - h) / 2,
+      DocFloatAlign.end => baseT + baseH - h,
+      DocFloatAlign.none => baseT + f.offsetV,
+    };
+    x = x.clamp(0.0, math.max(0.0, _sec.pageWidthPt - w)).toDouble();
+    y = y.clamp(0.0, math.max(0.0, _sec.pageHeightPt - h)).toDouble();
+    return ui.Rect.fromLTWH(x, y, w, h);
+  }
+
+  /// Floats behind the text go under everything but the page background.
+  void _addFloatOp(DisplayOp op, DocFloat f) {
+    if (f.behindDoc) {
+      _page.ops.insert(1, op);
+    } else {
+      _page.ops.add(op);
+    }
+    _pageHasBody = true;
+  }
+
+  void _exclude(ui.Rect r, DocFloat f) {
+    if (f.wrap == DocWrapType.none || f.behindDoc) return;
+    _exclusions.add(_Exclusion(r, f));
+  }
+
+  /// Fits text of height [h] at [_y] around the floats: narrows it beside a
+  /// square-wrapped one, moves it below a top-and-bottom one. Returns the new
+  /// left and width.
+  (double, double) _avoid(double left, double width, double h) {
+    for (var pass = 0; pass < 8; pass++) {
+      var moved = false;
+      for (final e in _exclusions) {
+        final f = e.float;
+        final l = e.rect.left - f.distLeft;
+        final r = e.rect.right + f.distRight;
+        final t = e.rect.top - f.distTop;
+        final b = e.rect.bottom + f.distBottom;
+        if (_y >= b || _y + h <= t || r <= left || l >= left + width) {
+          continue;
+        }
+        if (f.wrap == DocWrapType.topBottom) {
+          _y = b;
+          moved = true;
+          continue;
+        }
+        final spaceLeft = l - left;
+        final spaceRight = left + width - r;
+        if (spaceLeft >= spaceRight && spaceLeft >= 36) {
+          width = spaceLeft;
+        } else if (spaceRight >= 36) {
+          left = r;
+          width = spaceRight;
+        } else {
+          _y = b;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return (left, width);
+  }
+
+  void _placeTextBox(DocTextBox box, double x) {
+    final f = box.float;
+    var w = box.widthPt, h = box.heightPt;
+    final maxH = _sec.contentHeightPt;
+    if (h > maxH && maxH > 0) h = maxH;
+    ui.Rect r;
+    if (f != null) {
+      r = _floatRect(f, w, h);
+    } else {
+      _ensureSpace(h);
+      w = math.min(w, _width);
+      r = ui.Rect.fromLTWH(x, _y, w, h);
+    }
+    final ops = <DisplayOp>[];
+    if (box.fill != null) ops.add(FillRectOp(r, box.fill!));
+    final lc = box.lineColor;
+    if (lc != null) {
+      final lw = math.max(0.5, box.lineWidthPt);
+      ops
+        ..add(FillRectOp(ui.Rect.fromLTWH(r.left, r.top, r.width, lw), lc))
+        ..add(
+          FillRectOp(ui.Rect.fromLTWH(r.left, r.bottom - lw, r.width, lw), lc),
+        )
+        ..add(FillRectOp(ui.Rect.fromLTWH(r.left, r.top, lw, r.height), lc))
+        ..add(
+          FillRectOp(ui.Rect.fromLTWH(r.right - lw, r.top, lw, r.height), lc),
+        );
+    }
+    final innerW = math.max(1.0, r.width - box.insetLeftPt - box.insetRightPt);
+    final innerH = math.max(1.0, r.height - box.insetTopPt - box.insetBottomPt);
+    final content = <DisplayOp>[];
+    var y = 0.0;
+    for (final b in box.blocks) {
+      if (b is DocParagraph) {
+        final res = _textPara(b, pageNumber: _page.index + 1);
+        final hh = _measure(res.para, innerW).fold<double>(0, (a, v) => a + v);
+        if (res.para.text.isNotEmpty) {
+          content.add(
+            TextOp(
+              TextBlock(paras: [res.para]),
+              ui.Rect.fromLTWH(0, y, innerW, hh),
+            ),
+          );
+        }
+        y += hh;
+      } else if (b is DocTable) {
+        final (tops, th) = _tableLocal(b, innerW, 1);
+        content.add(
+          GroupOp(
+            bounds: ui.Rect.fromLTWH(0, y, innerW, th),
+            children: tops,
+            transform: translationMatrix(0, y),
+          ),
+        );
+        y += th;
+      }
+    }
+    ops.add(
+      GroupOp(
+        bounds: r,
+        children: content,
+        transform: translationMatrix(
+          r.left + box.insetLeftPt,
+          r.top + box.insetTopPt,
+        ),
+        clip: ui.Rect.fromLTWH(0, 0, innerW, innerH),
+      ),
+    );
+    for (final op in ops) {
+      if (f != null) {
+        _addFloatOp(op, f);
+      } else {
+        _page.ops.add(op);
+      }
+    }
+    _pageHasBody = true;
+    if (f != null) {
+      _exclude(r, f);
+    } else {
       _y += h;
     }
   }
@@ -1688,4 +1923,16 @@ class _PageBreakItem extends _Item {
 
 class _ColumnBreakItem extends _Item {
   const _ColumnBreakItem();
+}
+
+class _TextBoxItem extends _Item {
+  const _TextBoxItem(this.box);
+  final DocTextBox box;
+}
+
+/// A floating object text must go around.
+class _Exclusion {
+  const _Exclusion(this.rect, this.float);
+  final ui.Rect rect;
+  final DocFloat float;
 }

@@ -626,6 +626,18 @@ class DocxParser {
               : DocBreakKind.line;
           out.add(DocRun(brKind: kind, style: style));
         } else if (local == 'drawing') {
+          final box = _parseTextBox(
+            child,
+            sheet,
+            media,
+            warnings,
+            package,
+            partPath,
+          );
+          if (box != null) {
+            out.add(DocRun(textBox: box, style: style));
+            continue;
+          }
           final chart = _parseChartDrawing(child, warnings, package, partPath);
           if (chart != null) {
             out.add(DocRun(chart: chart, style: style));
@@ -703,6 +715,7 @@ class DocxParser {
 
   bool _isSupportedDrawing(XmlElement drawing, Map<String, String> media) {
     for (final el in drawing.descendants.whereType<XmlElement>()) {
+      if (el.name.local == 'txbxContent') return true;
       if (el.name.local == 'blip') {
         final embed = docxAttr(el, 'embed');
         if (embed != null && media.containsKey(embed)) return true;
@@ -1096,6 +1109,9 @@ class DocxParser {
         wrap: wrap,
         offsetLeftPt: offsetL,
         offsetTopPt: offsetT,
+        float: placement == DocImagePlacement.anchor
+            ? _parseFloat(container)
+            : null,
       );
     } on ResourceLimitError {
       rethrow;
@@ -1191,7 +1207,171 @@ class DocxParser {
       wrap: wrap,
       offsetLeftPt: offsetL,
       offsetTopPt: offsetT,
+      behindDoc: docxAttr(container, 'behindDoc') == '1',
+      float: placement == DocImagePlacement.anchor
+          ? _parseFloat(container)
+          : null,
     );
+  }
+
+  /// `wp:anchor`: position (relativeFrom, offset or alignment), wrap and
+  /// distances from text.
+  DocFloat _parseFloat(XmlElement anchor) {
+    DocRelFrom rel(String? v, DocRelFrom fallback) => switch (v) {
+      'page' => DocRelFrom.page,
+      'margin' ||
+      'leftMargin' ||
+      'rightMargin' ||
+      'topMargin' ||
+      'bottomMargin' ||
+      'insideMargin' ||
+      'outsideMargin' => DocRelFrom.margin,
+      'column' || 'character' => DocRelFrom.column,
+      'paragraph' || 'line' => DocRelFrom.paragraph,
+      _ => fallback,
+    };
+    DocFloatAlign align(String? v) => switch (v) {
+      'left' || 'top' || 'inside' => DocFloatAlign.start,
+      'center' => DocFloatAlign.center,
+      'right' || 'bottom' || 'outside' => DocFloatAlign.end,
+      _ => DocFloatAlign.none,
+    };
+    double emu(String? v) {
+      final n = int.tryParse(v ?? '');
+      return n == null ? 0 : emuToPt(n);
+    }
+
+    final h = docxChild(anchor, 'positionH');
+    final v = docxChild(anchor, 'positionV');
+    var wrap = DocWrapType.none;
+    for (final c in anchor.childElements) {
+      switch (c.name.local) {
+        case 'wrapSquare' || 'wrapTight' || 'wrapThrough':
+          wrap = DocWrapType.square;
+        case 'wrapTopAndBottom':
+          wrap = DocWrapType.topBottom;
+      }
+    }
+    double dist(String name, double d) {
+      final raw = docxAttr(anchor, name);
+      return raw == null ? d : emu(raw);
+    }
+
+    return DocFloat(
+      relH: rel(docxAttr(h, 'relativeFrom'), DocRelFrom.column),
+      offsetH: emu(h == null ? null : docxChild(h, 'posOffset')?.innerText),
+      alignH: align(h == null ? null : docxChild(h, 'align')?.innerText),
+      relV: rel(docxAttr(v, 'relativeFrom'), DocRelFrom.paragraph),
+      offsetV: emu(v == null ? null : docxChild(v, 'posOffset')?.innerText),
+      alignV: align(v == null ? null : docxChild(v, 'align')?.innerText),
+      wrap: wrap,
+      behindDoc: docxAttr(anchor, 'behindDoc') == '1',
+      distLeft: dist('distL', 9),
+      distRight: dist('distR', 9),
+      distTop: dist('distT', 0),
+      distBottom: dist('distB', 0),
+    );
+  }
+
+  /// A DrawingML text box (`wps:txbx` / `w:txbxContent`) in a `w:drawing`.
+  DocTextBox? _parseTextBox(
+    XmlElement drawing,
+    DocxStyleSheet sheet,
+    Map<String, String> media,
+    List<String> warnings,
+    PackageReader package,
+    String partPath,
+  ) {
+    XmlElement? content;
+    XmlElement? container;
+    var anchored = false;
+    for (final el in drawing.descendants.whereType<XmlElement>()) {
+      switch (el.name.local) {
+        case 'inline':
+          container ??= el;
+        case 'anchor':
+          container ??= el;
+          anchored = true;
+        case 'txbxContent':
+          content ??= el;
+      }
+    }
+    if (content == null || container == null) return null;
+    var w = 100.0, hgt = 50.0;
+    for (final e in container.childElements) {
+      if (e.name.local == 'extent') {
+        final cx = docxIntAttr(e, 'cx');
+        final cy = docxIntAttr(e, 'cy');
+        if (cx != null) w = emuToPt(cx);
+        if (cy != null) hgt = emuToPt(cy);
+      }
+    }
+    final blocks = <DocBodyBlock>[];
+    for (final c in content.childElements) {
+      if (c.name.local == 'p') {
+        blocks.add(
+          _parseParagraph(c, sheet, media, warnings, package, partPath),
+        );
+      } else if (c.name.local == 'tbl') {
+        blocks.add(_parseTable(c, sheet, media, warnings, package, partPath));
+      }
+    }
+    Color? fill;
+    Color? line;
+    var lineW = 0.75;
+    for (final sp in container.descendants.whereType<XmlElement>()) {
+      if (sp.name.local != 'spPr') continue;
+      for (final c in sp.childElements) {
+        if (c.name.local == 'solidFill') {
+          fill = _solid(c, sheet);
+        } else if (c.name.local == 'ln') {
+          final lw = docxIntAttr(c, 'w');
+          if (lw != null) lineW = emuToPt(lw);
+          final lf = docxChild(c, 'solidFill');
+          if (lf != null) line = _solid(lf, sheet);
+          if (docxChild(c, 'noFill') != null) line = null;
+        }
+      }
+      break;
+    }
+    double inset(XmlElement? bp, String name, double d) {
+      final v = int.tryParse(docxAttr(bp, name) ?? '');
+      return v == null ? d : emuToPt(v);
+    }
+
+    XmlElement? bodyPr;
+    for (final el in container.descendants.whereType<XmlElement>()) {
+      if (el.name.local == 'bodyPr') {
+        bodyPr = el;
+        break;
+      }
+    }
+    return DocTextBox(
+      widthPt: w,
+      heightPt: hgt,
+      blocks: blocks,
+      float: anchored ? _parseFloat(container) : null,
+      fill: fill,
+      lineColor: line,
+      lineWidthPt: lineW,
+      insetLeftPt: inset(bodyPr, 'lIns', 7.2),
+      insetTopPt: inset(bodyPr, 'tIns', 3.6),
+      insetRightPt: inset(bodyPr, 'rIns', 7.2),
+      insetBottomPt: inset(bodyPr, 'bIns', 3.6),
+    );
+  }
+
+  Color? _solid(XmlElement fill, DocxStyleSheet sheet) {
+    for (final c in fill.childElements) {
+      final attrs = {for (final a in c.attributes) a.name.local: a.value};
+      if (c.name.local == 'srgbClr' || c.name.local == 'schemeClr') {
+        return sheet.colorResolver.resolveColorElement(
+          attrs,
+          docxColorChildren(c),
+        );
+      }
+    }
+    return null;
   }
 
   String _resolveFieldText(String instr, String fallback) {

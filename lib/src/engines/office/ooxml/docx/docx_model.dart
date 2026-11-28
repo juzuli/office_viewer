@@ -400,6 +400,7 @@ class DocRun {
     this.link,
     this.footnoteId,
     this.endnoteId,
+    this.textBox,
   });
 
   final String text;
@@ -420,6 +421,9 @@ class DocRun {
   final String? footnoteId;
   final String? endnoteId;
 
+  /// A text box (`wps:txbx`) drawn at this point.
+  final DocTextBox? textBox;
+
   DocRun withLink(String? target) => DocRun(
     text: text,
     style: style,
@@ -431,9 +435,11 @@ class DocRun {
     link: target,
     footnoteId: footnoteId,
     endnoteId: endnoteId,
+    textBox: textBox,
   );
 
   bool get hasContent =>
+      textBox != null ||
       footnoteId != null ||
       endnoteId != null ||
       text.isNotEmpty ||
@@ -465,11 +471,15 @@ class DocImage {
     this.offsetLeftPt = 0,
     this.offsetTopPt = 0,
     this.behindDoc = false,
+    this.float,
   });
 
   final DocImagePlacement placement;
   final double widthPt;
   final double heightPt;
+
+  /// Where an anchored image sits and how text wraps it.
+  final DocFloat? float;
 
   /// The image part path inside the package, or null when it is missing.
   final String? imagePath;
@@ -489,11 +499,13 @@ class DocChart {
     this.wrap = DocWrapType.none,
     this.offsetLeftPt = 0,
     this.offsetTopPt = 0,
+    this.float,
   });
 
   final DocImagePlacement placement;
   final double widthPt;
   final double heightPt;
+  final DocFloat? float;
 
   /// The chart, parsed once.
   final ChartModel model;
@@ -503,3 +515,72 @@ class DocChart {
 }
 
 enum DocWrapType { none, square, topBottom }
+
+/// What an anchored object's position is measured from.
+enum DocRelFrom { page, margin, column, paragraph }
+
+/// `wp:align` of an anchored object.
+enum DocFloatAlign { none, start, center, end }
+
+/// `wp:anchor`: position, wrap and spacing of a floating object. `wrapTight`
+/// and `wrapThrough` are read as [DocWrapType.square].
+class DocFloat {
+  const DocFloat({
+    this.relH = DocRelFrom.column,
+    this.offsetH = 0,
+    this.alignH = DocFloatAlign.none,
+    this.relV = DocRelFrom.paragraph,
+    this.offsetV = 0,
+    this.alignV = DocFloatAlign.none,
+    this.wrap = DocWrapType.none,
+    this.behindDoc = false,
+    this.distLeft = 9,
+    this.distRight = 9,
+    this.distTop = 0,
+    this.distBottom = 0,
+  });
+
+  final DocRelFrom relH;
+  final double offsetH;
+  final DocFloatAlign alignH;
+  final DocRelFrom relV;
+  final double offsetV;
+  final DocFloatAlign alignV;
+  final DocWrapType wrap;
+  final bool behindDoc;
+  final double distLeft;
+  final double distRight;
+  final double distTop;
+  final double distBottom;
+}
+
+/// A text box: a rectangle (optionally filled and outlined) holding blocks.
+class DocTextBox {
+  const DocTextBox({
+    required this.widthPt,
+    required this.heightPt,
+    required this.blocks,
+    this.float,
+    this.fill,
+    this.lineColor,
+    this.lineWidthPt = 0.75,
+    this.insetLeftPt = 7.2,
+    this.insetTopPt = 3.6,
+    this.insetRightPt = 7.2,
+    this.insetBottomPt = 3.6,
+  });
+
+  final double widthPt;
+  final double heightPt;
+  final List<DocBodyBlock> blocks;
+
+  /// Null for an inline text box.
+  final DocFloat? float;
+  final Color? fill;
+  final Color? lineColor;
+  final double lineWidthPt;
+  final double insetLeftPt;
+  final double insetTopPt;
+  final double insetRightPt;
+  final double insetBottomPt;
+}
