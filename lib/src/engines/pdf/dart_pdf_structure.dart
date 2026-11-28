@@ -129,6 +129,9 @@ final class _DartPdfStructure extends PdfStructure {
   bool get isEncrypted => _info.isEncrypted;
 
   @override
+  bool get wasRepaired => _info.wasRepaired;
+
+  @override
   bool get canCopyText => _info.canCopyText;
 
   @override

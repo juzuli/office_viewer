@@ -47,7 +47,11 @@ import 'pdf_structure.dart';
 ///   passwords exist the password is passed on; should the OS then disagree
 ///   with the Dart verifier the rewrite is tried as well.
 /// * A file the backend rejects as corrupt that the Dart layer could repair
-///   and parse is opened from the rewritten copy.
+///   and parse is opened from the rewritten copy. On a renderer without
+///   password support (old Android) a file whose cross-reference table the
+///   Dart layer had to rebuild goes to the rewrite first, and the native open
+///   waits for the Dart verdict: a failed open there can corrupt PDFium for
+///   the rest of the process.
 /// * Page counts are cross-checked: the backend's count rules rendering, and
 ///   text and links are switched off for pages the Dart page tree does not
 ///   match (a different count, or a different page size).
@@ -178,7 +182,12 @@ class PdfEngine extends OfficeEngine {
         ? false
         : await session.looksEncrypted;
     options.cancel.throwIfCancelled();
-    final speculative = session != null && !encryptedLooking
+    // Not on a renderer without password support (Android before 11): there a
+    // constructor that fails on a damaged file corrupts PDFium for the rest of
+    // the process, so a file the Dart layer could repair must never be offered
+    // to it first.
+    final speculative =
+        session != null && !encryptedLooking && caps.supportsNativePassword
         ? nativeOpen()
         : null;
     speculative?.ignore();
@@ -207,8 +216,13 @@ class PdfEngine extends OfficeEngine {
     }
 
     final dartOk = structure != null;
+    // Without native password support the Dart layer's rewrite is the way in
+    // for encrypted files, and also for files whose cross-reference table it
+    // had to rebuild (the old renderer may choke on those).
     final preferRewrite =
-        dartOk && structure.isEncrypted && !caps.supportsNativePassword;
+        dartOk &&
+        (structure.isEncrypted || structure.wasRepaired) &&
+        !caps.supportsNativePassword;
 
     PdfOpenedDocument? opened;
     PdfBackendException? nativeError;
@@ -234,9 +248,12 @@ class PdfEngine extends OfficeEngine {
           null,
         );
       } else if (dartOk &&
-          (_isPasswordError(e) || e.code == PdfBackendErrorCode.corrupt)) {
+          (_isPasswordError(e) ||
+              (e.code == PdfBackendErrorCode.corrupt &&
+                  caps.supportsNativePassword))) {
         // The OS disagrees with the Dart verifier, or cannot read a file the
-        // Dart layer could: hand it a clean rewrite.
+        // Dart layer could: hand it a clean rewrite. (Not after a failed open
+        // on a renderer without password support: see above.)
         opened = await _openRewritten(
           backend,
           structure,

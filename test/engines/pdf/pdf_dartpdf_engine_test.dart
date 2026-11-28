@@ -292,24 +292,33 @@ void main() {
   });
 
   group('a damaged file the OS cannot open', () {
-    for (final f in const [
-      'synth_repair_truncated.pdf',
-      'synth_repair_bad_startxref.pdf',
-    ]) {
-      test('$f: opened from the Dart rewrite', () async {
-        final doc = DartPdfDocument.open(readCorpus(f));
-        final backend = FakePdfBackend(pageSizes: doc.pageSizes);
-        // The OS accepts only a file with a sane tail: the rewrite.
-        backend.openFilter = (bytes, path, password) =>
-            path != null ||
-                (bytes != null && bytes.length == readCorpus(f).length)
-            ? const PdfBackendException(PdfBackendErrorCode.corrupt, 'xref')
-            : null;
-        final h = await _open(backend, f);
-        expect(backend.opens, hasLength(2));
-        expect(h.parts, hasLength(doc.pageCount));
-        expect(h.hasStructure, isTrue);
-      });
+    for (final nativePassword in [true, false]) {
+      for (final f in const [
+        'synth_repair_truncated.pdf',
+        'synth_repair_bad_startxref.pdf',
+      ]) {
+        final renderer = nativePassword ? 'modern renderer' : 'old renderer';
+        test('$f: opened from the Dart rewrite ($renderer)', () async {
+          final doc = DartPdfDocument.open(readCorpus(f));
+          expect(doc.wasRepaired, isTrue);
+          final backend = FakePdfBackend(
+            supportsNativePassword: nativePassword,
+            pageSizes: doc.pageSizes,
+          );
+          // The OS accepts only a file with a sane tail: the rewrite.
+          backend.openFilter = (bytes, path, password) =>
+              path != null ||
+                  (bytes != null && bytes.length == readCorpus(f).length)
+              ? const PdfBackendException(PdfBackendErrorCode.corrupt, 'xref')
+              : null;
+          final h = await _open(backend, f);
+          // A modern renderer is tried first and rescued; an old one, where
+          // a failed open corrupts PDFium, never sees the original.
+          expect(backend.opens, hasLength(nativePassword ? 2 : 1));
+          expect(h.parts, hasLength(doc.pageCount));
+          expect(h.hasStructure, isTrue);
+        });
+      }
     }
   });
 

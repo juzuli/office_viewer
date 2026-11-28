@@ -96,6 +96,9 @@ abstract class PdfStructure {
   /// Whether the file is encrypted.
   bool get isEncrypted => false;
 
+  /// Whether the cross-reference table had to be rebuilt by scanning.
+  bool get wasRepaired => false;
+
   /// False when the file's permissions forbid copying text.
   bool get canCopyText => true;
 

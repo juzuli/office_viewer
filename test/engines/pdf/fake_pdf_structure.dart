@@ -67,6 +67,7 @@ class FakePdfStructure extends PdfStructure {
     this.sizes = const [Size(612, 792), Size(792, 612), Size(100, 200)],
     this.pageLabels = const ['i', 'ii', 'iii'],
     this.encrypted = false,
+    this.repaired = false,
     this.copyAllowed = true,
     this.plain,
     this.rewriteError,
@@ -75,6 +76,7 @@ class FakePdfStructure extends PdfStructure {
   final List<Size> sizes;
   final List<String> pageLabels;
   final bool encrypted;
+  final bool repaired;
   final bool copyAllowed;
 
   /// What [decryptedBytes] returns.
@@ -103,6 +105,9 @@ class FakePdfStructure extends PdfStructure {
 
   @override
   bool get isEncrypted => encrypted;
+
+  @override
+  bool get wasRepaired => repaired;
 
   @override
   bool get canCopyText => copyAllowed;

@@ -627,20 +627,24 @@ void main() {
       ]) {
         final bytes = await _asset(f);
         final pw = _userPasswords[f];
+        // Where the OS cannot unlock the file only the Dart path opens it.
+        final nativeOk = pw == null || _caps.supportsNativePassword;
         // Warm the process once.
-        await (await _open(_engine(dart: false), bytes, password: pw)).close();
+        await (await _open(_engine(), bytes, password: pw)).close();
 
         double timeOpen(Stopwatch sw) => sw.elapsedMicroseconds / 1000;
         final noDart = <double>[];
         final withDart = <double>[];
         for (var i = 0; i < 5; i++) {
           var sw = Stopwatch()..start();
-          final a = await _engine(dart: false).open(
-            DocumentSource.bytes(bytes),
-            options: OpenOptions(password: pw),
-          );
-          noDart.add(timeOpen(sw));
-          await a.close();
+          if (nativeOk) {
+            final a = await _engine(dart: false).open(
+              DocumentSource.bytes(bytes),
+              options: OpenOptions(password: pw),
+            );
+            noDart.add(timeOpen(sw));
+            await a.close();
+          }
           sw = Stopwatch()..start();
           final b = await _engine().open(
             DocumentSource.bytes(bytes),
@@ -651,6 +655,7 @@ void main() {
         }
         noDart.sort();
         withDart.sort();
+        final nativeOnly = nativeOk ? noDart[2].toStringAsFixed(1) : 'n/a';
         final h = await _open(_engine(), bytes, password: pw);
         final sw = Stopwatch()..start();
         await h.loadText(0);
@@ -662,7 +667,7 @@ void main() {
         final midText = timeOpen(sw);
         _log(
           'PDFDART timing $f pages=${h.parts.length} '
-          'open_native_only_ms=${noDart[2].toStringAsFixed(1)} '
+          'open_native_only_ms=$nativeOnly '
           'open_with_dart_ms=${withDart[2].toStringAsFixed(1)} '
           'first_text_ms=${firstText.toStringAsFixed(1)} '
           'mid_page_text_ms=${midText.toStringAsFixed(1)}',

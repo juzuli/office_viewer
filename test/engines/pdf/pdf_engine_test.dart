@@ -562,6 +562,8 @@ void main() {
 
     PdfEngine engineWith(FakePdfStructureProvider p) =>
         PdfEngine(backend: backend, structure: p);
+    FakePdfStructureProvider provider(FakePdfStructure s) =>
+        FakePdfStructureProvider(structure: s);
 
     test('an encrypted file is opened from the rewrite', () async {
       final structure = FakePdfStructure(encrypted: true);
@@ -623,15 +625,66 @@ void main() {
       expect(backend.opens.single.path, _plain);
     });
 
-    test('the probe said plain but it is encrypted: rewrite then', () async {
-      // The speculative native open fails with "needs a password".
+    test('no native open before the Dart verdict on an old renderer', () async {
+      // A constructor that fails on a damaged file corrupts PDFium on these
+      // devices, so even a plain-looking file waits for the parse.
+      backend.userPassword = null;
+      final gate = Completer<void>();
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(),
+        gate: gate.future,
+      );
+      final opening = engineWith(provider).open(_file);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(backend.opens, isEmpty);
+      gate.complete();
+      final h = await opening;
+      addTearDown(h.close);
+      expect(backend.opens, hasLength(1));
+      expect(backend.opens.single.path, _plain);
+    });
+
+    test('the probe said plain but it is encrypted: rewrite', () async {
       final structure = FakePdfStructure(encrypted: true);
-      final h = await engineWith(FakePdfStructureProvider(structure: structure))
+      final h = await engineWith(provider(structure))
           .open(_file, options: const OpenOptions(password: 'open-sesame'));
       addTearDown(h.close);
       expect(structure.rewrites, 1);
-      expect(backend.opens, hasLength(2));
+      expect(backend.opens, hasLength(1));
       expect(backend.openDocs, hasLength(1));
+    });
+
+    test('a repaired file goes to the rewrite first', () async {
+      backend.userPassword = null;
+      final structure = FakePdfStructure(repaired: true);
+      final h = await engineWith(provider(structure)).open(_file);
+      addTearDown(h.close);
+      expect(structure.rewrites, 1);
+      expect(backend.opens, hasLength(1));
+      expect(backend.opens.single.path, isNull); // never the original
+    });
+
+    test('no rescue after a failed native open', () async {
+      backend.userPassword = null;
+      backend.openError = const PdfBackendException(
+        PdfBackendErrorCode.corrupt,
+        'bad',
+      );
+      final structure = FakePdfStructure();
+      await expectLater(
+        engineWith(provider(structure)).open(_file),
+        throwsA(isA<CorruptDocumentError>()),
+      );
+      expect(structure.rewrites, 0);
+      expect(backend.opens, hasLength(1));
+    });
+
+    test('an unpacked file the OS accepts is not rewritten', () async {
+      backend.userPassword = null;
+      final structure = FakePdfStructure();
+      final h = await engineWith(provider(structure)).open(_file);
+      addTearDown(h.close);
+      expect(structure.rewrites, 0);
     });
   });
 
