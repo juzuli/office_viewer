@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../controller/load_status.dart';
+import '../strings.dart';
 
 /// An inline password prompt: the default `passwordBuilder` of
 /// `OfficeDocumentView`. Shows an error after a wrong password and disables
@@ -11,6 +12,7 @@ class OfficePasswordPrompt extends StatefulWidget {
     required this.needed,
     required this.onUnlock,
     this.onCancel,
+    this.strings = const OfficeViewerStrings(),
   });
 
   /// The status that asked for the password.
@@ -21,6 +23,9 @@ class OfficePasswordPrompt extends StatefulWidget {
 
   /// Called when the user gives up. When null no cancel button is shown.
   final VoidCallback? onCancel;
+
+  /// The texts shown.
+  final OfficeViewerStrings strings;
 
   @override
   State<OfficePasswordPrompt> createState() => _OfficePasswordPromptState();
@@ -68,7 +73,7 @@ class _OfficePasswordPromptState extends State<OfficePasswordPrompt> {
               ),
               const SizedBox(height: 12),
               Text(
-                'This document is password protected',
+                widget.strings.passwordTitle,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium,
               ),
@@ -79,11 +84,9 @@ class _OfficePasswordPromptState extends State<OfficePasswordPrompt> {
                 autofocus: true,
                 enabled: !_busy,
                 decoration: InputDecoration(
-                  labelText: 'Password',
+                  labelText: widget.strings.passwordLabel,
                   border: const OutlineInputBorder(),
-                  errorText: failed
-                      ? 'That password did not work. Try again.'
-                      : null,
+                  errorText: failed ? widget.strings.passwordWrong : null,
                 ),
                 onSubmitted: (_) => _submit(),
               ),
@@ -94,12 +97,12 @@ class _OfficePasswordPromptState extends State<OfficePasswordPrompt> {
                   if (widget.onCancel != null)
                     TextButton(
                       onPressed: _busy ? null : widget.onCancel,
-                      child: const Text('Cancel'),
+                      child: Text(widget.strings.cancel),
                     ),
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
-                    child: const Text('Open'),
+                    child: Text(widget.strings.open),
                   ),
                 ],
               ),

@@ -111,11 +111,12 @@ class PartSnapPolicy {
       final frac = _pageFraction(layout, centre);
       var target = frac.round();
       if (fling) {
-        target = forward ? (frac - 1e-3).ceil() : (frac + 1e-3).floor();
-        // A fling in the direction of travel must move on from the part the
-        // view mostly shows.
-        if (forward && target <= p && frac > p) target = p + 1;
-        if (!forward && target >= p && frac < p) target = p - 1;
+        // Like a pager: a fling adds half a part in its direction, so it
+        // moves on from the part the view mostly shows.
+        final near = frac.round();
+        target = (frac - near).abs() < 1e-6
+            ? near + (forward ? 1 : -1)
+            : (frac + (forward ? 0.5 : -0.5)).round();
       }
       return snap(target.clamp(0, last), fromEnd: !forward && fling);
     }
@@ -156,10 +157,11 @@ class PartSnapPolicy {
     double c(int i) => layout.mainStart(i) + layout.mainLength(i) / 2;
     if (centre <= c(0)) return 0;
     if (centre >= c(n - 1)) return (n - 1).toDouble();
-    final i = (layout.partAtMain(centre) ?? 0).clamp(0, n - 2);
+    var i = layout.partAtMain(centre) ?? 0;
+    if (centre < c(i)) i--;
+    i = i.clamp(0, n - 2);
     final a = c(i);
     final b = c(i + 1);
-    if (centre < a) return i.toDouble();
     return i + (centre - a) / (b - a);
   }
 
