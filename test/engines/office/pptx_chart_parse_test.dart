@@ -34,7 +34,7 @@ void main() {
     expect(texts.contains('Product A'), isTrue);
     expect(texts.contains('Product B'), isTrue);
     expect(texts.any((t) => t.contains('no cached')), isFalse);
-    // Data labels present (one of the known values).
-    expect(texts.contains('19.2') || texts.contains('26.1'), isTrue);
+    // The chart does not enable data labels: none are painted.
+    expect(texts.contains('19.2') || texts.contains('26.1'), isFalse);
   });
 }

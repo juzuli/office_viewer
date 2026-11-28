@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -150,7 +152,7 @@ class RenderTileLayer extends RenderBox {
     final parts = _viewport.parts;
     if (range != null) {
       for (var i = range.$1; i <= range.$2 && i < parts.length; i++) {
-        _paintPart(canvas, t, visible, i, parts[i], layout.partRect(i));
+        _paintPart(canvas, geo, visible, i, parts[i], layout.partRect(i));
       }
     }
     final ghost = layout.pendingRect;
@@ -190,20 +192,17 @@ class RenderTileLayer extends RenderBox {
 
   void _paintPart(
     Canvas canvas,
-    ViewportTransform t,
+    DocumentGeometry geo,
     Rect visibleDoc,
     int index,
     PartInfo part,
     Rect partDoc,
   ) {
+    final t = geo.transform;
     final raw = t.docRectToViewport(partDoc);
     final dest = _snapRect(raw);
     _paintDecoration(canvas, dest);
     final scale = t.scale;
-    double x(double pt) => _snap(raw.left + pt * scale);
-    double y(double pt) => _snap(raw.top + pt * scale);
-    Rect map(Rect r) =>
-        Rect.fromLTRB(x(r.left), y(r.top), x(r.right), y(r.bottom));
 
     canvas.save();
     canvas.clipRect(dest);
@@ -228,15 +227,21 @@ class RenderTileLayer extends RenderBox {
     // Tiles of the current level.
     final level = _pipeline.levelFor(part.kind);
     final grid = TileGrid(part.size, level);
+    final grids = <int, TileGrid>{level: grid};
     final visInPart = visibleDoc.intersect(partDoc).shift(-partDoc.topLeft);
-    final r = grid.range(visInPart);
-    if (r != null) {
-      final grids = <int, TileGrid>{level: grid};
+    // [shift] moves a part-points region to where it is drawn (pinned bands).
+    void paintRegion(Rect region, Offset shift, {required bool hasBase}) {
+      double x(double pt) => _snap(raw.left + (pt + shift.dx) * scale);
+      double y(double pt) => _snap(raw.top + (pt + shift.dy) * scale);
+      Rect map(Rect r) =>
+          Rect.fromLTRB(x(r.left), y(r.top), x(r.right), y(r.bottom));
+      final r = grid.range(region);
+      if (r == null) return;
       final tilePaint = Paint()..filterQuality = FilterQuality.medium;
       for (var row = r.$3; row <= r.$4; row++) {
         for (var col = r.$1; col <= r.$2; col++) {
-          final region = grid.tileRect(col, row);
-          if (region.isEmpty) continue;
+          final tileRegion = grid.tileRect(col, row);
+          if (tileRegion.isEmpty) continue;
           debugVisibleSlots++;
           final key = TileKey(
             docId: _pipeline.caches.docId,
@@ -247,7 +252,7 @@ class RenderTileLayer extends RenderBox {
             row: row,
           );
           final image = _pipeline.tiles.get(key);
-          final target = map(region);
+          final target = map(tileRegion);
           if (image != null) {
             debugExactSlots++;
             canvas.drawImageRect(
@@ -268,14 +273,65 @@ class RenderTileLayer extends RenderBox {
             part,
             index,
             level,
-            region,
+            tileRegion,
             grids,
             map,
             tilePaint,
           );
-          if (!covered && base == null) debugUncoveredSlots++;
+          if (!covered && !hasBase) debugUncoveredSlots++;
           if (_pipeline.hasFailed(key)) _paintHatch(canvas, target);
         }
+      }
+    }
+
+    paintRegion(visInPart, Offset.zero, hasBase: base != null);
+
+    // Pinned bands (frozen panes): drawn over the scrolled content at their
+    // pinned place, from their own tiles.
+    final shift = geo.stickyShift(index);
+    if (shift != Offset.zero) {
+      final ext = geo.stickyExtent(index);
+      final sr = ext.rows, sc = ext.cols;
+      void band(Rect region, Offset by) {
+        if (region.width <= 0 || region.height <= 0) return;
+        final target = _snapRect(
+          t.docRectToViewport(region.shift(by).shift(partDoc.topLeft)),
+        );
+        canvas.save();
+        canvas.clipRect(target.intersect(dest));
+        canvas.drawRect(target, Paint()..color = _decoration.pageColor);
+        paintRegion(region, by, hasBase: false);
+        canvas.restore();
+      }
+
+      final visLeft = math.max(visInPart.left, sc);
+      final visTop = math.max(visInPart.top, sr);
+      if (shift.dy > 0 && sr > 0) {
+        band(
+          Rect.fromLTRB(visLeft, 0, visInPart.right, sr),
+          Offset(0, shift.dy),
+        );
+      }
+      if (shift.dx > 0 && sc > 0) {
+        band(
+          Rect.fromLTRB(0, visTop, sc, visInPart.bottom),
+          Offset(shift.dx, 0),
+        );
+      }
+      if (sr > 0 && sc > 0) {
+        band(Rect.fromLTRB(0, 0, sc, sr), shift);
+      }
+      // A thin edge where content slides under a band.
+      final edge = Paint()
+        ..color = const Color(0x66000000)
+        ..strokeWidth = 1;
+      if (shift.dy > 0 && sr > 0) {
+        final yy = _snap(raw.top + (sr + shift.dy) * scale) + 0.5;
+        canvas.drawLine(Offset(dest.left, yy), Offset(dest.right, yy), edge);
+      }
+      if (shift.dx > 0 && sc > 0) {
+        final xx = _snap(raw.left + (sc + shift.dx) * scale) + 0.5;
+        canvas.drawLine(Offset(xx, dest.top), Offset(xx, dest.bottom), edge);
       }
     }
     canvas.restore();

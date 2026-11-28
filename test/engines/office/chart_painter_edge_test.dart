@@ -25,6 +25,7 @@ void main() {
           <c:pt idx="1"><c:v>20</c:v></c:pt>
         </c:numCache></c:numRef></c:val>
       </c:ser>
+      <c:dLbls><c:showVal val="1"/></c:dLbls>
       <c:axId val="1"/><c:axId val="2"/>
     </c:barChart>
     <c:catAx><c:axId val="1"/></c:catAx>
@@ -41,10 +42,11 @@ void main() {
     expect(texts.contains('B'), isTrue);
     expect(texts.contains('C'), isTrue);
     // Data labels in category order after idx sorting.
+    // (Once as data labels, in category order; the axis ticks come first.)
     final labels = texts
         .where((t) => t == '10' || t == '20' || t == '30')
         .toList();
-    expect(labels, ['10', '20', '30']);
+    expect(labels.sublist(labels.length - 3), ['10', '20', '30']);
   });
 
   test('legendPos r places legend to the right of the plot', () {

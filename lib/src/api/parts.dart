@@ -16,6 +16,8 @@ final class PartInfo {
     this.name,
     this.label,
     this.revision = 0,
+    this.stickyRows = 0,
+    this.stickyCols = 0,
   });
 
   /// Zero-based position in [OfficeDocumentHandle.parts].
@@ -39,6 +41,19 @@ final class PartInfo {
   /// carry it so stale tiles are never reused.
   final int revision;
 
+  /// Height in part points of the band at the top of the part that stays
+  /// pinned to the top of the viewport while the part is scrolled vertically
+  /// (frozen rows of a sheet). 0 = nothing is pinned.
+  ///
+  /// The viewer only pins it while it is small enough to leave room to scroll:
+  /// a band taller than 60% of the viewport is shown unpinned.
+  final double stickyRows;
+
+  /// Width in part points of the band at the left of the part that stays
+  /// pinned to the left of the viewport while the part is scrolled
+  /// horizontally (frozen columns of a sheet). 0 = nothing is pinned.
+  final double stickyCols;
+
   @override
   bool operator ==(Object other) =>
       other is PartInfo &&
@@ -47,10 +62,21 @@ final class PartInfo {
       other.size == size &&
       other.name == name &&
       other.label == label &&
-      other.revision == revision;
+      other.revision == revision &&
+      other.stickyRows == stickyRows &&
+      other.stickyCols == stickyCols;
 
   @override
-  int get hashCode => Object.hash(index, kind, size, name, label, revision);
+  int get hashCode => Object.hash(
+    index,
+    kind,
+    size,
+    name,
+    label,
+    revision,
+    stickyRows,
+    stickyCols,
+  );
 
   @override
   String toString() => 'PartInfo($index, ${kind.name}, $size)';

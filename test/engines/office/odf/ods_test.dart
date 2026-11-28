@@ -108,6 +108,38 @@ void main() {
       expect(b.vAlign, XlsxVerticalAlign.center);
     });
 
+    test('rotation, shrink-to-fit and line styles of borders', () {
+      final wb = _convert(
+        _ods(
+          '<table:table table:name="S">$_cols<table:table-row>'
+          '<table:table-cell table:style-name="Rot" office:value-type="string"><text:p>r</text:p></table:table-cell>'
+          '<table:table-cell table:style-name="Down" office:value-type="string"><text:p>d</text:p></table:table-cell>'
+          '<table:table-cell table:style-name="Lines" office:value-type="string"><text:p>l</text:p></table:table-cell>'
+          '</table:table-row></table:table>',
+          automatic:
+              '$_auto'
+              '<style:style style:name="Rot" style:family="table-cell">'
+              '<style:table-cell-properties style:rotation-angle="90" style:shrink-to-fit="true"/></style:style>'
+              '<style:style style:name="Down" style:family="table-cell">'
+              '<style:table-cell-properties style:rotation-angle="270"/></style:style>'
+              '<style:style style:name="Lines" style:family="table-cell">'
+              '<style:table-cell-properties fo:border-left="0.74pt dotted #000000" '
+              'fo:border-right="0.74pt double #000000" fo:border-top="0.74pt dashed #000000" '
+              'fo:border-bottom="0.74pt solid #000000"/></style:style>',
+        ),
+      );
+      final s = wb.sheets.single;
+      final rot = wb.styles.xf(s.cells['A1']!.styleIndex);
+      expect(rot.rotationDegrees, 90);
+      expect(rot.shrinkToFit, isTrue);
+      expect(wb.styles.xf(s.cells['B1']!.styleIndex).rotationDegrees, -90);
+      final b = wb.styles.xf(s.cells['C1']!.styleIndex).border(wb.styles);
+      expect(b.left.style, XlsxBorderStyle.dotted);
+      expect(b.right.style, XlsxBorderStyle.double);
+      expect(b.top.style, XlsxBorderStyle.dashed);
+      expect(b.bottom.style, XlsxBorderStyle.thin);
+    });
+
     test('merges, column widths and row heights', () {
       final wb = _convert(
         _ods(

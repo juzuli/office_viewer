@@ -1,11 +1,15 @@
+import 'dart:ui' show Color;
+
 import 'package:xml/xml.dart';
 
 import '../../../../errors.dart';
 import '../../limits.dart';
 import '../opc/package_reader.dart';
 import '../opc/relationships.dart';
+import '../theme/color.dart';
 import '../theme/theme.dart';
 import 'cell_ref.dart';
+import 'xlsx_conditional.dart';
 import 'xlsx_models.dart';
 import 'xlsx_styles.dart';
 
@@ -156,7 +160,13 @@ class XlsxParser {
     final limits = package.limits;
     final sheets = <XlsxSheet>[];
     for (final entry in sheetEntries) {
-      final sheet = _parseSheet(package, entry, limits, warnings);
+      final sheet = _parseSheet(
+        package,
+        entry,
+        limits,
+        warnings,
+        ThemeColorResolver(theme),
+      );
       if (sheet != null) sheets.add(sheet);
     }
 
@@ -224,6 +234,7 @@ class XlsxParser {
     _SheetEntry entry,
     ResourceLimits limits,
     List<String> warnings,
+    ThemeColorResolver colors,
   ) {
     final xml = package.readPartUtf8(entry.partPath);
     if (xml == null) {
@@ -241,6 +252,10 @@ class XlsxParser {
     var truncated = false;
     String? drawingRid;
     final hyperlinks = <XlsxHyperlink>[];
+    var showGridLines = true;
+    var frozenRows = 0;
+    var frozenCols = 0;
+    final cfBlocks = <XmlElement>[];
 
     try {
       final doc = XmlDocument.parse(xml);
@@ -248,6 +263,7 @@ class XlsxParser {
       XmlElement? mergeCellsEl;
       XmlElement? colsEl;
       XmlElement? hyperlinksEl;
+      XmlElement? sheetViewsEl;
 
       for (final el in doc.descendants.whereType<XmlElement>()) {
         switch (el.name.local) {
@@ -261,6 +277,28 @@ class XlsxParser {
             drawingRid ??= _relationshipId(el);
           case 'hyperlinks':
             hyperlinksEl ??= el;
+          case 'sheetViews':
+            sheetViewsEl ??= el;
+          case 'conditionalFormatting':
+            cfBlocks.add(el);
+        }
+      }
+
+      // The first view decides: gridlines and frozen panes.
+      final view = sheetViewsEl?.childElements
+          .where((e) => e.name.local == 'sheetView')
+          .firstOrNull;
+      if (view != null) {
+        final grid = view.getAttribute('showGridLines');
+        if (grid == '0' || grid == 'false') showGridLines = false;
+        for (final pane in view.childElements) {
+          if (pane.name.local != 'pane') continue;
+          final state = pane.getAttribute('state');
+          if (state == 'frozen' || state == 'frozenSplit') {
+            frozenCols = _splitCount(pane.getAttribute('xSplit'));
+            frozenRows = _splitCount(pane.getAttribute('ySplit'));
+          }
+          break;
         }
       }
 
@@ -416,9 +454,16 @@ class XlsxParser {
     }
     usedRange = populated ?? usedRange;
 
-    final charts = drawingRid == null
-        ? const <XlsxFloatingChart>[]
-        : _parseSheetCharts(package, entry.partPath, drawingRid, warnings);
+    final drawing = drawingRid == null
+        ? null
+        : _parseSheetDrawing(
+            package,
+            entry.partPath,
+            drawingRid,
+            colors,
+            warnings,
+          );
+    final charts = drawing?.charts ?? const <XlsxFloatingChart>[];
 
     return XlsxSheet(
       index: entry.index,
@@ -432,7 +477,23 @@ class XlsxParser {
       charts: charts,
       truncated: truncated,
       hyperlinks: hyperlinks,
+      showGridLines: showGridLines,
+      frozenRows: frozenRows,
+      frozenCols: frozenCols,
+      pictures: drawing?.pictures ?? const [],
+      shapes: drawing?.shapes ?? const [],
+      conditionalFormats: parseConditionalFormats(
+        cfBlocks,
+        (el) => XlsxStylesheet.colorOf(el, colors, const Color(0xFF000000)),
+      ),
     );
+  }
+
+  /// A pane split as a line count (frozen panes split at whole rows/columns).
+  static int _splitCount(String? raw) {
+    final v = double.tryParse(raw ?? '');
+    if (v == null || v.isNaN || v < 0) return 0;
+    return v.floor().clamp(0, 1 << 20);
   }
 
   /// `<hyperlinks>`: an external target through the sheet's relationships
@@ -477,118 +538,172 @@ class XlsxParser {
 
   static bool _isTrue(String? v) => v == '1' || v == 'true';
 
-  static List<XlsxFloatingChart> _parseSheetCharts(
+  /// The drawing of a sheet: charts, pictures and text shapes.
+  static ({
+    List<XlsxFloatingChart> charts,
+    List<XlsxPicture> pictures,
+    List<XlsxDrawnShape> shapes,
+  })
+  _parseSheetDrawing(
     PackageReader package,
     String sheetPath,
     String drawingRid,
+    ThemeColorResolver colors,
     List<String> warnings,
   ) {
+    const none = (
+      charts: <XlsxFloatingChart>[],
+      pictures: <XlsxPicture>[],
+      shapes: <XlsxDrawnShape>[],
+    );
     final sheetRels = package.relationshipsForPart(sheetPath);
     final drawingRel = sheetRels.byId(drawingRid);
     if (drawingRel == null || drawingRel.type != _drawingRel) {
       warnings.add('Unresolved drawing $drawingRid on $sheetPath');
-      return const [];
+      return none;
     }
     final drawingPath = _resolveTarget(sheetPath, drawingRel.target);
     final drawingXml = package.readPartUtf8(drawingPath);
     if (drawingXml == null) {
       warnings.add('Missing drawing part $drawingPath');
-      return const [];
+      return none;
     }
 
     final drawingRels = package.relationshipsForPart(drawingPath);
-    final out = <XlsxFloatingChart>[];
+    final charts = <XlsxFloatingChart>[];
+    final pictures = <XlsxPicture>[];
+    final shapes = <XlsxDrawnShape>[];
     try {
       final doc = XmlDocument.parse(drawingXml);
       for (final el in doc.descendants.whereType<XmlElement>()) {
         final local = el.name.local;
-        if (local != 'oneCellAnchor' && local != 'twoCellAnchor') continue;
-        final chart = _parseChartAnchor(
-          el,
-          package,
-          drawingPath,
-          drawingRels,
-          warnings,
-        );
-        if (chart != null) out.add(chart);
+        if (local != 'oneCellAnchor' &&
+            local != 'twoCellAnchor' &&
+            local != 'absoluteAnchor') {
+          continue;
+        }
+        // `mc:AlternateContent` repeats the anchor in its Fallback.
+        if (el.ancestors.whereType<XmlElement>().any(
+          (a) => a.name.local == 'Fallback',
+        )) {
+          continue;
+        }
+        final anchor = _parseAnchor(el);
+        if (anchor == null) continue;
+        XmlElement? content;
+        for (final c in el.childElements) {
+          switch (c.name.local) {
+            case 'graphicFrame' || 'pic' || 'sp':
+              content = c;
+          }
+        }
+        if (content == null) continue;
+        switch (content.name.local) {
+          case 'graphicFrame':
+            final chart = _parseChartFrame(
+              el,
+              anchor,
+              package,
+              drawingPath,
+              drawingRels,
+              warnings,
+            );
+            if (chart != null) charts.add(chart);
+          case 'pic':
+            final pic = _parsePicture(
+              content,
+              anchor,
+              drawingPath,
+              drawingRels,
+            );
+            if (pic != null && pictures.length < 2000) pictures.add(pic);
+          case 'sp':
+            final shape = _parseShape(content, anchor, colors);
+            if (shape != null && shapes.length < 2000) shapes.add(shape);
+        }
       }
     } on ResourceLimitError {
       rethrow;
     } catch (e) {
       warnings.add('Drawing parse failed ($drawingPath): $e');
     }
-    return out;
+    return (charts: charts, pictures: pictures, shapes: shapes);
   }
 
-  static XlsxFloatingChart? _parseChartAnchor(
-    XmlElement anchor,
+  static double _emu(XmlElement? e, String name) =>
+      (double.tryParse(
+            e?.childElements
+                    .where((n) => n.name.local == name)
+                    .firstOrNull
+                    ?.innerText
+                    .trim() ??
+                '',
+          ) ??
+          0) /
+      _emuPerPt;
+
+  /// `from`/`to`/`ext`/`pos` of an anchor element.
+  static XlsxAnchor? _parseAnchor(XmlElement el) {
+    XmlElement? from, to, ext, pos;
+    for (final c in el.childElements) {
+      switch (c.name.local) {
+        case 'from':
+          from = c;
+        case 'to':
+          to = c;
+        case 'ext':
+          ext = c;
+        case 'pos':
+          pos = c;
+      }
+    }
+    double extent(String a) =>
+        (double.tryParse(ext?.getAttribute(a) ?? '') ?? 0) / _emuPerPt;
+    int? idx(XmlElement? e, String n) => int.tryParse(
+      e?.childElements
+              .where((x) => x.name.local == n)
+              .firstOrNull
+              ?.innerText
+              .trim() ??
+          '',
+    );
+    if (el.name.local == 'absoluteAnchor') {
+      return XlsxAnchor(
+        absolute: true,
+        colOffPt:
+            (double.tryParse(pos?.getAttribute('x') ?? '') ?? 0) / _emuPerPt,
+        rowOffPt:
+            (double.tryParse(pos?.getAttribute('y') ?? '') ?? 0) / _emuPerPt,
+        widthPt: extent('cx'),
+        heightPt: extent('cy'),
+      );
+    }
+    final fromCol = idx(from, 'col'), fromRow = idx(from, 'row');
+    if (fromCol == null || fromRow == null) return null;
+    return XlsxAnchor(
+      fromCol: fromCol,
+      fromRow: fromRow,
+      colOffPt: _emu(from, 'colOff'),
+      rowOffPt: _emu(from, 'rowOff'),
+      toCol: to == null ? null : idx(to, 'col'),
+      toRow: to == null ? null : idx(to, 'row'),
+      toColOffPt: _emu(to, 'colOff'),
+      toRowOffPt: _emu(to, 'rowOff'),
+      widthPt: extent('cx'),
+      heightPt: extent('cy'),
+    );
+  }
+
+  static XlsxFloatingChart? _parseChartFrame(
+    XmlElement anchorEl,
+    XlsxAnchor anchor,
     PackageReader package,
     String drawingPath,
     Relationships drawingRels,
     List<String> warnings,
   ) {
-    int? fromCol;
-    int? fromRow;
-    int? toCol;
-    int? toRow;
-    var colOff = 0.0;
-    var rowOff = 0.0;
-    var toColOff = 0.0;
-    var toRowOff = 0.0;
-    var widthPt = 0.0;
-    var heightPt = 0.0;
-
-    for (final child in anchor.childElements) {
-      if (child.name.local == 'from') {
-        for (final n in child.childElements) {
-          switch (n.name.local) {
-            case 'col':
-              fromCol = int.tryParse(n.innerText.trim());
-            case 'row':
-              fromRow = int.tryParse(n.innerText.trim());
-            case 'colOff':
-              colOff = (double.tryParse(n.innerText.trim()) ?? 0) / _emuPerPt;
-            case 'rowOff':
-              rowOff = (double.tryParse(n.innerText.trim()) ?? 0) / _emuPerPt;
-          }
-        }
-      } else if (child.name.local == 'ext') {
-        final cx = double.tryParse(child.getAttribute('cx') ?? '') ?? 0;
-        final cy = double.tryParse(child.getAttribute('cy') ?? '') ?? 0;
-        widthPt = cx / _emuPerPt;
-        heightPt = cy / _emuPerPt;
-      } else if (child.name.local == 'to') {
-        for (final n in child.childElements) {
-          switch (n.name.local) {
-            case 'col':
-              toCol = int.tryParse(n.innerText.trim());
-            case 'row':
-              toRow = int.tryParse(n.innerText.trim());
-            case 'colOff':
-              toColOff = (double.tryParse(n.innerText.trim()) ?? 0) / _emuPerPt;
-            case 'rowOff':
-              toRowOff = (double.tryParse(n.innerText.trim()) ?? 0) / _emuPerPt;
-          }
-        }
-      }
-    }
-    if (fromCol == null || fromRow == null) return null;
-    // twoCellAnchor often sizes via from/to only (no xdr:ext).
-    if (widthPt <= 0 || heightPt <= 0) {
-      if (toCol == null || toRow == null) return null;
-      // Match XlsxLayout.excelColWidthToPoints without importing layout.
-      const maxDigitWidthPt = 7 * (72 / 96);
-      const colPaddingPt = 5 * (72 / 96);
-      const colPt = defaultColWidth * maxDigitWidthPt + colPaddingPt;
-      const rowPt = defaultRowHeightPt;
-      widthPt = (toCol - fromCol) * colPt - colOff + toColOff;
-      heightPt = (toRow - fromRow) * rowPt - rowOff + toRowOff;
-      if (widthPt <= 0) widthPt = colPt * 6;
-      if (heightPt <= 0) heightPt = rowPt * 10;
-    }
-
     String? chartRid;
-    for (final el in anchor.descendants.whereType<XmlElement>()) {
+    for (final el in anchorEl.descendants.whereType<XmlElement>()) {
       if (el.name.local != 'chart') continue;
       chartRid = _relationshipId(el);
       if (chartRid != null) break;
@@ -605,14 +720,176 @@ class XlsxParser {
       warnings.add('Missing chart part $chartPath');
       return null;
     }
+    // Sizes of anchors without an extent use the default cell sizes; the
+    // sheet index re-resolves two-cell anchors against the real axes.
+    const maxDigitWidthPt = 7 * (72 / 96);
+    const colPaddingPt = 5 * (72 / 96);
+    const colPt = defaultColWidth * maxDigitWidthPt + colPaddingPt;
+    const rowPt = defaultRowHeightPt;
+    var w = anchor.widthPt, h = anchor.heightPt;
+    final toCol = anchor.toCol, toRow = anchor.toRow;
+    if ((w <= 0 || h <= 0) && toCol != null && toRow != null) {
+      w =
+          (toCol - anchor.fromCol) * colPt -
+          anchor.colOffPt +
+          anchor.toColOffPt;
+      h =
+          (toRow - anchor.fromRow) * rowPt -
+          anchor.rowOffPt +
+          anchor.toRowOffPt;
+    }
+    if (w <= 0) w = colPt * 6;
+    if (h <= 0) h = rowPt * 10;
     return XlsxFloatingChart(
-      fromCol: fromCol,
-      fromRow: fromRow,
-      colOffPt: colOff,
-      rowOffPt: rowOff,
-      widthPt: widthPt,
-      heightPt: heightPt,
+      fromCol: anchor.fromCol,
+      fromRow: anchor.fromRow,
+      colOffPt: anchor.colOffPt,
+      rowOffPt: anchor.rowOffPt,
+      widthPt: w,
+      heightPt: h,
       chartXml: chartXml,
+      toCol: toCol,
+      toRow: toRow,
+      toColOffPt: anchor.toColOffPt,
+      toRowOffPt: anchor.toRowOffPt,
+    );
+  }
+
+  static XlsxPicture? _parsePicture(
+    XmlElement pic,
+    XlsxAnchor anchor,
+    String drawingPath,
+    Relationships drawingRels,
+  ) {
+    XmlElement? blip, srcRect;
+    for (final el in pic.descendants.whereType<XmlElement>()) {
+      if (el.name.local == 'blip') blip ??= el;
+      if (el.name.local == 'srcRect') srcRect ??= el;
+    }
+    if (blip == null) return null;
+    String? embed;
+    for (final a in blip.attributes) {
+      if (a.name.local == 'embed') embed = a.value;
+    }
+    if (embed == null) return null;
+    final rel = drawingRels.byId(embed);
+    if (rel == null || rel.external) return null;
+    double frac(String n) =>
+        ((double.tryParse(srcRect?.getAttribute(n) ?? '') ?? 0) / 100000).clamp(
+          0.0,
+          0.95,
+        );
+    final l = frac('l'), t = frac('t'), r = frac('r'), b = frac('b');
+    return XlsxPicture(
+      anchor: anchor,
+      imagePath: _resolveTarget(drawingPath, rel.target),
+      crop: l + t + r + b > 0 ? (l, t, r, b) : null,
+    );
+  }
+
+  static XlsxDrawnShape? _parseShape(
+    XmlElement sp,
+    XlsxAnchor anchor,
+    ThemeColorResolver colors,
+  ) {
+    XmlElement? spPr, txBody;
+    for (final c in sp.childElements) {
+      if (c.name.local == 'spPr') spPr = c;
+      if (c.name.local == 'txBody') txBody = c;
+    }
+    Color? colorIn(XmlElement? holder) {
+      if (holder == null) return null;
+      for (final c in holder.childElements) {
+        if (c.name.local != 'solidFill') continue;
+        return colors.resolveColorElement(const {}, [
+          for (final k in c.childElements)
+            XmlColorChild(
+              name: k.name.local,
+              attrs: {for (final a in k.attributes) a.name.local: a.value},
+              children: [
+                for (final m in k.childElements)
+                  XmlColorChild(
+                    name: m.name.local,
+                    attrs: {
+                      for (final a in m.attributes) a.name.local: a.value,
+                    },
+                  ),
+              ],
+            ),
+        ]);
+      }
+      return null;
+    }
+
+    final fill = colorIn(spPr);
+    XmlElement? ln;
+    for (final c in spPr?.childElements ?? const <XmlElement>[]) {
+      if (c.name.local == 'ln') ln = c;
+    }
+    final line = colorIn(ln);
+    final lw = double.tryParse(ln?.getAttribute('w') ?? '');
+    final prst = spPr?.childElements
+        .where((e) => e.name.local == 'prstGeom')
+        .firstOrNull
+        ?.getAttribute('prst');
+
+    final text = StringBuffer();
+    Color? textColor;
+    var size = 11.0;
+    var bold = false;
+    var align = 'l';
+    if (txBody != null) {
+      var firstPara = true;
+      for (final p in txBody.childElements) {
+        if (p.name.local != 'p') continue;
+        if (!firstPara) text.write('\n');
+        firstPara = false;
+        for (final el in p.childElements) {
+          if (el.name.local == 'pPr') {
+            align = el.getAttribute('algn') ?? align;
+          }
+          if (el.name.local == 'r' || el.name.local == 'fld') {
+            for (final k in el.childElements) {
+              if (k.name.local == 't') text.write(k.innerText);
+              if (k.name.local == 'rPr') {
+                final sz = double.tryParse(k.getAttribute('sz') ?? '');
+                if (sz != null) size = sz / 100;
+                if (k.getAttribute('b') == '1') bold = true;
+                textColor ??= colorIn(k);
+              }
+            }
+          }
+        }
+      }
+    }
+    var vAlign = 't';
+    final body = txBody?.childElements
+        .where((e) => e.name.local == 'bodyPr')
+        .firstOrNull;
+    switch (body?.getAttribute('anchor')) {
+      case 'ctr':
+        vAlign = 'ctr';
+      case 'b':
+        vAlign = 'b';
+    }
+    // A shape that neither fills, strokes nor says anything draws nothing.
+    if (fill == null && line == null && text.isEmpty) return null;
+    return XlsxDrawnShape(
+      anchor: anchor,
+      geometry: switch (prst) {
+        'ellipse' => 'ellipse',
+        'roundRect' => 'roundRect',
+        _ => 'rect',
+      },
+      fill: fill,
+      line: line,
+      lineWidthPt: lw == null ? 1 : lw / _emuPerPt,
+      text: text.toString(),
+      textColor: textColor,
+      fontSizePt: size,
+      bold: bold,
+      align: align,
+      vAlign: vAlign,
     );
   }
 

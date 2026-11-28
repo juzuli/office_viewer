@@ -43,6 +43,7 @@ abstract final class BiffId {
   static const int window2 = 0x023E;
   static const int pane = 0x0041;
   static const int msoDrawing = 0x00EC;
+  static const int msoDrawingGroup = 0x00EB;
   static const int obj = 0x005D;
 }
 

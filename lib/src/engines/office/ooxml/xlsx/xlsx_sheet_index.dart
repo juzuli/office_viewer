@@ -1,12 +1,17 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Color, Rect, Size;
+import 'dart:ui' show Color, Rect, Size, TextAlign;
 
 import '../../../../viewer_limits.dart' show clampSheetExtent;
 import '../../fonts/font_families.dart';
+import '../../model/display_list.dart';
+import '../../model/path_data.dart';
+import '../../model/text_block.dart';
 import '../drawing/charts/chart_model.dart';
+import '../theme/theme.dart';
 import 'number_format.dart';
 import 'xlsx_chart_resolver.dart';
+import 'xlsx_conditional.dart';
 import 'xlsx_layout.dart';
 import 'xlsx_models.dart';
 import 'xlsx_parser.dart';
@@ -107,6 +112,18 @@ class CellStyleSpec {
     required this.hAlign,
     required this.vAlign,
     required this.wrap,
+    this.rotation = 0,
+    this.stacked = false,
+    this.indent = 0,
+    this.shrink = false,
+    this.borderStyles = const (
+      XlsxBorderStyle.none,
+      XlsxBorderStyle.none,
+      XlsxBorderStyle.none,
+      XlsxBorderStyle.none,
+    ),
+    this.pattern,
+    this.patternColor,
   });
 
   final String fontFamily;
@@ -120,6 +137,55 @@ class CellStyleSpec {
   final XlsxHorizontalAlign hAlign;
   final XlsxVerticalAlign vAlign;
   final bool wrap;
+
+  /// Degrees counter-clockwise (-90..90); [stacked] stacks the letters.
+  final int rotation;
+  final bool stacked;
+
+  /// Indent levels of left/right aligned text.
+  final int indent;
+
+  /// Shrink the text to the cell width.
+  final bool shrink;
+
+  /// `(top, right, bottom, left)` line styles; the widths are in the tuples
+  /// above.
+  final (XlsxBorderStyle, XlsxBorderStyle, XlsxBorderStyle, XlsxBorderStyle)
+  borderStyles;
+
+  /// A hatch pattern (`darkHorizontal`, `lightGrid`...) drawn over [fill] in
+  /// [patternColor]; null for plain and grey-blended fills.
+  final String? pattern;
+  final Color? patternColor;
+
+  bool get rotated => rotation != 0 || stacked;
+
+  /// This style with a conditional format's changes applied.
+  CellStyleSpec withEffect(CfEffect e) => CellStyleSpec(
+    fontFamily: fontFamily,
+    fontSizePt: fontSizePt,
+    bold: e.bold ?? bold,
+    italic: e.italic ?? italic,
+    underline: e.underline ?? underline,
+    strike: e.strike ?? strike,
+    color: e.fontColor ?? color,
+    fill: e.fill ?? fill,
+    borderTop: borderTop,
+    borderRight: borderRight,
+    borderBottom: borderBottom,
+    borderLeft: borderLeft,
+    hAlign: hAlign,
+    vAlign: vAlign,
+    wrap: wrap,
+    rotation: rotation,
+    stacked: stacked,
+    indent: indent,
+    shrink: shrink,
+    borderStyles: borderStyles,
+    // A conditional fill replaces a pattern.
+    pattern: e.fill != null ? null : pattern,
+    patternColor: e.fill != null ? null : patternColor,
+  );
 }
 
 /// A chart placed on the sheet, in sheet points.
@@ -178,6 +244,14 @@ class XlsxSheetIndex {
     required this.charts,
     this.showGridLines = true,
     this.hyperlinks = const [],
+    this.frozenRows = 0,
+    this.frozenCols = 0,
+    this.cfBars = const {},
+    this.cfIcons = const {},
+    this.cfHidden = const {},
+    this.drawingOps = const [],
+    this.headerW = 0,
+    this.headerH = 0,
   });
 
   final int index;
@@ -218,14 +292,101 @@ class XlsxSheetIndex {
   /// Cell hyperlinks (URL or in-workbook location), for the link layer.
   final List<XlsxHyperlink> hyperlinks;
 
+  /// Conditional-format data bars and icons by cell array index, and the cells
+  /// whose text a rule hides (`showValue="0"`).
+  final Map<int, CfBar> cfBars;
+  final Map<int, CfIcon> cfIcons;
+  final Set<int> cfHidden;
+
+  /// Pictures and text shapes as display ops in sheet points, painted under
+  /// the charts.
+  final List<DisplayOp> drawingOps;
+
+  /// Width of the row-header band and height of the column-header band
+  /// (`OfficeViewOptions.sheetHeaders`); 0 when headers are off. The bands sit
+  /// at the top and left of the part, so every coordinate of the index (cell
+  /// rects, text, links, size) already includes them.
+  final double headerW;
+  final double headerH;
+
+  /// Height of the column headers.
+  static const double headerHeight = 16;
+
+  /// Width of the row headers for a sheet whose last row is [lastRow].
+  static double headerWidthFor(int lastRow) =>
+      math.max(24.0, 8 + '${lastRow + 1}'.length * 6.2);
+
+  /// The same sheet with the header bands on or off.
+  XlsxSheetIndex withHeaders(bool on) {
+    final w = on ? headerWidthFor(lastRow) : 0.0;
+    final h = on ? headerHeight : 0.0;
+    if (w == headerW && h == headerH) return this;
+    return XlsxSheetIndex(
+      index: index,
+      name: name,
+      cols: cols,
+      rows: rows,
+      originCol: originCol,
+      originRow: originRow,
+      lastCol: lastCol,
+      lastRow: lastRow,
+      rowIds: rowIds,
+      rowStart: rowStart,
+      cellCols: cellCols,
+      texts: texts,
+      styleIds: styleIds,
+      flags: flags,
+      colorHints: colorHints,
+      styles: styles,
+      mergeMinCol: mergeMinCol,
+      mergeMinRow: mergeMinRow,
+      mergeMaxCol: mergeMaxCol,
+      mergeMaxRow: mergeMaxRow,
+      mergeAnchors: mergeAnchors,
+      charts: charts,
+      showGridLines: showGridLines,
+      hyperlinks: hyperlinks,
+      frozenRows: frozenRows,
+      frozenCols: frozenCols,
+      cfBars: cfBars,
+      cfIcons: cfIcons,
+      cfHidden: cfHidden,
+      drawingOps: drawingOps,
+      headerW: w,
+      headerH: h,
+    );
+  }
+
+  /// Rows / columns frozen at the top / left (0 = none).
+  final int frozenRows;
+  final int frozenCols;
+
+  /// Height of the pinned top band in sheet points: the column headers plus
+  /// the frozen rows (0 when there are neither).
+  double get stickyRowsPt => math.max(
+    headerH,
+    frozenRows > originRow
+        ? math.min(rowTop(math.min(frozenRows, lastRow + 1)), size.height)
+        : 0,
+  );
+
+  /// Width of the pinned left band in sheet points: the row headers plus the
+  /// frozen columns.
+  double get stickyColsPt => math.max(
+    headerW,
+    frozenCols > originCol
+        ? math.min(colLeft(math.min(frozenCols, lastCol + 1)), size.width)
+        : 0,
+  );
+
   int get cellCount => cellCols.length;
   int get mergeCount => mergeMinCol.length;
 
   /// Left edge of column [c] in sheet points (origin at the first populated
   /// column).
-  double colLeft(int c) => cols.offset(c) - cols.offset(originCol);
+  double colLeft(int c) => cols.offset(c) - cols.offset(originCol) + headerW;
   double colWidth(int c) => cols.size(c);
-  double rowTop(int r) => rows.offset(r) - rows.offset(originRow);
+  double rowTop(int r) => rows.offset(r) - rows.offset(originRow) + headerH;
   double rowHeight(int r) => rows.size(r);
 
   /// Sheet extent in points (clamped).
@@ -234,9 +395,9 @@ class XlsxSheetIndex {
 
   /// The column containing x (points), clamped to the painted grid.
   int colAt(double x) =>
-      math.min(cols.lineAt(x + cols.offset(originCol)), lastCol + 1);
+      math.min(cols.lineAt(x - headerW + cols.offset(originCol)), lastCol + 1);
   int rowAt(double y) =>
-      math.min(rows.lineAt(y + rows.offset(originRow)), lastRow + 1);
+      math.min(rows.lineAt(y - headerH + rows.offset(originRow)), lastRow + 1);
 
   /// Index into the row arrays of the first populated row `>= row` (may be
   /// `rowIds.length`).
@@ -310,13 +471,14 @@ class XlsxSheetIndex {
       }
     }
     final rowCustom = <int, double>{};
+    final explicitRows = <int>{};
     for (final rh in sheet.rowHeights) {
+      explicitRows.add(rh.row);
       final size = rh.hidden ? 0.0 : rh.heightPt;
       if (size == XlsxParser.defaultRowHeightPt) continue;
       rowCustom[rh.row] = size;
     }
     final cols = XlsxAxis(defaultColPt, colCustom);
-    final rows = XlsxAxis(XlsxParser.defaultRowHeightPt, rowCustom);
 
     // Styles actually used, resolved once.
     final styleSlot = <int?, int>{};
@@ -354,6 +516,57 @@ class XlsxSheetIndex {
     }
     rowStart.add(sorted.length);
 
+    // Rows without a stored height grow to fit wrapped text (Excel autofits
+    // them on load). Merged cells never autofit.
+    final mergeAnchorCells = <int>{
+      for (final m in sheet.merges) anchorKey(m.minCol, m.minRow),
+    };
+    for (var i = 0; i < sorted.length; i++) {
+      final cell = sorted[i];
+      if (explicitRows.contains(cell.row)) continue;
+      final st = styles[styleIds[i]];
+      if (!st.wrap || st.rotated || texts[i].isEmpty) continue;
+      if (mergeAnchorCells.contains(anchorKey(cell.col, cell.row))) continue;
+      final w = cols.size(cell.col) - 4;
+      if (w <= 0) continue;
+      final h = estimateWrappedHeight(texts[i], st, w);
+      if (h > (rowCustom[cell.row] ?? XlsxParser.defaultRowHeightPt)) {
+        rowCustom[cell.row] = h;
+      }
+    }
+    final rows = XlsxAxis(XlsxParser.defaultRowHeightPt, rowCustom);
+
+    // Conditional formats: derived styles, data bars and icons.
+    final cfBars = <int, CfBar>{};
+    final cfIcons = <int, CfIcon>{};
+    final cfHidden = <int>{};
+    if (sheet.conditionalFormats.isNotEmpty) {
+      final engine = CfEngine(
+        formats: sheet.conditionalFormats,
+        dxfs: wb.styles.dxfs,
+        valueAt: (c, r) => _cfValue(sheet.cells[sheet.cellKey(c, r)], wb),
+        storedCells: [for (final cell in sorted) (cell.col, cell.row)],
+      );
+      final effects = engine.run();
+      final derived = <String, int>{};
+      for (var i = 0; i < sorted.length; i++) {
+        final e = effects[CfEngine.key(sorted[i].col, sorted[i].row)];
+        if (e == null) continue;
+        if (e.changesStyle) {
+          final k =
+              '${styleIds[i]}|${e.fontColor?.toARGB32()}|${e.bold}|${e.italic}|'
+              '${e.strike}|${e.underline}|${e.fill?.toARGB32()}';
+          styleIds[i] = derived.putIfAbsent(k, () {
+            styles.add(styles[styleIds[i]].withEffect(e));
+            return styles.length - 1;
+          });
+        }
+        if (e.bar != null) cfBars[i] = e.bar!;
+        if (e.icon != null) cfIcons[i] = e.icon!;
+        if (e.hideText) cfHidden.add(i);
+      }
+    }
+
     // Merges, and the covered flag for stored cells inside them.
     final mMinC = Int32List(sheet.merges.length);
     final mMinR = Int32List(sheet.merges.length);
@@ -385,6 +598,11 @@ class XlsxSheetIndex {
       charts: const [],
       showGridLines: sheet.showGridLines,
       hyperlinks: sheet.hyperlinks,
+      frozenRows: sheet.frozenRows,
+      frozenCols: sheet.frozenCols,
+      cfBars: cfBars,
+      cfIcons: cfIcons,
+      cfHidden: cfHidden,
     );
     for (var m = 0; m < sheet.merges.length; m++) {
       final mr = sheet.merges[m];
@@ -411,13 +629,86 @@ class XlsxSheetIndex {
     final charts = <SheetChart>[];
     if (sheet.charts.isNotEmpty) {
       final resolver = XlsxChartRangeResolver(wb);
+      final themeXml = wb.themeXml;
+      final theme = themeXml == null ? null : ThemeColorScheme.parse(themeXml);
       for (final c in sheet.charts) {
-        final x = idx.colLeft(c.fromCol) + c.colOffPt;
-        final y = idx.rowTop(c.fromRow) + c.rowOffPt;
+        final anchor = XlsxAnchor(
+          fromCol: c.fromCol,
+          fromRow: c.fromRow,
+          colOffPt: c.colOffPt,
+          rowOffPt: c.rowOffPt,
+          toCol: c.toCol,
+          toRow: c.toRow,
+          toColOffPt: c.toColOffPt,
+          toRowOffPt: c.toRowOffPt,
+          widthPt: c.widthPt,
+          heightPt: c.heightPt,
+        );
         charts.add(
           SheetChart(
-            Rect.fromLTWH(x, y, c.widthPt, c.heightPt),
-            ChartModel.parse(c.chartXml, rangeResolver: resolver),
+            idx._anchorRect(anchor),
+            ChartModel.parse(c.chartXml, rangeResolver: resolver, theme: theme),
+          ),
+        );
+      }
+    }
+
+    // Pictures and text shapes.
+    final drawingOps = <DisplayOp>[];
+    for (final p in sheet.pictures) {
+      final r = idx._anchorRect(p.anchor);
+      if (r.width <= 0 || r.height <= 0) continue;
+      final crop = p.crop;
+      drawingOps.add(
+        ImageOp(
+          image: ImageRef(p.imagePath),
+          dst: r,
+          srcCrop: crop == null
+              ? null
+              : Rect.fromLTRB(crop.$1, crop.$2, 1 - crop.$3, 1 - crop.$4),
+        ),
+      );
+    }
+    for (final sh in sheet.shapes) {
+      final r = idx._anchorRect(sh.anchor);
+      if (r.width <= 0 || r.height <= 0) continue;
+      final path = switch (sh.geometry) {
+        'ellipse' => PathData.oval(r),
+        'roundRect' => PathData.roundRect(r, math.min(r.width, r.height) / 6),
+        _ => PathData.rect(r),
+      };
+      if (sh.fill != null || sh.line != null) {
+        drawingOps.add(
+          PathOp.of(
+            path,
+            PaintSpec(
+              fill: sh.fill,
+              stroke: sh.line,
+              strokeWidth: sh.lineWidthPt,
+            ),
+          ),
+        );
+      }
+      if (sh.text.isNotEmpty) {
+        drawingOps.add(
+          TextOp(
+            TextBlock.simple(
+              sh.text,
+              sizePt: sh.fontSizePt,
+              bold: sh.bold,
+              color: sh.textColor ?? const Color(0xFF000000),
+              align: switch (sh.align) {
+                'ctr' => TextAlign.center,
+                'r' => TextAlign.right,
+                _ => TextAlign.left,
+              },
+              vAlign: switch (sh.vAlign) {
+                'ctr' => TextVAlign.middle,
+                'b' => TextVAlign.bottom,
+                _ => TextVAlign.top,
+              },
+            ),
+            r.deflate(3),
           ),
         );
       }
@@ -447,7 +738,46 @@ class XlsxSheetIndex {
       charts: charts,
       showGridLines: sheet.showGridLines,
       hyperlinks: sheet.hyperlinks,
+      frozenRows: sheet.frozenRows,
+      frozenCols: sheet.frozenCols,
+      cfBars: cfBars,
+      cfIcons: cfIcons,
+      cfHidden: cfHidden,
+      drawingOps: drawingOps,
     );
+  }
+
+  /// The rectangle of an [anchor] in sheet points, from the real column
+  /// widths and row heights.
+  Rect _anchorRect(XlsxAnchor a) {
+    if (a.absolute) {
+      return Rect.fromLTWH(
+        colLeft(0) + a.colOffPt,
+        rowTop(0) + a.rowOffPt,
+        a.widthPt,
+        a.heightPt,
+      );
+    }
+    final x =
+        colLeft(a.fromCol) + a.colOffPt + a.fromColFrac * colWidth(a.fromCol);
+    final y =
+        rowTop(a.fromRow) + a.rowOffPt + a.fromRowFrac * rowHeight(a.fromRow);
+    final toCol = a.toCol, toRow = a.toRow;
+    if (toCol != null && toRow != null) {
+      return Rect.fromLTRB(
+        x,
+        y,
+        math.max(
+          x,
+          colLeft(toCol) + a.toColOffPt + a.toColFrac * colWidth(toCol),
+        ),
+        math.max(
+          y,
+          rowTop(toRow) + a.toRowOffPt + a.toRowFrac * rowHeight(toRow),
+        ),
+      );
+    }
+    return Rect.fromLTWH(x, y, a.widthPt, a.heightPt);
   }
 
   static CellStyleSpec _resolveStyle(XlsxStylesheet styles, int? xfIndex) {
@@ -456,6 +786,7 @@ class XlsxSheetIndex {
     final fill = xf.fill(styles);
     final border = xf.border(styles);
     (double, Color) side(XlsxBorderSide s) => (_borderWidth(s.style), s.color);
+    final fillSpec = _fillSpec(fill);
     return CellStyleSpec(
       fontFamily: BundledFonts.resolve(font.name),
       fontSizePt: font.sizePt,
@@ -464,15 +795,58 @@ class XlsxSheetIndex {
       underline: font.underline,
       strike: font.strike,
       color: font.color,
-      fill: _fillColor(fill),
+      fill: fillSpec.fill,
+      pattern: fillSpec.pattern,
+      patternColor: fillSpec.color,
       borderTop: side(border.top),
       borderRight: side(border.right),
       borderBottom: side(border.bottom),
       borderLeft: side(border.left),
+      borderStyles: (
+        border.top.style,
+        border.right.style,
+        border.bottom.style,
+        border.left.style,
+      ),
       hAlign: xf.hAlign,
       vAlign: xf.vAlign,
       wrap: xf.wrapText,
+      rotation: xf.rotationDegrees,
+      stacked: xf.stacked,
+      indent: xf.indent,
+      shrink: xf.shrinkToFit,
     );
+  }
+
+  /// The grey patterns as the share of the foreground colour in the mix.
+  static const Map<String, double> _greyCoverage = {
+    'gray0625': 0.0625,
+    'gray125': 0.125,
+    'lightGray': 0.25,
+    'mediumGray': 0.5,
+    'darkGray': 0.75,
+  };
+
+  static ({Color? fill, String? pattern, Color? color}) _fillSpec(
+    XlsxFill fill,
+  ) {
+    final p = fill.pattern;
+    if (p == null || p == 'none' || p == 'solid') {
+      return (fill: _fillColor(fill), pattern: null, color: null);
+    }
+    const white = Color(0xFFFFFFFF);
+    final fg = fill.fgColor ?? const Color(0xFF000000);
+    final bg = fill.bgColor ?? white;
+    final cover = _greyCoverage[p];
+    if (cover != null) {
+      final mixed = Color.lerp(bg, fg, cover)!;
+      return (
+        fill: mixed == white ? null : mixed.withAlpha(0xFF),
+        pattern: null,
+        color: null,
+      );
+    }
+    return (fill: bg == white ? null : bg, pattern: p, color: fg);
   }
 
   static Color? _fillColor(XlsxFill fill) {
@@ -500,6 +874,70 @@ class XlsxSheetIndex {
       case XlsxBorderStyle.double:
         return 2.25;
     }
+  }
+
+  /// A cell value for conditional formats: number, string, bool or null.
+  static Object? _cfValue(XlsxCell? cell, XlsxWorkbook wb) {
+    if (cell == null) return null;
+    switch (cell.type) {
+      case 's':
+        final idx = int.tryParse(cell.rawValue ?? '');
+        if (idx != null && idx >= 0 && idx < wb.sharedStrings.length) {
+          return wb.sharedStrings[idx];
+        }
+        return cell.rawValue;
+      case 'inlineStr':
+      case 'str':
+        return cell.inlineText ?? cell.rawValue;
+      case 'b':
+        return cell.rawValue == '1';
+      case 'e':
+        return null;
+      default:
+        if (cell.inlineText != null) return cell.inlineText;
+        final raw = cell.rawValue;
+        if (raw == null || raw.isEmpty) return null;
+        return double.tryParse(raw) ?? raw;
+    }
+  }
+
+  /// Height in points of [text] wrapped to [width] points, estimated from
+  /// average glyph widths (the worker has no text layout). One line returns
+  /// less than the default row height.
+  static double estimateWrappedHeight(
+    String text,
+    CellStyleSpec style,
+    double width,
+  ) {
+    final fs = style.fontSizePt;
+    final narrow = fs * (style.bold ? 0.56 : 0.52);
+    double glyph(int unit) => unit >= 0x2E80 ? fs : narrow;
+    var lines = 0;
+    for (final para in text.split('\n')) {
+      var n = 1;
+      var cur = 0.0;
+      for (final word in para.split(' ')) {
+        var w = 0.0;
+        for (final u in word.codeUnits) {
+          w += glyph(u);
+        }
+        final space = cur > 0 ? narrow * 0.6 : 0.0;
+        if (cur + space + w <= width) {
+          cur += space + w;
+        } else if (w <= width) {
+          n++;
+          cur = w;
+        } else {
+          // A word longer than the line breaks across lines.
+          final extra = (w / width).ceil() - 1;
+          n += cur > 0 ? extra + 1 : extra;
+          cur = w - extra * width;
+        }
+      }
+      lines += n;
+    }
+    if (lines <= 1) return 0;
+    return math.min(409.5, lines * fs * 1.3636);
   }
 
   static ({FormattedCellValue text, int flags}) _display(

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
+import '../../api/parts.dart';
 import 'document_layout.dart';
 
 /// Maps document points to viewport logical pixels:
@@ -116,32 +117,131 @@ final class PartHit {
 }
 
 /// Part <-> viewport mapping and hit-testing over one layout and transform.
+///
+/// Parts with sticky bands ([PartInfo.stickyRows] / [PartInfo.stickyCols],
+/// the frozen panes of a sheet) are mapped with the bands **pinned**: a point
+/// inside a band is where the band is drawn, not where the scrolled content
+/// would be. Every overlay and hit test goes through these methods, so
+/// selection, links and highlights follow the pinned bands.
 final class DocumentGeometry {
   const DocumentGeometry({
     required this.layout,
     required this.transform,
     required this.viewportSize,
+    this.parts = const [],
   });
 
   final DocumentLayout layout;
   final ViewportTransform transform;
   final Size viewportSize;
 
-  /// A part point in viewport logical pixels.
-  Offset partToViewport(int part, Offset point) =>
-      transform.docToViewport(layout.partRect(part).topLeft + point);
+  /// The part list, for the sticky bands. May be empty (no pinning).
+  final List<PartInfo> parts;
 
-  /// A part rectangle (part points) in viewport logical pixels.
-  Rect partRectToViewport(int part, Rect rect) =>
-      transform.docRectToViewport(rect.shift(layout.partRect(part).topLeft));
+  /// Largest share of the viewport a pinned band may take; a larger band
+  /// would leave nothing to scroll and is shown unpinned.
+  static const double maxStickyShare = 0.6;
+
+  /// The pinned bands of [part] as `(rows, cols)` extents in part points; 0
+  /// where the part has no band or it is too large for the viewport at the
+  /// current scale.
+  ({double rows, double cols}) stickyExtent(int part) {
+    if (part < 0 || part >= parts.length) return (rows: 0, cols: 0);
+    final p = parts[part];
+    final s = transform.scale;
+    final rows =
+        p.stickyRows > 0 &&
+            p.stickyRows * s <= viewportSize.height * maxStickyShare
+        ? math.min(p.stickyRows, p.size.height)
+        : 0.0;
+    final cols =
+        p.stickyCols > 0 &&
+            p.stickyCols * s <= viewportSize.width * maxStickyShare
+        ? math.min(p.stickyCols, p.size.width)
+        : 0.0;
+    return (rows: rows, cols: cols);
+  }
+
+  /// How far the pinned bands of [part] are displaced from their place in the
+  /// part, in part points: `dy` for the top band, `dx` for the left band.
+  /// Zero while the part's top-left is on screen.
+  Offset stickyShift(int part) {
+    final ext = stickyExtent(part);
+    if (ext.rows <= 0 && ext.cols <= 0) return Offset.zero;
+    final rect = layout.partRect(part);
+    final visible = transform.visibleDocRect(viewportSize);
+    var dx = 0.0, dy = 0.0;
+    if (ext.rows > 0) {
+      dy = (visible.top - rect.top).clamp(
+        0.0,
+        math.max(0.0, rect.height - ext.rows),
+      );
+    }
+    if (ext.cols > 0) {
+      dx = (visible.left - rect.left).clamp(
+        0.0,
+        math.max(0.0, rect.width - ext.cols),
+      );
+    }
+    return Offset(dx, dy);
+  }
+
+  /// A part point in viewport logical pixels.
+  Offset partToViewport(int part, Offset point) {
+    final shift = stickyShift(part);
+    if (shift != Offset.zero) {
+      final ext = stickyExtent(part);
+      point = Offset(
+        point.dx + (point.dx < ext.cols ? shift.dx : 0),
+        point.dy + (point.dy < ext.rows ? shift.dy : 0),
+      );
+    }
+    return transform.docToViewport(layout.partRect(part).topLeft + point);
+  }
+
+  /// A part rectangle (part points) in viewport logical pixels. A rectangle
+  /// that starts inside a pinned band moves with it.
+  Rect partRectToViewport(int part, Rect rect) {
+    final shift = stickyShift(part);
+    if (shift != Offset.zero) {
+      final ext = stickyExtent(part);
+      rect = rect.shift(
+        Offset(
+          rect.left < ext.cols ? shift.dx : 0,
+          rect.top < ext.rows ? shift.dy : 0,
+        ),
+      );
+    }
+    return transform.docRectToViewport(
+      rect.shift(layout.partRect(part).topLeft),
+    );
+  }
 
   /// Where part [part] is on screen.
   Rect partBounds(int part) =>
       transform.docRectToViewport(layout.partRect(part));
 
   /// A viewport position as a point in [part] (it need not lie inside it).
-  Offset viewportToPart(int part, Offset viewport) =>
-      transform.viewportToDoc(viewport) - layout.partRect(part).topLeft;
+  Offset viewportToPart(int part, Offset viewport) {
+    final local =
+        transform.viewportToDoc(viewport) - layout.partRect(part).topLeft;
+    return _unpin(part, local);
+  }
+
+  /// The part point of a point of the part's frame as drawn on screen.
+  Offset _unpin(int part, Offset local) {
+    final shift = stickyShift(part);
+    if (shift == Offset.zero) return local;
+    final ext = stickyExtent(part);
+    var x = local.dx, y = local.dy;
+    if (shift.dx > 0 && x >= shift.dx && x < shift.dx + ext.cols) {
+      x -= shift.dx;
+    }
+    if (shift.dy > 0 && y >= shift.dy && y < shift.dy + ext.rows) {
+      y -= shift.dy;
+    }
+    return Offset(x, y);
+  }
 
   /// The part under [viewport], or null over the gaps and padding.
   PartHit? hitTest(Offset viewport) {
@@ -152,7 +252,7 @@ final class DocumentGeometry {
     if (range == null) return null;
     for (var i = range.$1; i <= range.$2; i++) {
       final r = layout.partRect(i);
-      if (r.contains(doc)) return PartHit(i, doc - r.topLeft);
+      if (r.contains(doc)) return PartHit(i, _unpin(i, doc - r.topLeft));
     }
     return null;
   }

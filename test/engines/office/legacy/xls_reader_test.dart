@@ -654,10 +654,13 @@ void main() {
         Biff.number(2, 0, 1, 1),
       ]);
       final rh = wb.sheets.single.rowHeights;
-      expect(rh.map((r) => r.row), [0, 2]);
+      // Rows 0 and 2 are unusual; row 1 has a ROW record at the default
+      // height, kept so the viewer does not autofit it to wrapped text.
+      expect(rh.map((r) => r.row), [0, 2, 1]);
       expect(rh[0].heightPt, 30);
       expect(rh[0].customHeight, isTrue);
       expect(rh[1].hidden, isTrue);
+      expect(rh[2].heightPt, 15);
       final idx = XlsxSheetIndex.build(wb.sheets.single, wb);
       expect(idx.rowHeight(0), 30);
       expect(idx.rowHeight(2), 0);
@@ -811,28 +814,28 @@ void main() {
       );
     });
 
-    test('nested chart substreams and drawings are skipped with warnings', () {
-      final wb = _one([
-        Biff.number(0, 0, 1, 1),
-        Biff.msoDrawing(),
-        ...Biff.chartSubstream(),
-        // A cell-looking record inside a chart must not become a cell.
-        Biff.number(5, 5, 1, 99),
-      ]);
-      expect(wb.sheets.single.cells.keys, ['A1', 'F6']);
-      expect(wb.warnings, contains('Charts are not rendered.'));
-      expect(
-        wb.warnings,
-        contains('Pictures and drawing shapes are not rendered.'),
-      );
-      // Chart content nested inside the substream is not parsed.
-      final nested = _one([
-        Biff.bof(0x0020),
-        Biff.number(7, 7, 1, 1),
-        Biff.eof(),
-      ]);
-      expect(nested.sheets.single.cells, isEmpty);
-    });
+    test(
+      'nested chart substreams are skipped; an empty drawing is no picture',
+      () {
+        final wb = _one([
+          Biff.number(0, 0, 1, 1),
+          Biff.msoDrawing(),
+          ...Biff.chartSubstream(),
+          // A cell-looking record inside a chart must not become a cell.
+          Biff.number(5, 5, 1, 99),
+        ]);
+        expect(wb.sheets.single.cells.keys, ['A1', 'F6']);
+        expect(wb.warnings, contains('Charts are not rendered.'));
+        expect(wb.sheets.single.pictures, isEmpty);
+        // Chart content nested inside the substream is not parsed.
+        final nested = _one([
+          Biff.bof(0x0020),
+          Biff.number(7, 7, 1, 1),
+          Biff.eof(),
+        ]);
+        expect(nested.sheets.single.cells, isEmpty);
+      },
+    );
   });
 
   group('errors', () {

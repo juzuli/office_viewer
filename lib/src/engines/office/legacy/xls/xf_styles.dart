@@ -162,6 +162,9 @@ class XlsStyleBuilder {
         vAlign: v,
         wrapText: wrap,
         applyAlignment: true,
+        textRotation: d[7],
+        indent: d[8] & 0x0F,
+        shrinkToFit: (d[8] & 0x10) != 0,
       ),
     );
   }
@@ -206,7 +209,8 @@ class XlsStyleBuilder {
     14 => 'lightUp',
     15 => 'lightGrid',
     16 => 'lightTrellis',
-    // gray125 / gray0625 would count as "solid" to the painter.
+    17 => 'gray125',
+    18 => 'gray0625',
     _ => 'lightGray',
   };
 
