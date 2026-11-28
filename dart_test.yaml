@@ -6,3 +6,8 @@ tags:
     # The default per-test timeout is tight for first-frame image decoding on
     # CI runners.
     timeout: 2x
+  perf:
+    # Wall-clock budget tests (roadmap P3) are noisy on shared machines, so
+    # they are skipped in the default suite. CI runs them on an idle runner:
+    #   flutter test --tags perf --run-skipped
+    skip: "Wall-clock perf budgets; run with --tags perf --run-skipped"

@@ -75,6 +75,8 @@ jobs:
         run: |
           flutter pub get
           flutter test --tags golden
+      - name: Perf budgets (UI-isolate timeline)
+        run: flutter test --tags perf --run-skipped
       - name: Office Oxide oracle (dev only)
         working-directory: tool/oracle/office_oxide
         run: |
