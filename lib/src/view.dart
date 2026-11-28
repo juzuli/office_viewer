@@ -134,6 +134,13 @@ mixin _PinchToZoomMixin<T extends StatefulWidget> on State<T> {
       zoomController.minZoom,
       zoomController.maxZoom,
     );
+    if ((next - zoomController.tileZoom).abs() < 0.0001) {
+      // Pinch ended clamped at the committed zoom: nothing to re-render, so
+      // keep the mounted tiles (bumping the epoch would remount and flash).
+      zoomController.cancelZoomPreview();
+      setState(() {});
+      return;
+    }
     tileZoomEpoch++;
     zoomController.setZoom(next);
     setState(() {});
@@ -146,6 +153,10 @@ mixin _PinchToZoomMixin<T extends StatefulWidget> on State<T> {
     final target = zoomController.tileZoom < 1.75
         ? math.min(2.0, zoomController.maxZoom)
         : zoomController.minZoom;
+    if ((target - zoomController.tileZoom).abs() < 0.0001) {
+      setState(() {});
+      return;
+    }
     tileZoomEpoch++;
     zoomController.setZoom(target);
     setState(() {});
@@ -153,14 +164,35 @@ mixin _PinchToZoomMixin<T extends StatefulWidget> on State<T> {
 
   /// Live pinch: scale around the focal point.
   Widget pinchLayer({required Widget child}) {
-    if (!gesturing || (gestureScale - 1.0).abs() < 0.001) return child;
-    final focal = _focalLocal ?? Offset.zero;
-    final matrix = Matrix4.identity()
-      ..translateByDouble(focal.dx, focal.dy, 0, 1)
-      ..scaleByDouble(gestureScale, gestureScale, 1, 1)
-      ..translateByDouble(-focal.dx, -focal.dy, 0, 1);
+    // Always wrap in a Transform (identity when idle): swapping the widget
+    // type at the start/end of a pinch would remount every tile and flash.
+    final matrix = Matrix4.identity();
+    if (gesturing && (gestureScale - 1.0).abs() >= 0.001) {
+      final focal = _focalLocal ?? Offset.zero;
+      matrix
+        ..translateByDouble(focal.dx, focal.dy, 0, 1)
+        ..scaleByDouble(gestureScale, gestureScale, 1, 1)
+        ..translateByDouble(-focal.dx, -focal.dy, 0, 1);
+    }
     return Transform(transform: matrix, child: child);
   }
+}
+
+/// Visible window of a part in part-points, inflated by one tile so tiles
+/// just outside the viewport are ready before they scroll in.
+Rect _visibleRegionPoints({
+  required double scrollX,
+  required double scrollY,
+  required double viewW,
+  required double viewH,
+  required double pxPerPoint,
+}) {
+  return Rect.fromLTWH(
+    scrollX / pxPerPoint,
+    scrollY / pxPerPoint,
+    viewW / pxPerPoint,
+    viewH / pxPerPoint,
+  ).inflate(OfficeDocumentView.tilePoints);
 }
 
 ScrollPhysics _axisPhysics({required bool overflow}) => overflow
@@ -311,7 +343,6 @@ class _ScrollablePartsDocumentState extends State<_ScrollablePartsDocument>
         final viewportH = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : 600.0;
-        final canvasW = math.max(1.0, viewportW - 2 * pad);
         final pageSlotH = math.max(1.0, viewportH);
 
         return GestureDetector(
@@ -358,63 +389,186 @@ class _ScrollablePartsDocumentState extends State<_ScrollablePartsDocument>
                   );
                 }
 
-                final fit = canvasW / part.size.width;
-                final contentW = part.size.width * fit * tileZoom;
-                final pageH = part.size.height * fit * tileZoom;
-                final needsH = pan && contentW > canvasW + 0.5;
-                final needsV = pan && pageH > (pageSlotH - 2 * pad) + 0.5;
-
-                final showLabel = widget.controller.viewOptions.showPartLabels;
-                return SizedBox(
-                  width: viewportW,
-                  height: pageSlotH,
-                  child: Padding(
-                    padding: EdgeInsets.all(pad),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (showLabel) ...[
-                          Text(
-                            part.name ?? 'Part ${part.index + 1}',
-                            style: Theme.of(context).textTheme.labelMedium,
-                          ),
-                          SizedBox(height: pad > 0 ? 6 : 0),
-                        ],
-                        Expanded(
-                          child: Center(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.vertical,
-                              physics: _axisPhysics(overflow: needsV),
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                physics: _axisPhysics(overflow: needsH),
-                                child: SizedBox(
-                                  width: contentW,
-                                  height: pageH,
-                                  child: _PartView(
-                                    key: ValueKey(
-                                      'tiles-${part.index}-$tileZoom-$tileZoomEpoch',
-                                    ),
-                                    handle: widget.handle,
-                                    part: part,
-                                    zoom: tileZoom,
-                                    viewportWidth: canvasW,
-                                    cullToViewport: false,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                return _PageSnapSlot(
+                  key: ValueKey('page-slot-${part.index}'),
+                  handle: widget.handle,
+                  part: part,
+                  panEnabled: pan,
+                  tileZoom: tileZoom,
+                  tileZoomEpoch: tileZoomEpoch,
+                  viewportW: viewportW,
+                  viewportH: pageSlotH,
+                  pagePadding: pad,
+                  showPartLabels: widget.controller.viewOptions.showPartLabels,
                 );
               },
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// One page/slide inside a vertical snap [PageView] slot.
+///
+/// Centred when smaller than the slot; scrolls inside the slot when zoomed in.
+/// Pages with more tiles than [OfficeViewerLimits.maxMountedTiles] (huge pages
+/// at high zoom) mount only the tiles near the visible window, tracked from
+/// the inner scroll controllers like the sheet path does.
+class _PageSnapSlot extends StatefulWidget {
+  const _PageSnapSlot({
+    super.key,
+    required this.handle,
+    required this.part,
+    required this.panEnabled,
+    required this.tileZoom,
+    required this.tileZoomEpoch,
+    required this.viewportW,
+    required this.viewportH,
+    required this.pagePadding,
+    required this.showPartLabels,
+  });
+
+  final OfficeDocumentHandle handle;
+  final PartInfo part;
+  final bool panEnabled;
+  final double tileZoom;
+  final int tileZoomEpoch;
+  final double viewportW;
+  final double viewportH;
+  final double pagePadding;
+  final bool showPartLabels;
+
+  @override
+  State<_PageSnapSlot> createState() => _PageSnapSlotState();
+}
+
+class _PageSnapSlotState extends State<_PageSnapSlot> {
+  final ScrollController _hScroll = ScrollController();
+  final ScrollController _vScroll = ScrollController();
+  Rect? _visiblePartRect;
+
+  bool get _needsCull =>
+      tileGridCount(widget.part.size, OfficeDocumentView.tilePoints) >
+      OfficeViewerLimits.maxMountedTiles;
+
+  @override
+  void initState() {
+    super.initState();
+    _hScroll.addListener(_onScroll);
+    _vScroll.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PageSnapSlot old) {
+    super.didUpdateWidget(old);
+    if (old.part.index != widget.part.index || old.handle != widget.handle) {
+      _visiblePartRect = null;
+      if (_hScroll.hasClients) _hScroll.jumpTo(0);
+      if (_vScroll.hasClients) _vScroll.jumpTo(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _hScroll.removeListener(_onScroll);
+    _vScroll.removeListener(_onScroll);
+    _hScroll.dispose();
+    _vScroll.dispose();
+    super.dispose();
+  }
+
+  Rect _currentRegion() {
+    final canvasW = math.max(1.0, widget.viewportW - 2 * widget.pagePadding);
+    final fit = canvasW / widget.part.size.width;
+    final pxPerPoint = math.max(1e-6, fit * widget.tileZoom);
+    return _visibleRegionPoints(
+      scrollX: _hScroll.hasClients ? _hScroll.offset : 0.0,
+      scrollY: _vScroll.hasClients ? _vScroll.offset : 0.0,
+      viewW: widget.viewportW,
+      viewH: widget.viewportH,
+      pxPerPoint: pxPerPoint,
+    );
+  }
+
+  void _onScroll() {
+    if (!_needsCull) return;
+    final region = _currentRegion();
+    if (region == _visiblePartRect) return;
+    setState(() => _visiblePartRect = region);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final part = widget.part;
+    final pad = widget.pagePadding;
+    final tileZoom = widget.tileZoom;
+    final pan = widget.panEnabled;
+    final canvasW = math.max(1.0, widget.viewportW - 2 * pad);
+    final fit = canvasW / part.size.width;
+    final contentW = part.size.width * fit * tileZoom;
+    final pageH = part.size.height * fit * tileZoom;
+    final needsH = pan && contentW > canvasW + 0.5;
+    final needsV = pan && pageH > (widget.viewportH - 2 * pad) + 0.5;
+
+    final needsCull = _needsCull;
+    if (needsCull) {
+      _visiblePartRect ??= _currentRegion();
+      // Offsets can be corrected by layout without a notification (zoom
+      // change, new extents); re-read them once the frame has laid out.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onScroll();
+      });
+    }
+
+    return SizedBox(
+      width: widget.viewportW,
+      height: widget.viewportH,
+      child: Padding(
+        padding: EdgeInsets.all(pad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.showPartLabels) ...[
+              Text(
+                part.name ?? 'Part ${part.index + 1}',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+              SizedBox(height: pad > 0 ? 6 : 0),
+            ],
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  controller: _vScroll,
+                  scrollDirection: Axis.vertical,
+                  physics: _axisPhysics(overflow: needsV),
+                  child: SingleChildScrollView(
+                    controller: _hScroll,
+                    scrollDirection: Axis.horizontal,
+                    physics: _axisPhysics(overflow: needsH),
+                    child: SizedBox(
+                      width: contentW,
+                      height: pageH,
+                      child: _PartView(
+                        key: ValueKey(
+                          'tiles-${part.index}-$tileZoom-${widget.tileZoomEpoch}',
+                        ),
+                        handle: widget.handle,
+                        part: part,
+                        zoom: tileZoom,
+                        viewportWidth: canvasW,
+                        cullToViewport: false,
+                        visiblePartRegion: needsCull ? _visiblePartRect : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -695,8 +849,15 @@ class _SinglePartDocumentState extends State<_SinglePartDocument>
     });
   }
 
+  /// Sheets are always viewport-culled; pages only when their tile grid is
+  /// over the mounted-tile cap.
+  bool get _tracksVisible =>
+      widget.part.kind == PartKind.sheet ||
+      tileGridCount(widget.part.size, OfficeDocumentView.tilePoints) >
+          OfficeViewerLimits.maxMountedTiles;
+
   void _updateVisibleFromScroll() {
-    if (widget.part.kind != PartKind.sheet) return;
+    if (!_tracksVisible) return;
     // Approximate visible window from scroll offsets + viewport.
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
@@ -778,7 +939,9 @@ class _SinglePartDocumentState extends State<_SinglePartDocument>
                             zoom: tileZoom,
                             viewportWidth: canvasW,
                             cullToViewport: cull,
-                            visiblePartRegion: cull ? _visiblePartRect : null,
+                            visiblePartRegion: _tracksVisible
+                                ? _visiblePartRect
+                                : null,
                           ),
                         ),
                       ),
@@ -879,8 +1042,12 @@ class _TileView extends StatefulWidget {
 }
 
 class _TileViewState extends State<_TileView> {
+  /// One retry after a failed render, then the tile stays blank.
+  static const Duration _retryBackoff = Duration(milliseconds: 300);
+
   ui.Image? _image;
   int _loadGen = 0;
+  Timer? _retryTimer;
 
   @override
   void initState() {
@@ -894,7 +1061,8 @@ class _TileViewState extends State<_TileView> {
     if (old.request != widget.request) _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool isRetry = false}) async {
+    _retryTimer?.cancel();
     final gen = ++_loadGen;
     try {
       final tile = await widget.handle.renderTile(widget.request);
@@ -916,14 +1084,24 @@ class _TileViewState extends State<_TileView> {
         _image?.dispose();
         _image = image;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted || gen != _loadGen) return;
+      if (isRetry) {
+        debugPrint(
+          'OfficeDocumentView: tile render failed again, giving up: $e',
+        );
+        return;
+      }
+      _retryTimer = Timer(_retryBackoff, () {
+        if (mounted && gen == _loadGen) _load(isRetry: true);
+      });
     }
   }
 
   @override
   void dispose() {
     _loadGen++;
+    _retryTimer?.cancel();
     _image?.dispose();
     super.dispose();
   }

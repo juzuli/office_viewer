@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../drawing/shapes.dart';
 import '../model/style.dart';
 import 'pptx_ir.dart';
@@ -9,7 +11,12 @@ import 'pptx_master_styles.dart';
 class PptxInheritance {
   const PptxInheritance();
 
+  /// Number of [merge] calls in this isolate (regression-tests merge-once).
+  @visibleForTesting
+  static int mergeCalls = 0;
+
   PptxSlide merge(PptxSlide slide) {
+    mergeCalls++;
     final mergedShapes = slide.shapes
         .map(
           (n) => _mergeNode(

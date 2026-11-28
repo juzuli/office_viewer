@@ -77,6 +77,8 @@ class PptxLayout {
     OfficeTheme theme,
   ) {
     final childXfrm = _childTransformInGroup(child.transform, groupXfrm);
+    // `childXfrm` is expressed in the group's local space; the group's own
+    // matrix (pushed by the caller) supplies its offset/rotation exactly once.
     if (child is PptxShape) {
       if (child.hidden) return;
       _emitShape(ops, child, childXfrm, decodedImages);
@@ -113,6 +115,9 @@ class PptxLayout {
     }
   }
 
+  /// Maps [child] from the group's child coordinate space (`chOff`/`chExt`)
+  /// into the group's local space (`0..width`, `0..height`). The group's own
+  /// offset is *not* added here: it is applied once by the group matrix.
   ShapeTransform _childTransformInGroup(
     ShapeTransform child,
     ShapeTransform group,
@@ -120,13 +125,13 @@ class PptxLayout {
     final gw = group.childExtentW > 0 ? group.childExtentW : group.width;
     final gh = group.childExtentH > 0 ? group.childExtentH : group.height;
     if (gw <= 0 || gh <= 0) {
-      return child.copyWith(x: group.x + child.x, y: group.y + child.y);
+      return child;
     }
     final sx = group.width / gw;
     final sy = group.height / gh;
     return child.copyWith(
-      x: group.x + (child.x - group.childOffsetX) * sx,
-      y: group.y + (child.y - group.childOffsetY) * sy,
+      x: (child.x - group.childOffsetX) * sx,
+      y: (child.y - group.childOffsetY) * sy,
       width: child.width * sx,
       height: child.height * sy,
     );

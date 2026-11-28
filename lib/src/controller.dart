@@ -91,7 +91,7 @@ class OfficeDocumentController extends ChangeNotifier {
       _zoom = clamped;
       _zoomPreview = null;
     }
-    if (!_disposed) notifyListeners();
+    _notify();
   }
 
   /// Convenience for toggling gesture locks without rebuilding the whole
@@ -108,6 +108,20 @@ class OfficeDocumentController extends ChangeNotifier {
   /// Lock (or unlock) pinch / double-tap zoom gestures.
   void lockZoom([bool locked = true]) => setInteraction(zoomEnabled: !locked);
 
+  /// Settles when the engine open currently in flight (if any) has finished,
+  /// successfully or not. Used to keep at most one `engine.open` running per
+  /// controller: engines may hold native state that cannot be opened twice.
+  Future<void>? _openInFlight;
+
+  /// Loads [source], replacing the current document.
+  ///
+  /// Loads are serialised: if a newer [load] starts while an older engine open
+  /// is still running, the older result is discarded (its handle is closed)
+  /// and the newer open starts only after the older one has settled, so at
+  /// most one engine open is in flight per controller. Loads that are
+  /// superseded before their open starts never open at all. The previous
+  /// handle is detached immediately and closed in the background; a slow or
+  /// wedged `close()` never delays the next open.
   Future<void> load(
     DocumentSource source, {
     OpenOptions options = const OpenOptions(),
@@ -115,7 +129,7 @@ class OfficeDocumentController extends ChangeNotifier {
     final epoch = ++_loadEpoch;
 
     // Drop the old handle from UI immediately so tiles stop targeting it,
-    // then destroy on the engine worker without blocking the first frame.
+    // then destroy it in the background without blocking the next open.
     final previous = _handle;
     _handle = null;
     _error = null;
@@ -123,20 +137,22 @@ class OfficeDocumentController extends ChangeNotifier {
     _currentPart = 0;
     _zoom = _viewOptions.minZoom;
     _zoomPreview = null;
-    if (!_disposed) notifyListeners();
+    _notify();
 
     if (previous != null) {
-      // Let spinner paint, then destroy. Do not block forever on a wedged close.
+      _closeDetached(previous);
+      // Let the spinner paint before a (possibly synchronous-heavy) open.
       await Future<void>.delayed(Duration.zero);
-      try {
-        await previous.close().timeout(const Duration(seconds: 15));
-      } catch (e) {
-        debugPrint('OfficeDocumentController: close previous failed: $e');
-      }
     }
+
+    // An older open may still be running; never overlap with it.
+    final pending = _openInFlight;
+    if (pending != null) await pending;
 
     if (_disposed || epoch != _loadEpoch) return;
 
+    final done = Completer<void>();
+    _openInFlight = done.future;
     try {
       final format = OfficeFormat.fromName(source.fileName);
       final engine = _registry.pick(format);
@@ -144,8 +160,8 @@ class OfficeDocumentController extends ChangeNotifier {
       final opened = await engine.open(source, options: options);
       debugPrint('OfficeDocumentController: opened ${source.fileName}');
       if (_disposed || epoch != _loadEpoch) {
-        // Superseded or disposed — release the just-opened handle.
-        unawaited(opened.close());
+        // Superseded or disposed: release the just-opened handle.
+        _closeDetached(opened);
         return;
       }
       _handle = opened;
@@ -155,11 +171,30 @@ class OfficeDocumentController extends ChangeNotifier {
       if (_disposed || epoch != _loadEpoch) return;
       _error = e;
       _state = OfficeLoadState.failed;
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('OfficeDocumentController: open failed: $e\n$st');
       if (_disposed || epoch != _loadEpoch) return;
-      _error = EngineUnavailableError('$e');
+      // Kept as EngineUnavailableError for API stability; the message names
+      // the original exception type so it can still be diagnosed.
+      _error = EngineUnavailableError('${e.runtimeType}: $e');
       _state = OfficeLoadState.failed;
+    } finally {
+      done.complete();
+      if (identical(_openInFlight, done.future)) _openInFlight = null;
     }
+    _notify();
+  }
+
+  /// Closes [handle] without awaiting it; failures are logged, not thrown.
+  void _closeDetached(OfficeDocumentHandle handle) {
+    unawaited(
+      Future<void>.sync(handle.close).catchError((Object e) {
+        debugPrint('OfficeDocumentController: close failed: $e');
+      }),
+    );
+  }
+
+  void _notify() {
     if (!_disposed) notifyListeners();
   }
 
@@ -170,7 +205,7 @@ class OfficeDocumentController extends ChangeNotifier {
     _partSyncFromScroll = false;
     // Fresh part — drop in-flight pinch so tiles match chrome.
     _zoomPreview = null;
-    notifyListeners();
+    _notify();
   }
 
   /// Update current part while the user scrolls the stack. Dropdown follows;
@@ -179,7 +214,7 @@ class OfficeDocumentController extends ChangeNotifier {
     if (index < 0 || index >= parts.length || index == _currentPart) return;
     _currentPart = index;
     _partSyncFromScroll = true;
-    notifyListeners();
+    _notify();
   }
 
   /// Commits a new tile zoom (buttons, double-tap, pinch end).
@@ -188,7 +223,7 @@ class OfficeDocumentController extends ChangeNotifier {
     if (_zoomPreview == null && (next - _zoom).abs() < 0.0001) return;
     _zoom = next;
     _zoomPreview = null;
-    notifyListeners();
+    _notify();
   }
 
   /// Live chrome update during pinch; does not rebuild tiles.
@@ -196,7 +231,7 @@ class OfficeDocumentController extends ChangeNotifier {
     final next = value.clamp(minZoom, maxZoom);
     if (_zoomPreview != null && (next - _zoomPreview!).abs() < 0.0001) return;
     _zoomPreview = next;
-    notifyListeners();
+    _notify();
   }
 
   /// Apply [previewZoom] as the committed tile zoom, or discard if none.
@@ -204,13 +239,13 @@ class OfficeDocumentController extends ChangeNotifier {
     if (_zoomPreview == null) return;
     _zoom = _zoomPreview!;
     _zoomPreview = null;
-    notifyListeners();
+    _notify();
   }
 
   void cancelZoomPreview() {
     if (_zoomPreview == null) return;
     _zoomPreview = null;
-    notifyListeners();
+    _notify();
   }
 
   void zoomBy(double factor) => setZoom(tileZoom * factor);

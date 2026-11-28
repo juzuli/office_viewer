@@ -61,6 +61,7 @@ class XlsxPainter {
         colSpan: colSpan,
         rowSpan: rowSpan,
       );
+      if (rect.width <= 0 || rect.height <= 0) continue;
       ops.add(FillRectOp(rect, color));
     }
 
@@ -71,6 +72,7 @@ class XlsxPainter {
       for (var r = 0; r < range.rowCount; r++) {
         final top = layout.rowTops[r];
         final h = layout.rowHeights[r];
+        if (w <= 0 || h <= 0) continue; // hidden row / column
         final rect = Rect.fromLTWH(left, top, w, h);
         final path = Path()
           ..moveTo(rect.left, rect.bottom)
@@ -103,6 +105,7 @@ class XlsxPainter {
         colSpan: colSpan,
         rowSpan: rowSpan,
       );
+      if (rect.width <= 0 || rect.height <= 0) continue;
       _strokeBorder(ops, rect, border);
     }
 
@@ -134,6 +137,8 @@ class XlsxPainter {
         rowSpan: rowSpan,
       );
 
+      if (rect.width <= 0 || rect.height <= 0) continue; // hidden row/column
+
       const pad = 2.0;
       final inner = rect.deflate(pad);
 
@@ -149,21 +154,20 @@ class XlsxPainter {
                 maxLines: xf.wrapText ? null : 1,
               ),
             )
-            ..pushStyle(TextStyle(color: textColor))
+            ..pushStyle(
+              TextStyle(
+                color: textColor,
+                decoration: _decoration(font.underline, font.strike),
+              ),
+            )
             ..addText(display.text);
       final paragraph = styled.build()
         ..layout(ParagraphConstraints(width: inner.width));
 
-      double dx = inner.left;
+      // Horizontal alignment is applied by the paragraph itself (textAlign over
+      // the inner width); offsetting again here would apply it twice.
+      final dx = inner.left;
       double dy = inner.top;
-      switch (align) {
-        case TextAlign.center:
-          dx = inner.left + (inner.width - paragraph.maxIntrinsicWidth) / 2;
-        case TextAlign.right:
-          dx = inner.right - paragraph.maxIntrinsicWidth;
-        default:
-          dx = inner.left;
-      }
 
       switch (xf.vAlign) {
         case XlsxVerticalAlign.center:
@@ -298,6 +302,18 @@ class XlsxPainter {
       case XlsxBorderStyle.double:
         return 2.25;
     }
+  }
+
+  static TextDecoration _decoration(bool underline, bool strike) {
+    if (underline && strike) {
+      return TextDecoration.combine([
+        TextDecoration.underline,
+        TextDecoration.lineThrough,
+      ]);
+    }
+    if (underline) return TextDecoration.underline;
+    if (strike) return TextDecoration.lineThrough;
+    return TextDecoration.none;
   }
 
   static TextAlign _textAlign(XlsxHorizontalAlign h) {

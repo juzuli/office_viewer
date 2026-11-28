@@ -227,6 +227,7 @@ class XlsxParser {
     }
 
     var usedRange = const CellRange(minCol: 0, minRow: 0, maxCol: 0, maxRow: 0);
+    CellRange? populated;
     final cells = <String, XlsxCell>{};
     final merges = <MergeRange>[];
     final colWidths = <XlsxColumnWidth>[];
@@ -238,14 +239,11 @@ class XlsxParser {
     try {
       final doc = XmlDocument.parse(xml);
       XmlElement? sheetData;
-      XmlElement? dimensionEl;
       XmlElement? mergeCellsEl;
       XmlElement? colsEl;
 
       for (final el in doc.descendants.whereType<XmlElement>()) {
         switch (el.name.local) {
-          case 'dimension':
-            dimensionEl = el;
           case 'sheetData':
             sheetData = el;
           case 'mergeCells':
@@ -257,9 +255,8 @@ class XlsxParser {
         }
       }
 
-      final dimRef = dimensionEl?.getAttribute('ref');
-      final dim = CellRange.parseRef(dimRef);
-      if (dim != null) usedRange = dim;
+      // `dimension` is advisory and often bogus (e.g. A1:XFD1048576), so the
+      // used range is derived from the cells and merges actually present.
 
       if (colsEl != null) {
         for (final col in colsEl.childElements) {
@@ -275,7 +272,7 @@ class XlsxParser {
               minCol: min,
               maxCol: max,
               width: width,
-              hidden: col.getAttribute('hidden') == '1',
+              hidden: _isTrue(col.getAttribute('hidden')),
               customWidth: col.getAttribute('customWidth') == '1',
             ),
           );
@@ -291,6 +288,8 @@ class XlsxParser {
           }
           final range = CellRange.parseRef(mc.getAttribute('ref'));
           if (range == null) continue;
+          populated = _growRange(populated, range.minCol, range.minRow);
+          populated = _growRange(populated, range.maxCol, range.maxRow);
           merges.add(
             MergeRange(
               minCol: range.minCol,
@@ -303,22 +302,30 @@ class XlsxParser {
       }
 
       if (sheetData != null) {
+        // Rows without `r` follow the previous row; cells without `r` follow
+        // the previous cell in the row.
+        var nextRowIdx = 0;
         for (final row in sheetData.childElements) {
           if (row.name.local != 'row') continue;
-          final rowIdx = (int.tryParse(row.getAttribute('r') ?? '') ?? 0) - 1;
+          final rowAttr = int.tryParse(row.getAttribute('r') ?? '');
+          final rowIdx = rowAttr != null ? rowAttr - 1 : nextRowIdx;
           if (rowIdx < 0) continue;
+          nextRowIdx = rowIdx + 1;
 
           final ht = double.tryParse(row.getAttribute('ht') ?? '');
-          if (ht != null) {
+          final rowHidden = _isTrue(row.getAttribute('hidden'));
+          if (ht != null || rowHidden) {
             rowHeights.add(
               XlsxRowHeight(
                 row: rowIdx,
-                heightPt: ht,
-                hidden: row.getAttribute('hidden') == '1',
+                heightPt: ht ?? defaultRowHeightPt,
+                hidden: rowHidden,
                 customHeight: row.getAttribute('customHeight') == '1',
               ),
             );
           }
+
+          var nextColIdx = 0;
 
           for (final c in row.childElements) {
             if (c.name.local != 'c') continue;
@@ -345,12 +352,13 @@ class XlsxParser {
               col = parsed.col;
               rowNum = parsed.row;
             } else {
-              col = cellCount % 16384;
+              col = nextColIdx;
               rowNum = rowIdx;
               ref = CellRef(col, rowNum);
             }
+            nextColIdx = col + 1;
 
-            usedRange = CellRange.grow(usedRange, col, rowNum);
+            populated = _growRange(populated, col, rowNum);
 
             String? v;
             String? formula;
@@ -390,6 +398,7 @@ class XlsxParser {
     } catch (e) {
       warnings.add('Sheet ${entry.name} parse failed: $e');
     }
+    usedRange = populated ?? usedRange;
 
     final charts = drawingRid == null
         ? const <XlsxFloatingChart>[]
@@ -408,6 +417,11 @@ class XlsxParser {
       truncated: truncated,
     );
   }
+
+  static CellRange _growRange(CellRange? current, int col, int row) =>
+      CellRange.grow(current, col, row);
+
+  static bool _isTrue(String? v) => v == '1' || v == 'true';
 
   static List<XlsxFloatingChart> _parseSheetCharts(
     PackageReader package,

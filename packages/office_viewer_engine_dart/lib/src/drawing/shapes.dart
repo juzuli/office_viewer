@@ -295,10 +295,13 @@ XmlElement? _firstDescendant(XmlElement root, String local) {
   return null;
 }
 
-/// Apply flip/rotation around shape center; column-major 4×4 for [Canvas.transform].
+/// Maps shape-local coordinates (`0..width`, `0..height`) into the parent
+/// space: flip and rotate about the shape centre, then translate to `(x, y)`.
+/// Column-major 4×4 for [Canvas.transform].
 Float64List transformMatrixFor(ShapeTransform t) {
-  final cx = t.x + t.width / 2;
-  final cy = t.y + t.height / 2;
+  // Pivot in local coordinates (the translation to x/y is applied afterwards).
+  final cx = t.width / 2;
+  final cy = t.height / 2;
   final rad = t.rotationDeg * math.pi / 180;
   final c = math.cos(rad);
   final s = math.sin(rad);

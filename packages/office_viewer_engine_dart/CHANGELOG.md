@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased (0.1.2)
+
+Correctness fixes; no public API changes.
+
+- DOCX: header/footer parts (`w:hdr` / `w:ftr` roots) now render, with `PAGE`
+  fields substituted per page.
+- DOCX: direct paragraph formatting (`jc`, spacing, indents) overrides the style.
+- DOCX: `w:fldSimple` is read at paragraph level; `w:u w:val="none"` turns
+  underline off (underline no longer XOR-merges); list `w:start` and
+  `lvlOverride/startOverride` are honoured; `mc:AlternateContent` drawings use
+  `mc:Choice` when supported, else `mc:Fallback`; Calibri/Cambria map to
+  Carlito/Caladea like PPTX/XLSX.
+- PPTX: group offsets are applied once and rotation/flip pivot on the shape
+  centre at any offset; hidden slides are read from `p:sld@show`; inheritance is
+  merged once; `maxGroupNesting` / `maxSlideShapes` are enforced
+  (`ResourceLimitError`).
+- XLSX: alignment applied once; hidden rows/columns take no space and are not
+  painted; a bogus `<dimension>` no longer inflates the paint range (derived from
+  populated cells and merges); cells/rows without `r` keep running indexes;
+  underline and strikethrough are painted.
+- Password-protected OOXML (CFB with `EncryptionInfo` + `EncryptedPackage`) is
+  detected by a bounds-checked CFB directory reader and surfaces as
+  `PasswordRequiredError`; plain legacy CFB is still `UnsupportedFormatError`.
+- Images: decoded images are per document (two documents sharing an in-package
+  path no longer show each other's image); the tile image cache is keyed by
+  byte-buffer identity, bounded (LRU, disposing on evict); `close()` disposes
+  decoded images and the tile cache.
+
 ## 0.1.1
 
 - PPTX: normalize CR line breaks, split multilevel paras, measure real text

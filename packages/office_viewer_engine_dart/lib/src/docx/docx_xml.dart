@@ -45,6 +45,15 @@ bool? docxToggle(XmlElement? el) {
   }
 }
 
+/// `w:u`: underline is not an on/off toggle; `val="none"` switches it off and
+/// any other underline type (single, double, dotted, ...) switches it on.
+bool? docxUnderline(XmlElement? el) {
+  if (el == null) return null;
+  final val = docxAttr(el, 'val');
+  if (val == null) return true;
+  return val.toLowerCase() != 'none';
+}
+
 /// Merge toggles with XOR semantics (OOXML character style inheritance).
 bool applyToggleXor(bool? parent, bool? child, bool defaultValue) {
   if (child == null) return parent ?? defaultValue;

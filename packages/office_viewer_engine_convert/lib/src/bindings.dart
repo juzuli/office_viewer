@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'native_library.dart';
 
@@ -43,6 +44,11 @@ final class OfficeOxideBindings {
 
   /// Test helper — reset cached singleton.
   static void debugReset() => _instance = null;
+
+  /// Test helper — whether this isolate has opened the native library.
+  /// (Statics are per isolate, so this shows if a call ran on this isolate.)
+  @visibleForTesting
+  static bool get debugHasInstance => _instance != null;
 
   final DynamicLibrary _lib;
   late final _Version _version;

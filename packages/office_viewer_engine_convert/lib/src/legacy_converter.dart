@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:office_viewer/office_viewer.dart';
@@ -8,10 +9,16 @@ import 'bindings.dart';
 
 /// Converts legacy OLE Office bytes to OOXML bytes (view-only; never mutates source).
 class LegacyConverter {
-  LegacyConverter({OfficeOxideBindings? bindings, this.tempRoot})
-    : _bindings = bindings ?? OfficeOxideBindings.instance;
+  /// By default the native call runs in a short-lived worker isolate (which
+  /// opens its own [OfficeOxideBindings.instance]) so a slow conversion never
+  /// blocks the UI isolate.
+  ///
+  /// Passing [bindings] keeps the call on the calling isolate instead: a
+  /// loaded `DynamicLibrary` cannot be sent to another isolate. Only useful
+  /// for tests and tools.
+  LegacyConverter({this._bindings, this.tempRoot});
 
-  final OfficeOxideBindings _bindings;
+  final OfficeOxideBindings? _bindings;
   final Directory? tempRoot;
 
   /// Maps legacy → modern extension / format name.
@@ -61,11 +68,30 @@ class LegacyConverter {
       ).create(recursive: true);
 
       final outPath = p.join(tempDir.path, 'converted.${target.name}');
-      _bindings.convertToFile(
-        bytes: bytes,
-        format: legacyFormat.name,
-        outPath: outPath,
-      );
+      final bindings = _bindings;
+      if (bindings != null) {
+        bindings.convertToFile(
+          bytes: bytes,
+          format: legacyFormat.name,
+          outPath: outPath,
+        );
+      } else {
+        final failure = await _convertInWorker(
+          bytes,
+          legacyFormat.name,
+          outPath,
+        );
+        if (failure != null) {
+          switch (failure.kind) {
+            case _FailureKind.unavailable:
+              throw StateError(failure.message);
+            case _FailureKind.native:
+              throw CorruptDocumentError(
+                'Legacy convert failed: ${failure.message}',
+              );
+          }
+        }
+      }
 
       final outFile = File(outPath);
       if (!await outFile.exists()) {
@@ -103,6 +129,19 @@ class LegacyConverter {
     }
   }
 
+  /// Runs the FFI conversion in a worker isolate.
+  ///
+  /// Only plain data crosses the boundary (bytes, format name, output path in;
+  /// a small failure record out). Written as a static so the closure cannot
+  /// capture `this` (and with it a non-sendable `DynamicLibrary`).
+  static Future<_WorkerFailure?> _convertInWorker(
+    Uint8List bytes,
+    String format,
+    String outPath,
+  ) {
+    return Isolate.run(() => _convertWorker(bytes, format, outPath));
+  }
+
   static bool _isCfb(Uint8List head) =>
       head[0] == 0xD0 &&
       head[1] == 0xCF &&
@@ -112,4 +151,32 @@ class LegacyConverter {
       head[5] == 0xB1 &&
       head[6] == 0x1A &&
       head[7] == 0xE1;
+}
+
+enum _FailureKind { unavailable, native }
+
+/// Sendable description of a failure inside the worker isolate.
+final class _WorkerFailure {
+  const _WorkerFailure(this.kind, this.message);
+  final _FailureKind kind;
+  final String message;
+}
+
+/// Entry point of the worker isolate. Re-opens the native library there
+/// (statics are per isolate) and reports failures as plain data.
+_WorkerFailure? _convertWorker(Uint8List bytes, String format, String outPath) {
+  try {
+    OfficeOxideBindings.instance.convertToFile(
+      bytes: bytes,
+      format: format,
+      outPath: outPath,
+    );
+    return null;
+  } on OfficeOxideFfiException catch (e) {
+    return _WorkerFailure(_FailureKind.native, '$e');
+  } on StateError catch (e) {
+    return _WorkerFailure(_FailureKind.unavailable, '$e');
+  } catch (e) {
+    return _WorkerFailure(_FailureKind.native, '$e');
+  }
 }

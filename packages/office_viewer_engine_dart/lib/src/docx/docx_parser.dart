@@ -309,28 +309,28 @@ class DocxParser {
     try {
       final doc = XmlDocument.parse(xml);
       final blocks = <DocBodyBlock>[];
-      for (final el in doc.descendants.whereType<XmlElement>()) {
-        if (el.name.local == 'body') {
-          for (final child in el.childElements) {
-            final local = child.name.local;
-            if (local == 'p') {
-              blocks.add(
-                _parseParagraph(
-                  child,
-                  sheet,
-                  media,
-                  warnings,
-                  package,
-                  partPath,
-                ),
-              );
-            } else if (local == 'tbl') {
-              blocks.add(
-                _parseTable(child, sheet, media, warnings, package, partPath),
-              );
-            }
+      // Header/footer parts have a `w:hdr` / `w:ftr` root with block content
+      // directly beneath it; a full `w:body` is also accepted.
+      final root = doc.rootElement;
+      XmlElement container = root;
+      if (root.name.local != 'hdr' && root.name.local != 'ftr') {
+        for (final el in root.descendants.whereType<XmlElement>()) {
+          if (el.name.local == 'body') {
+            container = el;
+            break;
           }
-          break;
+        }
+      }
+      for (final child in container.childElements) {
+        final local = child.name.local;
+        if (local == 'p') {
+          blocks.add(
+            _parseParagraph(child, sheet, media, warnings, package, partPath),
+          );
+        } else if (local == 'tbl') {
+          blocks.add(
+            _parseTable(child, sheet, media, warnings, package, partPath),
+          );
         }
       }
       _applyNumbering(blocks, DocxNumbering.empty);
@@ -396,27 +396,40 @@ class DocxParser {
       pageBreakBefore = docxToggle(docxChild(pPr, 'pageBreakBefore')) == true;
     }
 
-    final paraProps = sheet.resolvePara(pStyleId);
+    final paraProps = sheet.resolveParaDirect(pStyleId, pPr);
     // ListBullet / ListNumber etc. carry numPr on the style, not the paragraph.
     numId ??= paraProps.numId;
     ilvl ??= paraProps.ilvl ?? (numId != null ? 0 : null);
     final runs = <DocRun>[];
 
-    for (final child in p.childElements) {
-      final local = child.name.local;
-      if (local == 'pPr') continue;
-      if (local == 'r') {
-        runs.addAll(
-          _parseRun(child, sheet, pStyleId, media, warnings, package, partPath),
-        );
-      } else if (local == 'hyperlink') {
-        for (final r in docxChildren(child, 'r')) {
+    void collect(XmlElement parent) {
+      for (final child in parent.childElements) {
+        final local = child.name.local;
+        if (local == 'pPr') continue;
+        if (local == 'r') {
           runs.addAll(
-            _parseRun(r, sheet, pStyleId, media, warnings, package, partPath),
+            _parseRun(
+              child,
+              sheet,
+              pStyleId,
+              media,
+              warnings,
+              package,
+              partPath,
+            ),
           );
+        } else if (local == 'hyperlink' || local == 'smartTag') {
+          collect(child);
+        } else if (local == 'fldSimple') {
+          runs.add(_parseFldSimple(child, sheet, pStyleId));
+        } else if (local == 'AlternateContent') {
+          final branch = _selectAlternate(child, media);
+          if (branch != null) collect(branch);
         }
       }
     }
+
+    collect(p);
     if (runs.isEmpty) {
       runs.add(const DocRun(text: ''));
     }
@@ -451,57 +464,110 @@ class DocxParser {
     final base = sheet.resolveChar(paraStyleId, rStyleId);
     final style = sheet.toRunStyle(base, direct: direct);
 
-    for (final child in r.childElements) {
-      final local = child.name.local;
-      if (local == 't') {
-        out.add(DocRun(text: child.innerText, style: style));
-      } else if (local == 'tab') {
-        out.add(DocRun(tab: true, style: style));
-      } else if (local == 'br') {
-        final brType = docxAttr(child, 'type');
-        final kind = brType == 'page'
-            ? DocBreakKind.page
-            : brType == 'column'
-            ? DocBreakKind.column
-            : DocBreakKind.line;
-        out.add(DocRun(brKind: kind, style: style));
-      } else if (local == 'drawing') {
-        final chart = _parseChartDrawing(child, warnings, package, partPath);
-        if (chart != null) {
-          out.add(DocRun(chart: chart, style: style));
-        } else {
-          final img = _parseDrawing(child, media, warnings);
-          if (img != null) out.add(DocRun(image: img, style: style));
-        }
-      } else if (local == 'pict') {
-        // legacy VML — soft-fail
-      } else if (local == 'instrText' || local == 'fldChar') {
-        // field assembly handled in simpleFld? skip fragments
-      } else if (local == 'sym') {
-        final ch = docxAttr(child, 'char');
-        if (ch != null) {
-          final code = int.tryParse(ch, radix: 16);
-          if (code != null) {
-            out.add(DocRun(text: String.fromCharCode(code), style: style));
+    void addChildren(XmlElement parent) {
+      for (final child in parent.childElements) {
+        final local = child.name.local;
+        if (local == 'AlternateContent') {
+          final branch = _selectAlternate(child, media);
+          if (branch != null) addChildren(branch);
+        } else if (local == 't') {
+          out.add(DocRun(text: child.innerText, style: style));
+        } else if (local == 'tab') {
+          out.add(DocRun(tab: true, style: style));
+        } else if (local == 'br') {
+          final brType = docxAttr(child, 'type');
+          final kind = brType == 'page'
+              ? DocBreakKind.page
+              : brType == 'column'
+              ? DocBreakKind.column
+              : DocBreakKind.line;
+          out.add(DocRun(brKind: kind, style: style));
+        } else if (local == 'drawing') {
+          final chart = _parseChartDrawing(child, warnings, package, partPath);
+          if (chart != null) {
+            out.add(DocRun(chart: chart, style: style));
+          } else {
+            final img = _parseDrawing(child, media, warnings);
+            if (img != null) out.add(DocRun(image: img, style: style));
+          }
+        } else if (local == 'pict') {
+          // legacy VML — soft-fail
+        } else if (local == 'instrText' || local == 'fldChar') {
+          // complex field fragments are not assembled
+        } else if (local == 'sym') {
+          final ch = docxAttr(child, 'char');
+          if (ch != null) {
+            final code = int.tryParse(ch, radix: 16);
+            if (code != null) {
+              out.add(DocRun(text: String.fromCharCode(code), style: style));
+            }
           }
         }
       }
     }
 
-    final fld = docxChild(r, 'fldSimple');
-    if (fld != null) {
-      final instr = docxAttr(fld, 'instr') ?? '';
-      final text = fld.innerText;
-      out.add(
-        DocRun(
-          style: style,
-          field: DocField(instruction: instr, fallback: text),
-          text: _resolveFieldText(instr, text),
-        ),
-      );
-    }
+    addChildren(r);
 
     return out;
+  }
+
+  /// `w:fldSimple` lives under `w:p`; its inner run supplies the formatting
+  /// and the cached result text.
+  DocRun _parseFldSimple(
+    XmlElement fld,
+    DocxStyleSheet sheet,
+    String? paraStyleId,
+  ) {
+    final instr = docxAttr(fld, 'instr') ?? '';
+    final text = fld.innerText;
+    var style = sheet.toRunStyle(sheet.resolveChar(paraStyleId, null));
+    final inner = docxChild(fld, 'r');
+    final rPr = inner != null ? docxChild(inner, 'rPr') : null;
+    if (rPr != null) {
+      final rStyleId = docxAttr(docxChild(rPr, 'rStyle'), 'val');
+      style = sheet.toRunStyle(
+        sheet.resolveChar(paraStyleId, rStyleId),
+        direct: _parseInlineChar(rPr, sheet),
+      );
+    }
+    return DocRun(
+      style: style,
+      field: DocField(instruction: instr, fallback: text),
+      text: _resolveFieldText(instr, text),
+    );
+  }
+
+  /// Picks the `mc:Choice` branch when it holds a drawing we can render
+  /// (picture or chart); otherwise the `mc:Fallback` branch.
+  XmlElement? _selectAlternate(
+    XmlElement alternate,
+    Map<String, Uint8List> media,
+  ) {
+    XmlElement? fallback;
+    for (final c in alternate.childElements) {
+      if (c.name.local == 'Fallback') fallback = c;
+    }
+    for (final c in alternate.childElements) {
+      if (c.name.local != 'Choice') continue;
+      for (final d in c.descendants.whereType<XmlElement>()) {
+        if (d.name.local == 'drawing' && _isSupportedDrawing(d, media)) {
+          return c;
+        }
+      }
+    }
+    return fallback;
+  }
+
+  bool _isSupportedDrawing(XmlElement drawing, Map<String, Uint8List> media) {
+    for (final el in drawing.descendants.whereType<XmlElement>()) {
+      if (el.name.local == 'blip') {
+        final embed = docxAttr(el, 'embed');
+        if (embed != null && media.containsKey(embed)) return true;
+      } else if (el.name.local == 'chart') {
+        if ((docxAttr(el, 'id') ?? docxAttr(el, 'embed')) != null) return true;
+      }
+    }
+    return false;
   }
 
   DocxCharStyleProps _parseInlineChar(XmlElement rPr, DocxStyleSheet sheet) {
@@ -865,24 +931,36 @@ class DocxParser {
   }
 
   void _applyNumbering(List<DocBodyBlock> blocks, DocxNumbering numbering) {
-    final counters = <int, List<int>>{};
+    // Per numId, per level: current counter, or null while the level has not
+    // started (its first paragraph takes `w:start` / `startOverride`).
+    final counters = <int, List<int?>>{};
     for (final block in blocks) {
       if (block is! DocParagraph) continue;
       final numId = block.numId;
       if (numId == null) continue;
       final ilvl = block.ilvl ?? 0;
-      final list = counters.putIfAbsent(numId, () => List<int>.filled(9, 0));
+      final list = counters.putIfAbsent(
+        numId,
+        () => List<int?>.filled(9, null),
+      );
       while (list.length <= ilvl) {
-        list.add(0);
+        list.add(null);
       }
-      list[ilvl]++;
+      final current = list[ilvl];
+      list[ilvl] = current == null
+          ? numbering.startFor(numId: numId, ilvl: ilvl)
+          : current + 1;
       for (var i = ilvl + 1; i < list.length; i++) {
-        list[i] = 0;
+        list[i] = null;
       }
+      final resolved = <int>[
+        for (var i = 0; i < list.length; i++)
+          list[i] ?? numbering.startFor(numId: numId, ilvl: i),
+      ];
       final label = numbering.formatLabel(
         numId: numId,
         ilvl: ilvl,
-        counters: list,
+        counters: resolved,
       );
       if (label != null) {
         block.isList = true;
@@ -935,7 +1013,7 @@ DocxCharStyleProps _charFromRPr(
     fontSizeHalfPt: docxIntAttr(docxChild(rPr, 'sz'), 'val'),
     bold: docxToggle(docxChild(rPr, 'b')),
     italic: docxToggle(docxChild(rPr, 'i')),
-    underline: docxToggle(docxChild(rPr, 'u')),
+    underline: docxUnderline(docxChild(rPr, 'u')),
     strike: docxToggle(docxChild(rPr, 'strike')),
     color: color,
   );

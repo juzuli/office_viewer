@@ -1,5 +1,6 @@
 import 'package:office_viewer/office_viewer.dart';
 
+import '../drawing/images.dart';
 import '../model/display_list.dart';
 import '../opc/package_reader.dart';
 import '../paint/tile_renderer.dart';
@@ -11,12 +12,16 @@ class DartDocumentHandle implements OfficeDocumentHandle {
     required this.package,
     required List<DisplayList> displayLists,
     TileRenderer? tileRenderer,
+    OfficeImageDecoder? images,
   }) : _displayLists = displayLists, // ignore: prefer_initializing_formals
-       _tileRenderer = tileRenderer ?? TileRenderer();
+       _tileRenderer = tileRenderer ?? TileRenderer(),
+       _images = images; // ignore: prefer_initializing_formals
 
   final PackageReader package;
   final List<DisplayList> _displayLists;
   final TileRenderer _tileRenderer;
+  final OfficeImageDecoder? _images;
+  final Set<Future<void>> _inFlight = {};
   bool _closed = false;
 
   @override
@@ -35,11 +40,16 @@ class DartDocumentHandle implements OfficeDocumentHandle {
     if (request.partIndex < 0 || request.partIndex >= parts.length) {
       throw CorruptDocumentError('Bad part index ${request.partIndex}');
     }
-    return _tileRenderer.render(
+    final render = _tileRenderer.render(
       _displayLists[request.partIndex],
       request.region,
       request.scale,
     );
+    // Track the render so close() can wait before disposing images it paints.
+    final done = render.then<void>((_) {}, onError: (_) {});
+    _inFlight.add(done);
+    done.whenComplete(() => _inFlight.remove(done));
+    return render;
   }
 
   @override
@@ -49,6 +59,11 @@ class DartDocumentHandle implements OfficeDocumentHandle {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    if (_inFlight.isNotEmpty) {
+      await Future.wait(_inFlight.toList());
+    }
     _displayLists.clear();
+    _tileRenderer.dispose();
+    _images?.dispose();
   }
 }

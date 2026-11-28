@@ -77,12 +77,15 @@ class OpenOptions {
   final int maxBytes;
 }
 
-/// An opened document. Engines may only support one open handle at a time.
+/// An opened document.
 ///
-/// Nothing enforces that today: the registry only picks an engine, and
-/// [OfficeDocumentController] closes the previous handle before opening a new
-/// one (best effort, with a timeout). Hosts that open several documents with
-/// the same engine should close handles themselves.
+/// Nothing enforces a single open handle: the registry only picks an engine.
+/// [OfficeDocumentController] keeps at most one `open` in flight and detaches
+/// then closes the previous handle in the background (without waiting for it),
+/// so a handle can briefly coexist with its successor. Engines must therefore
+/// tolerate an old handle being closed while a new one is open. Hosts that
+/// open several documents with the same engine outside the controller are
+/// responsible for closing handles themselves.
 abstract class OfficeDocumentHandle {
   OfficeFormat get format;
   List<PartInfo> get parts;

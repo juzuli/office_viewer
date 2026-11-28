@@ -25,10 +25,25 @@ abstract final class OfficeViewerLimits {
   static const int defaultMaxBytes = 50 * 1024 * 1024;
 }
 
+/// Number of grid tiles needed to cover [partSize] at [tilePoints].
+int tileGridCount(Size partSize, double tilePoints) {
+  final cols = (partSize.width / tilePoints).ceil().clamp(1, 512);
+  final rows = (partSize.height / tilePoints).ceil().clamp(1, 512);
+  return cols * rows;
+}
+
 /// Compute tile rectangles to mount for [partSize].
 ///
-/// When [cullToViewport] is true and [visible] is set, only overlapping tiles
-/// are returned (row-major, capped at [maxMounted]).
+/// * [cullToViewport] with a [visible] rect (sheets): only tiles overlapping
+///   [visible] are returned.
+/// * Not culled (pages/slides): every tile is mounted while the grid fits in
+///   [maxMounted]. A bigger grid (a huge page at high zoom) is culled to
+///   [visible] the same way; without a [visible] rect it falls back to a fixed
+///   top-left window.
+///
+/// When more than [maxMounted] tiles qualify, the ones nearest the centre of
+/// [visible] win (so the viewport centre is always covered), and the result
+/// is returned in row-major order.
 List<Rect> computeMountedTileRegions({
   required Size partSize,
   required double tilePoints,
@@ -39,10 +54,11 @@ List<Rect> computeMountedTileRegions({
   final tp = tilePoints;
   final cols = (partSize.width / tp).ceil().clamp(1, 512);
   final rows = (partSize.height / tp).ceil().clamp(1, 512);
+  final overCap = cols * rows > maxMounted;
 
-  if (cullToViewport && visible != null) {
-    final c0 = math.max(0, (visible.left / tp).floor());
-    final r0 = math.max(0, (visible.top / tp).floor());
+  if (visible != null && (cullToViewport || overCap)) {
+    final c0 = math.min(cols - 1, math.max(0, (visible.left / tp).floor()));
+    final r0 = math.min(rows - 1, math.max(0, (visible.top / tp).floor()));
     // ceil(edge/tp)-1 so we don't mount a tile that only touches the edge.
     final c1 = math.min(
       cols - 1,
@@ -52,18 +68,28 @@ List<Rect> computeMountedTileRegions({
       rows - 1,
       math.max(r0, (visible.bottom / tp).ceil() - 1),
     );
-    final out = <Rect>[];
+    final candidates = <({int r, int c, double d})>[];
+    final center = visible.center;
+    final halfW = math.max(1.0, visible.width / 2);
+    final halfH = math.max(1.0, visible.height / 2);
     for (var r = r0; r <= r1; r++) {
       for (var c = c0; c <= c1; c++) {
-        out.add(Rect.fromLTWH(c * tp, r * tp, tp, tp));
-        if (out.length >= maxMounted) return out;
+        final dx = ((c + 0.5) * tp - center.dx) / halfW;
+        final dy = ((r + 0.5) * tp - center.dy) / halfH;
+        candidates.add((r: r, c: c, d: dx * dx + dy * dy));
       }
     }
-    return out;
+    var picked = candidates;
+    if (picked.length > maxMounted) {
+      picked = [...candidates]..sort((a, b) => a.d.compareTo(b.d));
+      picked = picked.sublist(0, maxMounted)
+        ..sort((a, b) => a.r != b.r ? a.r.compareTo(b.r) : a.c.compareTo(b.c));
+    }
+    return [for (final t in picked) Rect.fromLTWH(t.c * tp, t.r * tp, tp, tp)];
   }
 
-  // Non-culled (pages/slides): mount a bounded top-left window only when huge.
-  if (cols * rows > maxMounted) {
+  // Non-culled with no viewport info: bounded top-left window when huge.
+  if (overCap) {
     final showCols = math.min(cols, 8);
     final showRows = math.min(rows, math.max(1, maxMounted ~/ showCols));
     final out = <Rect>[];

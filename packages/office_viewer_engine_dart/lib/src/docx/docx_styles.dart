@@ -257,6 +257,14 @@ class DocxStyleSheet {
     return docDefaultsPara.merge(resolved.defaultPara);
   }
 
+  /// Style-resolved paragraph properties overridden by the paragraph's own
+  /// `w:pPr` (direct formatting).
+  DocxParaStyleProps resolveParaDirect(String? styleId, XmlElement? pPr) {
+    final base = resolvePara(styleId);
+    if (pPr == null) return base;
+    return base.merge(_parseParaProps(pPr, colorResolver, fontScheme, null));
+  }
+
   DocxCharStyleProps resolveChar(String? paraStyleId, String? rStyleId) {
     var base = docDefaultsChar;
     final paraDef = paraStyleId != null ? _resolveStyle(paraStyleId) : null;
@@ -318,9 +326,8 @@ class DocxStyleSheet {
       italic: overlay.italic != null
           ? applyToggleXor(base.italic, overlay.italic, false)
           : base.italic,
-      underline: overlay.underline != null
-          ? applyToggleXor(base.underline, overlay.underline, false)
-          : base.underline,
+      // Underline is not a toggle property: the nearest definition wins.
+      underline: overlay.underline ?? base.underline,
       strike: overlay.strike != null
           ? applyToggleXor(base.strike, overlay.strike, false)
           : base.strike,
@@ -402,20 +409,19 @@ String _mapFontFamily(String name) {
       lower.contains('mono')) {
     return 'Liberation Mono';
   }
-  if (lower.contains('cambria') ||
-      lower.contains('georgia') ||
+  // Metric-compatible substitutes bundled with the engine (same as PPTX/XLSX).
+  if (lower.contains('cambria') || lower.contains('caladea')) {
+    return 'Caladea';
+  }
+  if (lower.contains('calibri') || lower.contains('carlito')) {
+    return 'Carlito';
+  }
+  if (lower.contains('georgia') ||
       lower.contains('garamond') ||
       lower.contains('times') ||
       lower.contains('serif') ||
       lower.contains('roman')) {
     return 'Liberation Serif';
-  }
-  if (lower.contains('calibri') ||
-      lower.contains('carlito') ||
-      lower.contains('arial') ||
-      lower.contains('helvetica') ||
-      lower.contains('sans')) {
-    return 'Liberation Sans';
   }
   return 'Liberation Sans';
 }
@@ -471,7 +477,7 @@ DocxParaStyleProps _parseParaProps(
         (hanging != null ? -hanging : null),
     numId: numPr != null ? docxIntAttr(docxChild(numPr, 'numId'), 'val') : null,
     ilvl: numPr != null ? docxIntAttr(docxChild(numPr, 'ilvl'), 'val') : null,
-    contextualSpacing: docxChild(pPr, 'contextualSpacing') != null,
+    contextualSpacing: docxToggle(docxChild(pPr, 'contextualSpacing')),
     borderBottomColor: borderBottomColor,
     borderBottomSzEighthPt: borderBottomSz,
     borderBottomSpacePt: borderBottomSpace,
@@ -553,7 +559,7 @@ DocxCharStyleProps _parseCharProps(
     fontSizeHalfPt: docxIntAttr(docxChild(rPr, 'sz'), 'val'),
     bold: docxToggle(docxChild(rPr, 'b')),
     italic: docxToggle(docxChild(rPr, 'i')),
-    underline: docxToggle(docxChild(rPr, 'u')),
+    underline: docxUnderline(docxChild(rPr, 'u')),
     strike: docxToggle(docxChild(rPr, 'strike')),
     color: color,
   );

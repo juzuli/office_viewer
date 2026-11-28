@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import 'cfb_directory.dart';
+
 /// Compound File Binary (OLE / legacy Office) magic.
 bool isCfbHeader(Uint8List head) {
   if (head.length < 8) return false;
@@ -24,7 +26,9 @@ bool _isZipLocalHeader(Uint8List head) {
 bool isLegacyOlePackage(Uint8List bytes) =>
     bytes.isNotEmpty && isCfbHeader(bytes) && !_isZipLocalHeader(bytes);
 
-/// Encrypted OOXML stores `EncryptionInfo` + `EncryptedPackage` at zip root.
+/// Encrypted OOXML is a CFB container with `EncryptionInfo` +
+/// `EncryptedPackage` streams (zip-root entries of those names are also
+/// treated as encrypted).
 class EncryptionDetection {
   const EncryptionDetection({required this.encrypted, required this.legacyOle});
 
@@ -37,6 +41,13 @@ EncryptionDetection detectEncryption(Uint8List bytes) {
     return const EncryptionDetection(encrypted: false, legacyOle: false);
   }
   if (isLegacyOlePackage(bytes)) {
+    // Password-protected OOXML is wrapped in a CFB container that holds the
+    // `EncryptionInfo` and `EncryptedPackage` streams; any other CFB is a
+    // legacy binary .doc/.xls/.ppt (also the fallback for malformed CFB).
+    final entries = readCfbDirectory(bytes);
+    if (entries != null && cfbHasEncryptedPackage(entries)) {
+      return const EncryptionDetection(encrypted: true, legacyOle: false);
+    }
     return const EncryptionDetection(encrypted: false, legacyOle: true);
   }
   if (!_isZipLocalHeader(bytes)) {

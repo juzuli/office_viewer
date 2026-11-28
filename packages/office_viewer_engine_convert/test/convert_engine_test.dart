@@ -20,6 +20,9 @@ void main() {
     }
   }();
 
+  const noNative = 'Office Oxide native library is not available on this host';
+  final String? skipNoNative = haveNative ? null : noNative;
+
   group('LegacyConverter mapping', () {
     test('supports only doc/xls/ppt', () {
       expect(LegacyConverter.supports(OfficeFormat.doc), isTrue);
@@ -30,11 +33,6 @@ void main() {
     });
 
     test('rejects non-OLE bytes', () async {
-      if (!haveNative) {
-        // ignore: avoid_print
-        print('SKIP non-OLE reject — native lib unavailable');
-        return;
-      }
       final c = LegacyConverter();
       await expectLater(
         c.convert(
@@ -44,6 +42,57 @@ void main() {
         throwsA(isA<UnsupportedFormatError>()),
       );
     });
+
+    test(
+      'rejects oversized input before touching the native library',
+      () async {
+        final c = LegacyConverter();
+        await expectLater(
+          c.convert(Uint8List(64), OfficeFormat.doc, maxBytes: 8),
+          throwsA(isA<ResourceLimitError>()),
+        );
+      },
+    );
+
+    test(
+      'runs the native conversion off the calling isolate (P1-14)',
+      () async {
+        // Statics are per isolate: if convert() ran the FFI call on this
+        // isolate, the bindings singleton would exist here afterwards.
+        OfficeOxideBindings.debugReset();
+        final bytes = await File('${fixtures.path}/sample.doc').readAsBytes();
+        final out = await LegacyConverter().convert(bytes, OfficeFormat.doc);
+        expect(out.sublist(0, 2), [0x50, 0x4B]);
+        expect(
+          OfficeOxideBindings.debugHasInstance,
+          isFalse,
+          reason: 'native convert must not run on the UI isolate',
+        );
+      },
+      skip: skipNoNative,
+    );
+
+    test(
+      'native failure inside the worker maps to CorruptDocumentError',
+      () async {
+        // Valid CFB magic, but nothing after it.
+        final bad = Uint8List(512)
+          ..setAll(0, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+        await expectLater(
+          LegacyConverter().convert(bad, OfficeFormat.doc),
+          throwsA(isA<CorruptDocumentError>()),
+        );
+      },
+      skip: skipNoNative,
+    );
+
+    test('temp workspace is removed after convert', () async {
+      final root = await Directory.systemTemp.createTemp('ov_convert_test_');
+      addTearDown(() => root.delete(recursive: true));
+      final bytes = await File('${fixtures.path}/sample.xls').readAsBytes();
+      await LegacyConverter(tempRoot: root).convert(bytes, OfficeFormat.xls);
+      expect(root.listSync(), isEmpty);
+    }, skip: skipNoNative);
   });
 
   group('ConvertOfficeEngine.supports', () {
@@ -59,13 +108,12 @@ void main() {
   });
 
   group('ConvertOfficeEngine.open messaging', () {
-    test('iOS-style unavailable path is EngineUnavailableError', () async {
-      // On macOS host this exercises the missing-native / convert failure
-      // path only when bindings are absent; always verify registry no longer
-      // needs supports=false to avoid "No engine supports".
+    test('supports legacy formats even when the native lib is absent', () {
+      expect(ConvertOfficeEngine().supports(OfficeFormat.doc), isTrue);
+    });
+
+    test('missing native library is EngineUnavailableError', () async {
       final e = ConvertOfficeEngine();
-      expect(e.supports(OfficeFormat.doc), isTrue);
-      if (haveNative) return;
       await expectLater(
         e.open(
           DocumentSource.bytes(
@@ -84,7 +132,7 @@ void main() {
         ),
         throwsA(isA<EngineUnavailableError>()),
       );
-    });
+    }, skip: haveNative ? 'native library is present on this host' : null);
   });
 
   group('convert → Dart tiles', () {
@@ -95,11 +143,6 @@ void main() {
     ]) {
       final (name, format, kind) = entry;
       test('$name converts and tiles', () async {
-        if (!haveNative) {
-          // ignore: avoid_print
-          print('SKIP $name — native lib unavailable');
-          return;
-        }
         final file = File('${fixtures.path}/$name');
         expect(file.existsSync(), isTrue, reason: name);
 
@@ -127,7 +170,7 @@ void main() {
         expect(tile.width, greaterThan(0));
         expect(tile.height, greaterThan(0));
         expect(tile.rgba.length, tile.width * tile.height * 4);
-      });
+      }, skip: skipNoNative);
     }
   });
 }

@@ -5,5 +5,7 @@ library;
 
 void main() {
   // ignore: avoid_print
-  print('bench_open: provide corpus paths and wire Stopwatch around open+tile.');
+  print(
+    'bench_open: provide corpus paths and wire Stopwatch around open+tile.',
+  );
 }

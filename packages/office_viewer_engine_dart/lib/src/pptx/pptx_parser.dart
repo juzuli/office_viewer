@@ -1,9 +1,11 @@
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:office_viewer/office_viewer.dart';
 import 'package:xml/xml.dart';
 
 import '../drawing/shapes.dart';
+import '../engine/limits.dart';
 import '../opc/package_reader.dart';
 import '../opc/relationships.dart';
 import '../theme/color.dart';
@@ -20,6 +22,30 @@ const _relMaster =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster';
 const _relTheme =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme';
+
+/// Counts shapes and group nesting while one `p:spTree` is parsed.
+class _TreeBudget {
+  _TreeBudget(this.limits);
+
+  final ResourceLimits limits;
+  var _shapes = 0;
+
+  void countShape() {
+    if (++_shapes > limits.maxSlideShapes) {
+      throw ResourceLimitError(
+        'Too many shapes in one slide (> ${limits.maxSlideShapes})',
+      );
+    }
+  }
+
+  void checkNesting(int depth) {
+    if (depth > limits.maxGroupNesting) {
+      throw ResourceLimitError(
+        'Group nesting too deep (> ${limits.maxGroupNesting})',
+      );
+    }
+  }
+}
 
 /// Parses PPTX package parts into [PptxDocument] IR.
 class PptxParser {
@@ -72,6 +98,11 @@ class PptxParser {
         continue;
       }
 
+      final slideDoc = XmlDocument.parse(slideText);
+      // ECMA-376: `show` is an attribute of the slide (`p:sld`) itself.
+      final slideShow = slideDoc.rootElement.getAttribute('show');
+      if (slideShow == '0' || slideShow == 'false') continue;
+
       final slideRels = pkg.relationshipsForPart(slidePath);
       final layoutPath = _firstRelTarget(slideRels, _relLayout, slidePath);
       final layoutRels = layoutPath != null
@@ -97,7 +128,6 @@ class PptxParser {
         themeFonts,
       );
 
-      final slideDoc = XmlDocument.parse(slideText);
       final bg = _parseSlideBackground(slideDoc, colorResolver);
       final shapes = _parseSpTree(
         slideDoc,
@@ -254,6 +284,8 @@ class PptxParser {
         defaultTextSize: 18,
         themeFonts: ThemeFontScheme.defaults,
       );
+    } on OfficeError {
+      rethrow;
     } catch (e) {
       warnings.add('Failed parsing $partPath: $e');
       return const [];
@@ -306,9 +338,16 @@ class PptxParser {
     }
     if (spTree == null) return const [];
 
+    final budget = _TreeBudget(pkg.limits);
     final nodes = <PptxShapeNode>[];
     for (final child in spTree.childElements) {
       final local = child.name.local;
+      if (local == 'sp' ||
+          local == 'pic' ||
+          local == 'grpSp' ||
+          local == 'graphicFrame') {
+        budget.countShape();
+      }
       if (local == 'sp') {
         final shape = _parseShape(
           child,
@@ -335,6 +374,8 @@ class PptxParser {
           partRels,
           partPath,
           warnings,
+          budget: budget,
+          depth: 1,
           defaultTextSize: defaultTextSize,
           themeFonts: themeFonts,
         );
@@ -451,9 +492,12 @@ class PptxParser {
     Relationships partRels,
     String partPath,
     List<String> warnings, {
+    required _TreeBudget budget,
+    required int depth,
     required double defaultTextSize,
     required ThemeFontScheme themeFonts,
   }) {
+    budget.checkNesting(depth);
     final ph = _parsePlaceholder(grpSp);
     XmlElement? grpSpPr;
     for (final child in grpSp.childElements) {
@@ -466,6 +510,12 @@ class PptxParser {
     final children = <PptxShapeNode>[];
     for (final child in grpSp.childElements) {
       final local = child.name.local;
+      if (local == 'sp' ||
+          local == 'pic' ||
+          local == 'grpSp' ||
+          local == 'graphicFrame') {
+        budget.countShape();
+      }
       if (local == 'sp') {
         final s = _parseShape(
           child,
@@ -492,6 +542,8 @@ class PptxParser {
           partRels,
           partPath,
           warnings,
+          budget: budget,
+          depth: depth + 1,
           defaultTextSize: defaultTextSize,
           themeFonts: themeFonts,
         );

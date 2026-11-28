@@ -40,10 +40,17 @@ class DocAbstractNum {
 }
 
 class DocNumInstance {
-  const DocNumInstance({required this.numId, required this.abstractNumId});
+  const DocNumInstance({
+    required this.numId,
+    required this.abstractNumId,
+    this.startOverrides = const {},
+  });
 
   final int numId;
   final int abstractNumId;
+
+  /// ilvl → `w:lvlOverride/w:startOverride` (or overriding `w:lvl/w:start`).
+  final Map<int, int> startOverrides;
 }
 
 class DocxNumbering {
@@ -94,9 +101,22 @@ class DocxNumbering {
           final numId = docxIntAttr(el, 'numId');
           final abstractId = docxIntAttr(docxChild(el, 'abstractNumId'), 'val');
           if (numId != null && abstractId != null) {
+            final overrides = <int, int>{};
+            for (final o in docxChildren(el, 'lvlOverride')) {
+              final lvl = docxIntAttr(o, 'ilvl');
+              if (lvl == null) continue;
+              final start =
+                  docxIntAttr(docxChild(o, 'startOverride'), 'val') ??
+                  docxIntAttr(
+                    docxChild(docxChild(o, 'lvl') ?? o, 'start'),
+                    'val',
+                  );
+              if (start != null) overrides[lvl] = start;
+            }
             nums[numId] = DocNumInstance(
               numId: numId,
               abstractNumId: abstractId,
+              startOverrides: overrides,
             );
           }
         }
@@ -110,6 +130,17 @@ class DocxNumbering {
       nums: nums,
       warnings: warnings,
     );
+  }
+
+  /// First counter value for [ilvl] of list [numId] (`w:start`, honouring
+  /// `w:lvlOverride/w:startOverride`); 1 when undeclared.
+  int startFor({required int numId, required int ilvl}) {
+    final inst = nums[numId];
+    if (inst == null) return 1;
+    final override = inst.startOverrides[ilvl];
+    if (override != null) return override;
+    final abs = abstractNums[inst.abstractNumId];
+    return abs?.levels[ilvl]?.start ?? 1;
   }
 
   String? formatLabel({

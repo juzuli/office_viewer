@@ -12,7 +12,11 @@ class UnsupportedFormatError extends OfficeError {
 }
 
 class PasswordRequiredError extends OfficeError {
-  const PasswordRequiredError() : super('Document is password protected.');
+  /// [message] is optional so an engine can say more, for example that a
+  /// password was supplied but rejected.
+  const PasswordRequiredError([
+    super.message = 'Document is password protected.',
+  ]);
 }
 
 class CorruptDocumentError extends OfficeError {

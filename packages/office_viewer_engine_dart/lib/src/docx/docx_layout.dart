@@ -567,7 +567,7 @@ class DocxLayout {
 
     for (final page in pages) {
       if (hdr != null) {
-        final text = _blocksPlainText(hdr.blocks);
+        final text = _blocksPlainText(hdr.blocks, page.pageNumber);
         if (text.isNotEmpty) {
           page.ops.insert(
             0,
@@ -585,7 +585,7 @@ class DocxLayout {
         }
       }
       if (ftr != null) {
-        final text = _blocksPlainText(ftr.blocks);
+        final text = _blocksPlainText(ftr.blocks, page.pageNumber);
         if (text.isNotEmpty) {
           page.ops.add(
             DrawTextRawOp(
@@ -613,7 +613,7 @@ class DocxLayout {
     final last = pages.last;
     var y = section.pageHeightPt - section.contentBottomPt - 40;
     for (final fn in doc.footnotes) {
-      final text = _blocksPlainText(fn.blocks);
+      final text = _blocksPlainText(fn.blocks, last.pageNumber);
       if (text.isEmpty) continue;
       last.ops.add(
         DrawTextRawOp(
@@ -631,12 +631,19 @@ class DocxLayout {
     }
   }
 
-  String _blocksPlainText(List<DocBodyBlock> blocks) {
+  String _blocksPlainText(List<DocBodyBlock> blocks, int pageNumber) {
     final buf = StringBuffer();
     for (final b in blocks) {
       if (b is DocParagraph) {
         for (final r in b.runs) {
-          buf.write(r.text);
+          final field = r.field;
+          if (field != null &&
+              field.instruction.toUpperCase().contains('PAGE') &&
+              !field.instruction.toUpperCase().contains('NUMPAGES')) {
+            buf.write('$pageNumber');
+          } else {
+            buf.write(r.text);
+          }
         }
         buf.write(' ');
       }

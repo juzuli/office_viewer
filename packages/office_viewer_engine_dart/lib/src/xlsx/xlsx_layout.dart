@@ -84,8 +84,24 @@ class XlsxLayout {
   static const int minPaintCols = 10;
   static const int minPaintRows = 25;
 
+  /// Bounding box of the cells and merges that are really present.
+  static CellRange? _populatedExtent(XlsxSheet sheet) {
+    CellRange? extent;
+    for (final cell in sheet.cells.values) {
+      extent = CellRange.grow(extent, cell.col, cell.row);
+    }
+    for (final m in sheet.merges) {
+      extent = CellRange.grow(extent, m.minCol, m.minRow);
+      extent = CellRange.grow(extent, m.maxCol, m.maxRow);
+    }
+    return extent;
+  }
+
   static CellRange paintRangeFor(XlsxSheet sheet) {
-    var range = sheet.usedRange;
+    // `usedRange` may come from a bogus `<dimension>` (e.g. A1:XFD1048576):
+    // never paint beyond what is actually populated.
+    final populated = _populatedExtent(sheet);
+    var range = populated ?? sheet.usedRange;
     final defaultColPt = excelColWidthToPoints(XlsxParser.defaultColWidth);
     const defaultRowPt = XlsxParser.defaultRowHeightPt;
     for (final chart in sheet.charts) {
@@ -123,7 +139,7 @@ class XlsxLayout {
       colWidths[i] = excelColWidthToPoints(XlsxParser.defaultColWidth);
       for (final cw in sheet.columnWidths) {
         if (absCol >= cw.minCol && absCol <= cw.maxCol) {
-          colWidths[i] = excelColWidthToPoints(cw.width);
+          colWidths[i] = cw.hidden ? 0 : excelColWidthToPoints(cw.width);
           break;
         }
       }
@@ -135,7 +151,7 @@ class XlsxLayout {
     );
     for (final rh in sheet.rowHeights) {
       if (rh.row < range.minRow || rh.row > range.maxRow) continue;
-      rowHeights[rh.row - range.minRow] = rh.heightPt;
+      rowHeights[rh.row - range.minRow] = rh.hidden ? 0 : rh.heightPt;
     }
 
     final colLefts = List<double>.filled(colCount, 0);

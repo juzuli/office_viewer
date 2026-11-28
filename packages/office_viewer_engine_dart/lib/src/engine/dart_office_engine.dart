@@ -29,7 +29,6 @@ class DartOfficeEngine implements OfficeEngine {
 
   final ResourceLimits limits;
   final FontRegistry fonts;
-  final OfficeImageDecoder _images = OfficeImageDecoder();
 
   @override
   String get id => 'dart';
@@ -74,14 +73,21 @@ class DartOfficeEngine implements OfficeEngine {
         );
       }
 
-      final (parts, lists) = await _buildParts(package, format);
-
-      return DartDocumentHandle(
-        format: format,
-        parts: parts,
-        package: package,
-        displayLists: lists,
-      );
+      // Decoded images are per document: part paths repeat across documents.
+      final images = OfficeImageDecoder();
+      try {
+        final (parts, lists) = await _buildParts(package, format, images);
+        return DartDocumentHandle(
+          format: format,
+          parts: parts,
+          package: package,
+          displayLists: lists,
+          images: images,
+        );
+      } catch (_) {
+        images.dispose();
+        rethrow;
+      }
     } on OfficeError {
       rethrow;
     } catch (e) {
@@ -140,6 +146,7 @@ class DartOfficeEngine implements OfficeEngine {
   Future<(List<PartInfo>, List<DisplayList>)> _buildParts(
     PackageReader package,
     OfficeFormat format,
+    OfficeImageDecoder images,
   ) async {
     switch (format) {
       case OfficeFormat.xlsx:
@@ -147,7 +154,7 @@ class DartOfficeEngine implements OfficeEngine {
       case OfficeFormat.docx:
         return _buildDocx(package);
       case OfficeFormat.pptx:
-        return _buildPptx(package);
+        return _buildPptx(package, images);
       default:
         return (<PartInfo>[], <DisplayList>[]);
     }
@@ -216,6 +223,7 @@ class DartOfficeEngine implements OfficeEngine {
 
   Future<(List<PartInfo>, List<DisplayList>)> _buildPptx(
     PackageReader package,
+    OfficeImageDecoder images,
   ) async {
     final doc = await const PptxParser().parse(package);
     if (doc.slides.isEmpty) {
@@ -238,7 +246,7 @@ class DartOfficeEngine implements OfficeEngine {
 
     final decoded = <String, ui.Image>{};
     for (final slide in doc.slides) {
-      await _decodeSlideImages(slide.shapes, decoded);
+      await _decodeSlideImages(slide.shapes, decoded, images);
     }
 
     const inheritance = PptxInheritance();
@@ -255,7 +263,15 @@ class DartOfficeEngine implements OfficeEngine {
           name: slide.name ?? 'Slide ${i + 1}',
         ),
       );
-      lists.add(layout.layout(slide, theme, decodedImages: decoded));
+      // `slide` is already merged: do not merge inheritance a second time.
+      lists.add(
+        layout.layout(
+          slide,
+          theme,
+          decodedImages: decoded,
+          applyInheritance: false,
+        ),
+      );
     }
     return (parts, lists);
   }
@@ -263,6 +279,7 @@ class DartOfficeEngine implements OfficeEngine {
   Future<void> _decodeSlideImages(
     List<PptxShapeNode> nodes,
     Map<String, ui.Image> out,
+    OfficeImageDecoder images,
   ) async {
     for (final node in nodes) {
       switch (node) {
@@ -270,10 +287,10 @@ class DartOfficeEngine implements OfficeEngine {
           if (imageBytes == null || imageBytes.isEmpty) continue;
           final key = imagePartPath;
           if (out.containsKey(key)) continue;
-          final img = await _images.decode(key, imageBytes);
+          final img = await images.decode(key, imageBytes);
           if (img != null) out[key] = img;
         case PptxGroup(:final children):
-          await _decodeSlideImages(children, out);
+          await _decodeSlideImages(children, out, images);
         case PptxShape():
         case PptxTable():
         case PptxChart():
