@@ -286,6 +286,17 @@ class OdsConverter {
     return out;
   }
 
+  /// `style:rotation-angle` (degrees counter-clockwise, 0..359) in the XLSX
+  /// `textRotation` encoding: 0..90 counter-clockwise, 91..180 clockwise.
+  /// Angles that are not quarter-sweeps of that range are left unrotated.
+  static int _rotation(String? angle) {
+    final a = int.tryParse(angle ?? '');
+    if (a == null) return 0;
+    if (a >= 0 && a <= 90) return a;
+    if (a >= 270 && a < 360) return 90 + (360 - a);
+    return 0;
+  }
+
   static double _ptToChars(double pt) =>
       ((pt - XlsxLayout.colPaddingPt) / XlsxLayout.maxDigitWidthPt).clamp(
         0.0,
@@ -505,13 +516,25 @@ class OdsConverter {
         _ => XlsxVerticalAlign.bottom,
       };
       XlsxBorderSide side(String s) {
-        final b = oBorder(r.cell['border-$s'] ?? r.cell['border']);
+        final raw = r.cell['border-$s'] ?? r.cell['border'];
+        final b = oBorder(raw);
         if (b == null) return const XlsxBorderSide();
-        final style = b.widthPt < 1.0
-            ? XlsxBorderStyle.thin
-            : (b.widthPt < 2.0
-                  ? XlsxBorderStyle.medium
-                  : XlsxBorderStyle.thick);
+        // A line style word picks the style; otherwise the width does.
+        final words = (raw ?? '').split(RegExp(r'\s+'));
+        final XlsxBorderStyle style;
+        if (words.contains('double')) {
+          style = XlsxBorderStyle.double;
+        } else if (words.contains('dotted')) {
+          style = XlsxBorderStyle.dotted;
+        } else if (words.any((w) => w.contains('dash'))) {
+          style = XlsxBorderStyle.dashed;
+        } else if (b.widthPt < 1.0) {
+          style = XlsxBorderStyle.thin;
+        } else if (b.widthPt < 2.0) {
+          style = XlsxBorderStyle.medium;
+        } else {
+          style = XlsxBorderStyle.thick;
+        }
         return XlsxBorderSide(style: style, color: b.color);
       }
 
@@ -530,6 +553,8 @@ class OdsConverter {
           vAlign: vAlign,
           wrapText: r.cell['wrap-option'] == 'wrap',
           applyAlignment: true,
+          textRotation: _rotation(r.cell['rotation-angle']),
+          shrinkToFit: r.cell['shrink-to-fit'] == 'true',
         ),
       );
     });
@@ -615,6 +640,8 @@ class _Xfs {
         vAlign: xf.vAlign,
         wrapText: xf.wrapText,
         applyAlignment: true,
+        textRotation: xf.textRotation,
+        shrinkToFit: xf.shrinkToFit,
       ),
     );
     return _xfs.length - 1;
