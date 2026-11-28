@@ -31,6 +31,9 @@ final class PdfFile {
   /// Whether the xref was rebuilt by scanning.
   bool get wasRepaired => _repaired;
 
+  /// Object number of the `/Encrypt` dictionary (-1 when direct or absent).
+  int get encryptObjNum => _encryptObjNum;
+
   StandardSecurityHandler? security;
 
   /// Parses [bytes]. [password] is used for encrypted files.
@@ -288,12 +291,12 @@ final class PdfFile {
     return o ?? PdfNull.instance;
   }
 
-  /// All object numbers with a live xref entry.
-  Iterable<int> get objectNumbers sync* {
-    for (final e in _xref.entries) {
-      if (e.value.type != 0) yield e.key;
-    }
-  }
+  /// All object numbers with a live xref entry (a snapshot: loading objects
+  /// may rebuild the xref).
+  List<int> get objectNumbers => [
+    for (final e in _xref.entries)
+      if (e.value.type != 0) e.key,
+  ];
 
   /// The entry for [num], if any.
   XRefEntry? entryOf(int num) => _xref[num];
@@ -314,6 +317,8 @@ final class PdfFile {
     if (num < 0 || num >= limits.maxPdfObjects) return null;
     final entry = _xref[num];
     if (entry == null || entry.type == 0) return null;
+    // Writers sometimes list deleted objects as in use at offset 0.
+    if (entry.type == 1 && entry.offset <= 0) return null;
     if (!_loading.add(num)) return null; // reference cycle through /Length
     try {
       PdfObject? obj;

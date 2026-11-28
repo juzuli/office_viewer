@@ -4,7 +4,8 @@
 //
 //   swift dump_pdfkit.swift <corpus_dir> <out.json> [charPages]
 //
-// Passwords come from <corpus_dir>/passwords.json ({"file.pdf": "pw"}).
+// Passwords come from <corpus_dir>/passwords.json ({"file.pdf": "pw"}) and
+// <corpus_dir>/enc_passwords.json.
 // Coordinates: PDFKit page space (origin bottom-left, unrotated page box
 // space as PDFKit reports it); the Dart tests convert to part points.
 import Foundation
@@ -19,6 +20,13 @@ if let d = try? Data(contentsOf: dir.appendingPathComponent("passwords.json")),
     let j = try? JSONSerialization.jsonObject(with: d) as? [String: String]
 {
     passwords = j
+}
+
+// enc_passwords.json (written by gen_encrypted.py): {"file": {"user": "..", "owner": ".."}}
+if let d = try? Data(contentsOf: dir.appendingPathComponent("enc_passwords.json")),
+    let j = try? JSONSerialization.jsonObject(with: d) as? [String: [String: String]]
+{
+    for (k, v) in j { if let u = v["user"], !u.isEmpty { passwords[k] = u } }
 }
 
 func r2(_ v: CGFloat) -> Double { (Double(v) * 100).rounded() / 100 }

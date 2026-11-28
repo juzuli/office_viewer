@@ -9,17 +9,34 @@ Map<String, dynamic> loadExpected() =>
     jsonDecode(File('$corpusDir/expected.json').readAsStringSync())
         as Map<String, dynamic>;
 
-Map<String, String> loadPasswords() =>
-    (jsonDecode(File('$corpusDir/passwords.json').readAsStringSync()) as Map)
-        .cast<String, String>();
+/// User passwords of every encrypted fixture: `passwords.json` (Quartz and
+/// PDFKit files) merged with the user passwords of `enc_passwords.json`.
+Map<String, String> loadPasswords() {
+  final out = (jsonDecode(
+    File('$corpusDir/passwords.json').readAsStringSync(),
+  ) as Map).cast<String, String>();
+  final enc = jsonDecode(
+    File('$corpusDir/enc_passwords.json').readAsStringSync(),
+  ) as Map;
+  for (final e in enc.entries) {
+    final user = (e.value as Map)['user'] as String;
+    if (user.isNotEmpty) out[e.key as String] = user;
+  }
+  return out;
+}
 
 Uint8List readCorpus(String name) =>
     Uint8List.fromList(File('$corpusDir/$name').readAsBytesSync());
 
-/// Files PDFKit could open (and unlock).
+/// Fixtures the Dart layer must refuse (public-key and unknown handlers).
+const unsupportedEncryption = {'enc_pubsec.pdf', 'enc_unknown_handler.pdf'};
+
+/// Files PDFKit could open (and unlock) and the Dart layer supports.
 List<String> expectedFiles(Map<String, dynamic> expected) => [
   for (final e in expected.entries)
-    if ((e.value as Map)['error'] == null) e.key,
+    if ((e.value as Map)['error'] == null &&
+        !unsupportedEncryption.contains(e.key))
+      e.key,
 ];
 
 bool _isWhite(int c) =>

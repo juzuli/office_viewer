@@ -152,7 +152,7 @@ Uint8List lzwDecode(
 
   while (true) {
     while (bitCnt < codeLen && pos < data.length) {
-      bitBuf = ((bitBuf << 8) | data[pos++]) & 0xFFFFFFF;
+      bitBuf = ((bitBuf << 8) | data[pos++]) & 0xFFFFF;
       bitCnt += 8;
     }
     if (bitCnt < codeLen) break;

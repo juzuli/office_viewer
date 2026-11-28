@@ -28,6 +28,7 @@ Uint8List writeDecrypted(PdfFile file) {
   final gens = <int, int>{};
   var maxNum = 0;
   for (final n in nums) {
+    if (n == file.encryptObjNum) continue;
     final obj = file.getObject(n);
     if (obj == null) continue;
     if (obj is PdfStream) {

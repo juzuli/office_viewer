@@ -158,7 +158,7 @@ final class Lexer {
       final d = data[i];
       if (d >= 0x30 && d <= 0x39) {
         if (!overflow) {
-          if (intPart > 0x7FFFFFFFFFFFFFF) {
+          if (intPart > 900719925474099) {
             overflow = true;
             dbl = intPart.toDouble();
             dbl = dbl * 10 + (d - 0x30);

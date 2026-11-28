@@ -1,0 +1,57 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [10 0 R 3 0 R] /Count 3 /MediaBox [0 0 200 100] /Rotate 90 /CropBox [10 10 190 90] >>
+endobj
+3 0 obj
+<< /Type /Pages /Parent 2 0 R /Kids [11 0 R 12 0 R] /Count 2 /Rotate 180 >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 20 0 R /UserUnit 2 /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+11 0 obj
+<< /Type /Page /Parent 3 0 R /Contents 20 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+12 0 obj
+<< /Type /Page /Parent 3 0 R /Contents 20 0 R /Rotate -90 /MediaBox [0 0 50 300] /CropBox [0 0 500 500] /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+20 0 obj
+<<  /Length 38 >>
+stream
+BT /F1 8 Tf 20 40 Td (Inherited) Tj ET
+endstream
+endobj
+xref
+0 21
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000187 00000 n 
+0000000000 00000 f 
+0000000278 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000375 00000 n 
+0000000491 00000 n 
+0000000595 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000757 00000 n 
+trailer
+<< /Size 21 /Root 1 0 R >>
+startxref
+847
+%%EOF

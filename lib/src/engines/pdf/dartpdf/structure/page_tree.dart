@@ -29,22 +29,26 @@ final class PdfPage {
 
   /// `/Rotate` normalised to 0, 90, 180 or 270.
   final int rotation;
+
+  /// `/UserUnit`: the size of one user-space unit in 1/72 inch (default 1).
+  /// Reported for the host; it does NOT scale [width], [height] or
+  /// [toPartMatrix], so part geometry matches what the native renderers
+  /// (CoreGraphics, `PdfRenderer`, `Windows.Data.Pdf`) draw and what PDFKit
+  /// reports.
   final double userUnit;
   final PdfDict? resources;
 
-  /// Page width in points after rotation and UserUnit.
-  double get width =>
-      (rotation % 180 == 0 ? box[2] - box[0] : box[3] - box[1]) * userUnit;
+  /// Page width in points after rotation.
+  double get width => rotation % 180 == 0 ? box[2] - box[0] : box[3] - box[1];
 
-  /// Page height in points after rotation and UserUnit.
-  double get height =>
-      (rotation % 180 == 0 ? box[3] - box[1] : box[2] - box[0]) * userUnit;
+  /// Page height in points after rotation.
+  double get height => rotation % 180 == 0 ? box[3] - box[1] : box[2] - box[0];
 
   /// Affine matrix `[a, b, c, d, e, f]` taking default user space to part
   /// points (top-left origin, after rotation): `x' = a x + c y + e`,
   /// `y' = b x + d y + f`.
   List<double> get toPartMatrix {
-    final u = userUnit;
+    const u = 1.0;
     final x0 = box[0], y0 = box[1], x1 = box[2], y1 = box[3];
     switch (rotation) {
       case 90:

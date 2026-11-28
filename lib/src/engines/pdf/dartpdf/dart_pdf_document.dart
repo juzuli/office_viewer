@@ -20,7 +20,8 @@ import 'writer/pdf_writer.dart';
 export 'objects.dart' show PdfLimits;
 
 /// Geometry and labelling of one page, in part points (top-left origin,
-/// after `/Rotate` and `/UserUnit`). Plain data: safe to send across isolates.
+/// after `/Rotate`; `/UserUnit` is reported in [userUnit] but does not scale
+/// the size). Plain data: safe to send across isolates.
 final class DartPdfPageInfo {
   const DartPdfPageInfo({
     required this.index,
@@ -87,6 +88,9 @@ final class DartPdfDocument {
     final file = PdfFile.open(bytes, password: password, limits: limits);
     try {
       final pages = readPages(file);
+      if (pages.isEmpty) {
+        throw const CorruptDocumentError('The PDF has no readable pages.');
+      }
       final labels = PageLabels.read(file);
       return DartPdfDocument._(file, pages, labels);
     } on OfficeError {
@@ -113,6 +117,25 @@ final class DartPdfDocument {
 
   /// False when the file's permission bits forbid copying text.
   bool get canCopyText => _file.security?.canCopy ?? true;
+
+  /// Document information (`/Info`: Title, Author, ...) as decoded text.
+  Map<String, String> get info {
+    final d = _file.dictOf(_file.trailer['Info']);
+    if (d == null) return const {};
+    final out = <String, String>{};
+    for (final k in const [
+      'Title',
+      'Author',
+      'Subject',
+      'Keywords',
+      'Creator',
+      'Producer',
+    ]) {
+      final v = _file.textOf(d[k]);
+      if (v != null) out[k] = v;
+    }
+    return out;
+  }
 
   /// The `/P` permission value of an encrypted file, else null.
   int? get permissions => _file.security?.permissions;

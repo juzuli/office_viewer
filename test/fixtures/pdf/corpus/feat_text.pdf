@@ -1,0 +1,115 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [10 0 R] /Count 1 >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [65 /Aacute /ntilde /uni0416 /f_i] >> >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 1 /LastChar 18 /Widths [600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600] /ToUnicode 22 0 R >>
+endobj
+8 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /Identity-H /DescendantFonts [30 0 R] /ToUnicode 23 0 R >>
+endobj
+9 0 obj
+<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 24 0 R /b 25 0 R >> /Encoding << /Type /Encoding /Differences [97 /a /b] >> /FirstChar 97 /LastChar 98 /Widths [600 800] >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 20 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 8 0 R /F5 9 0 R >> /XObject << /Fm1 21 0 R >> >> >>
+endobj
+20 0 obj
+<<  /Length 651 >>
+stream
+BT /F1 18 Tf 72 740 Td (Hello, World! caf\351) Tj ET
+BT /F2 18 Tf 72 700 Td (ABCDx) Tj ET
+BT /F3 18 Tf 72 660 Td <0102101112> Tj ET
+BT /F4 18 Tf 72 620 Td <000100020003001000110012> Tj ET
+BT /F5 18 Tf 72 580 Td (aba) Tj ET
+BT /F1 18 Tf 72 540 Td [(A) 80 (V) -300 (after) ] TJ ET
+BT /F1 12 Tf 72 500 Td 2 Tc 10 Tw (a b c) Tj 0 Tc 0 Tw 14 TL T* (second line) Tj (third) ' 3 1 (fourth) " ET
+BT /F1 12 Tf 0 1 -1 0 400 300 Tm (Rotated) Tj ET
+q 2 0 0 2 0 0 cm BT /F1 8 Tf 150 100 Td 50 Tz (Scaled) Tj ET Q
+BT /F1 12 Tf 3 Tr 72 60 Td (Invisible OCR) Tj 0 Tr ET
+/Fm1 Do
+BT /F1 12 Tf 1500 700 Td (Offpage) Tj ET
+BT /F1 12 Tf 300 740 Td (par\(en\)s \\ ok) Tj ET
+endstream
+endobj
+21 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 600 800] /Matrix [1 0 0 1 0 -100] /Resources << /Font << /F1 5 0 R >> >> /Length 42 >>
+stream
+BT /F1 14 Tf 72 600 Td (Inside form) Tj ET
+endstream
+endobj
+22 0 obj
+<<  /Length 238 >>
+stream
+/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <01> <0058> <02> <00660069> endbfchar 1 beginbfrange <10> <12> <0061> endbfrange endcmap end end
+endstream
+endobj
+23 0 obj
+<<  /Length 263 >>
+stream
+/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 3 beginbfchar <0001> <0048> <0002> <0069> <0003> <D83DDE00> endbfchar 1 beginbfrange <0010> <0012> [<0041> <0042> <0043>] endbfrange endcmap end end
+endstream
+endobj
+24 0 obj
+<<  /Length 37 >>
+stream
+600 0 0 0 600 700 d1 0 0 600 700 re f
+endstream
+endobj
+25 0 obj
+<<  /Length 37 >>
+stream
+800 0 0 0 800 700 d1 0 0 800 700 re f
+endstream
+endobj
+30 0 obj
+<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Test /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 500 /W [1 [700 300] 3 3 1000 16 18 600] >>
+endobj
+xref
+0 31
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000122 00000 n 
+0000000219 00000 n 
+0000000402 00000 n 
+0000000596 00000 n 
+0000000727 00000 n 
+0000000974 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000001169 00000 n 
+0000001873 00000 n 
+0000002080 00000 n 
+0000002371 00000 n 
+0000002687 00000 n 
+0000002776 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000002865 00000 n 
+trailer
+<< /Size 31 /Root 1 0 R >>
+startxref
+3056
+%%EOF
