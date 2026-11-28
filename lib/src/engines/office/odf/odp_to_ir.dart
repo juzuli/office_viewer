@@ -17,8 +17,8 @@ import 'odf_styles.dart';
 ///
 /// * Each `draw:page` is a slide; the slide size is the page size of its
 ///   master page (`style:page-layout`).
-/// * The background is the slide's (or its master page's) solid
-///   `draw:fill-color`, white otherwise.
+/// * The background is the slide's (or its master page's) fill: solid,
+///   gradient or bitmap (`draw:fill-color` for solid), white otherwise.
 /// * Shapes, in document order, groups flattened (ODF children carry absolute
 ///   coordinates): `draw:frame` with a text box (paragraphs, runs with the
 ///   spans' styles, lists as bullets), an image from the package, or a table;
@@ -28,10 +28,18 @@ import 'odf_styles.dart';
 ///   `draw:circle`, `draw:line` and `draw:connector`. Fill and outline come
 ///   from the graphic style. The non-placeholder shapes of the master page
 ///   are drawn under each slide.
-/// * `draw:transform` rotation is applied to custom shapes, frames and lines.
+/// * `draw:transform` (a list of `rotate`, `translate`, `scale`, `matrix`) is
+///   composed into one matrix; the box keeps its centre and takes the turn.
+/// * Fills: solid, `draw:gradient` (linear, axial, radial, ellipsoid, square,
+///   rectangular), `draw:hatch` (as a pattern) and `draw:fill-image` bitmaps.
+/// * Custom shapes whose type is not a known preset draw their
+///   `draw:enhanced-path` (M, L, C, Q, Z, N, F, S with `$n` modifiers and
+///   `draw:equation` formulas); polygons, polylines and `draw:path` (M, L, H,
+///   V, C, Q, Z) are custom geometry too.
 ///
-/// Not read: freeform polygons and paths (skipped, counted in the warnings),
-/// gradients and image fills, notes, animations, charts and OLE objects.
+/// Not read: arcs in enhanced paths and `draw:path` (those shapes draw as
+/// rectangles or are skipped, counted in the warnings), regular polygons,
+/// notes, animations, charts and OLE objects.
 class OdpConverter {
   OdpConverter(this.package, {ResourceLimits? limits})
     : limits = limits ?? package.limits;
@@ -92,7 +100,7 @@ class OdpConverter {
           partPath: 'content.xml',
           size: deckSize,
           shapes: shapes,
-          backgroundFill: SolidShapeFill(fill),
+          backgroundFill: fill,
           name: oAttr(page, 'name') ?? 'Slide ${slides.length + 1}',
         ),
       );
@@ -116,8 +124,8 @@ class OdpConverter {
         const OdfPageLayout(widthPt: 793.7, heightPt: 446.4);
   }
 
-  Color _background(XmlElement page, OdfMasterPage? master) {
-    Color? fromStyle(OdfStyles s, String? name) {
+  ShapeFill _background(XmlElement page, OdfMasterPage? master) {
+    ShapeFill? fromStyle(OdfStyles s, String? name) {
       final props = <String, String>{};
       final chain = <OdfStyle>[];
       final seen = <String>{};
@@ -129,13 +137,12 @@ class OdpConverter {
       for (final x in chain.reversed) {
         props.addAll(x.drawingPage);
       }
-      if (props['fill'] == 'solid') return oColor(props['fill-color']);
-      return null;
+      return _fill(props);
     }
 
     return fromStyle(_styles, oAttr(page, 'style-name')) ??
         fromStyle(_masterStyles, master?.styleName) ??
-        const Color(0xFFFFFFFF);
+        const SolidShapeFill(Color(0xFFFFFFFF));
   }
 
   // ---- shapes ---------------------------------------------------------------

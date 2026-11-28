@@ -161,20 +161,24 @@ Files: `ppt_records.dart` (record types, placeholder map), `ppt_text.dart`
 ### Mapping to the PPTX IR (`pptToIr`)
 
 * Hidden slides are left out (as the PPTX parser does for `show="0"`); `includeHidden: true` keeps them. Slide names are `Slide N` over the slides kept.
-* **Text is resolved in the reader, not by `PptxInheritance`.** The IR's inheritance replaces body-placeholder bullets with the master's and recognises "unset" run styles by the 18 pt black default, so only title, centred title and subtitle placeholders keep their `placeholderType` (the layout centres them), and for those an explicit 18 pt / black is nudged by an invisible amount (18.02 pt, `#000001`) to stay as written. Body, date, footer and number placeholders become ordinary shapes whose text is already styled.
+* **Text is resolved in the reader, not by `PptxInheritance`.** Every run carries `RunExplicit.all` and every paragraph `resolved: true`, which the inheritance reads as "all stated, leave alone" (the earlier 18.02 pt / `#000001` nudge is gone). Only title, centred title and subtitle placeholders keep their `placeholderType` (the layout centres them, and they draw no bullet). Body, date, footer and number placeholders become ordinary shapes whose text is already styled.
+* **Tables:** a group of two or more rectangles (plain `rect` shapes, no rotation) whose edges tile a grid exactly, with no gaps or overlaps, becomes a `PptxTable`: column widths and row heights from the edges, a rectangle spanning several grid cells becomes a merged cell, fill and line from the rectangle, text from its text body. Anything else stays a group.
+* **Gradients:** shades (`fillType` 4..7) are painted as real gradients. The angle is `fillAngle` (16.16 degrees, clockwise from +x, like `a:lin/@ang`); types 5 and 6 are radial from the `fillToLeft` / `fillToTop` point (centre by default). `fillShadeColors` gives the stops, else the fill and back colours.
+* **Lines:** `lineDashing` maps to dash patterns (system and GEL dash / dot families); arrowheads are not read.
+* **Pictures:** the crop (`cropFromTop` ... ) reaches the IR as `srcCrop` and is applied.
 * A placeholder with no anchor takes the rectangle of the master placeholder of the same type (else of the master body).
 * The IR paints only a slide's own shapes, so the **master's non-placeholder shapes are placed under the slide's shapes** when `fMasterObjects` is set; master placeholders (the "Click to edit..." prompts) are not drawn.
-* Background: slide colour, else master colour, else the scheme background. Gradients are painted as their average colour (the IR's behaviour).
+* Background: slide colour, else master colour, else the scheme background (a solid colour; a gradient background uses its first stop).
 * Groups map to `PptxGroup` with `FSPGR` as the child space; flips, rotation (16.16 degrees clockwise) and preset adjust values (`roundRect`) carry over.
 
 ### Known gaps (PPT)
 
-* **Pictures:** EMF, WMF and PICT draw as grey placeholders (Flutter cannot decode them); CMYK JPEGs are not converted; picture crop and picture fills are not applied.
-* **Text layout is the PPTX layout's:** text frame insets, autofit, vertical anchor (other than the title/subtitle centring), tab stops, text direction, super/subscript, shadow/emboss and strike are read or ignored but not drawn.
-* **Not read:** notes, handout masters, title-master layout switching (a slide uses the master its `masterIdRef` names), animations, transitions, tables (they are groups of rectangles and text boxes, so they draw as such), charts and OLE objects (their preview picture is drawn if it is a picture frame), WordArt effects (the text is shown as plain text), field codes in text (`*` markers on master placeholders; date/slide-number fields are not expanded), PowerPoint 2007+ extensions in `TextCFException`/`TextPFException`.
-* **Body-placeholder text** that the PPTX inheritance would restyle is resolved by the reader instead (see above), so a PPT body placeholder never picks up OOXML-style layout inheritance.
+* **Pictures:** EMF, WMF and PICT draw as grey placeholders (Flutter cannot decode them); CMYK JPEGs are not converted; picture fills (fill types 2 and 3) are not applied (crop is).
+* **Text layout is the PPTX layout's:** the PPT text frame insets and anchor are not read (PowerPoint defaults apply, and titles / subtitles centre vertically), autofit, tab stops, text direction, super/subscript, shadow/emboss and strike are read or ignored but not drawn.
+* **Not read:** notes, handout masters, title-master layout switching (a slide uses the master its `masterIdRef` names), animations, transitions, tables that are not an exact rectangle grid (those draw as groups), charts and OLE objects (their preview picture is drawn if it is a picture frame), WordArt effects (the text is shown as plain text), field codes in text (`*` markers on master placeholders; date/slide-number fields are not expanded), PowerPoint 2007+ extensions in `TextCFException`/`TextPFException`.
+* **Body-placeholder text** is resolved by the reader (see above), so a PPT body placeholder never picks up OOXML-style layout inheritance.
 * **Outline text index** is taken as 0-based into the texts of the slide's set; this follows the specification but is covered by synthetic files only (the one real fixture has no text on its slides).
-* Dash styles and arrowheads are read (`PptLine.dash`) but the IR's outline has neither.
+* Arrowheads are not read (dash styles are).
 * Glyphs outside the bundled fonts (CJK, ...) fall back to the platform font; in tests they show as boxes.
 * PowerPoint 95 is rejected. Encrypted files need the password (RC4 CryptoAPI only).
 

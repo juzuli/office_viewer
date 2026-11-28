@@ -127,6 +127,35 @@ void main() {
     });
   });
 
+  test('a gradient page background reaches the slide', () {
+    final bytes = odfPackage(
+      odpMime,
+      content: contentXml(
+        '<office:presentation><draw:page draw:name="p" draw:style-name="dp1" '
+        'draw:master-page-name="Default"/></office:presentation>',
+        automatic:
+            '<style:style style:name="dp1" style:family="drawing-page">'
+            '<style:drawing-page-properties draw:fill="gradient" draw:fill-gradient-name="Bg"/>'
+            '</style:style>',
+      ),
+      styles: stylesXml(
+        automatic: pageLayout(
+          'pm1',
+          width: '28cm',
+          height: '15.75cm',
+          margin: '0cm',
+        ),
+        common:
+            '<draw:gradient draw:name="Bg" draw:style="linear" draw:start-color="#102030" '
+            'draw:end-color="#a0b0c0" draw:angle="0"/>',
+        master: '<style:master-page style:name="Default" style:page-layout-name="pm1"/>',
+      ),
+    );
+    final bg = _convert(bytes).slides.single.backgroundFill;
+    expect(bg, isA<GradientShapeFill>());
+    expect((bg! as GradientShapeFill).angleDeg, 90);
+  });
+
   group('geometry', () {
     test('an enhanced path with modifiers and equations becomes a path', () {
       final d = _convert(
