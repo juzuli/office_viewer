@@ -11,7 +11,7 @@ import '../paint/prepared_part.dart';
 import '../paint/ui_scheduler.dart';
 import 'handle_base.dart';
 
-/// A DOCX document, paginated **progressively** on the UI isolate.
+/// A DOCX (or legacy DOC) document, paginated **progressively** on the UI isolate.
 ///
 /// [start] runs the paginator in 4 ms slices through `scheduleTask`, so a
 /// 5 MB document never blocks a frame. Pages are published to [parts] and
@@ -24,9 +24,9 @@ class DocxHandle extends OfficeSuiteHandle {
     required super.limits,
     required super.fonts,
     required DocxDocument document,
+    super.format = OfficeFormat.docx,
     super.renderer,
-  }) : paginator = DocxPaginator(document, fonts),
-       super(format: OfficeFormat.docx);
+  }) : paginator = DocxPaginator(document, fonts);
 
   final DocxPaginator paginator;
 

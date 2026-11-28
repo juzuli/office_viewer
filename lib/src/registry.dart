@@ -110,9 +110,11 @@ class OfficeEngineRegistry {
   }
 
   static String _unsupportedMessage(OfficeFormat format) => switch (format) {
-    OfficeFormat.doc || OfficeFormat.xls || OfficeFormat.ppt =>
-      'Legacy .${format.name} files are not supported yet in this '
-          'prerelease; the pure-Dart readers arrive before 0.1.0.',
+    OfficeFormat.odt ||
+    OfficeFormat.ods ||
+    OfficeFormat.odp ||
+    OfficeFormat.csv ||
+    OfficeFormat.txt => '.${format.name} files are not supported yet.',
     OfficeFormat.unknown => 'Unrecognised document type.',
     _ => 'No engine supports ${format.name}.',
   };

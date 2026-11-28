@@ -185,11 +185,9 @@ void main() {
 
     test('the default registry lists the OOXML extensions for pickers', () {
       final exts = OfficeEngineRegistry.withDefaults().supportedExtensions;
-      expect(exts, containsAll(['pdf', 'docx', 'xlsx', 'pptx']));
       expect(
         exts,
-        isNot(contains('doc')),
-        reason: 'legacy readers arrive later',
+        containsAll(['pdf', 'docx', 'xlsx', 'pptx', 'xls', 'doc', 'ppt']),
       );
     });
   });
@@ -216,9 +214,9 @@ void main() {
       );
     });
 
-    test('legacy formats explain that they are not supported yet', () {
+    test('planned formats explain that they are not supported yet', () {
       expect(
-        () => OfficeEngineRegistry.withDefaults().pick(OfficeFormat.doc),
+        () => OfficeEngineRegistry.withDefaults().pick(OfficeFormat.odt),
         throwsA(
           isA<UnsupportedFormatError>().having(
             (e) => e.message,

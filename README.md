@@ -1,7 +1,7 @@
 A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Android and iOS. **One package, no engine registration, no platform setup.**
 
 > [!IMPORTANT]
-> **`0.1.0-dev`: a prerelease of the one-package rewrite.** `office_viewer` 0.1 merges the former `office_viewer_engine_pdf`, `office_viewer_engine_dart` and `office_viewer_engine_convert` into this package and replaces the controller/engine API. Read the [migration guide](docs/migration-0.1.md) before upgrading from 0.0.x. Legacy XLS and PPT open through pure-Dart readers; the DOC reader is still being written. PDF renders through the operating system's own renderer (no bundled PDFium).
+> **`0.1.0-dev`: a prerelease of the one-package rewrite.** `office_viewer` 0.1 merges the former `office_viewer_engine_pdf`, `office_viewer_engine_dart` and `office_viewer_engine_convert` into this package and replaces the controller/engine API. Read the [migration guide](docs/migration-0.1.md) before upgrading from 0.0.x. Legacy XLS, DOC and PPT open through pure-Dart readers. PDF renders through the operating system's own renderer (no bundled PDFium).
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/juzuli/office_viewer/main/screenshots/word.png" width="180" alt="Word (DOCX) device preview" />
@@ -43,6 +43,7 @@ A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Andr
 | **Excel (XLSX)** | ✓ | ✓ |
 | **PowerPoint (PPTX)** | ✓ | ✓ |
 | **Excel 97–2003 (XLS)** | ✓ | ✓ |
+| **Word 97–2003 (DOC)** | ✓ | ✓ |
 | **PowerPoint 97–2003 (PPT)** | ✓ | ✓ |
 | **Pan / zoom / fit-width** | ✓ | ✓ |
 | **Password-protected PDF** | ✓ | ✓ |
@@ -54,7 +55,8 @@ Password-protected OOXML files report `PasswordRequiredError` (and `EncryptionUn
 
 - **Mobile only for now.** Web, Windows, macOS, and Linux are not available yet.
 - **OpenDocument / plain text** (ODT / ODS / ODP, CSV / TXT) are not supported yet.
-- **Legacy DOC** (DOC) is not supported in this prerelease yet: it fails with `UnsupportedFormatError`. XLS (Excel 97–2003) and PPT (PowerPoint 97–2003) already open; Excel 95 (BIFF5/7) and PowerPoint 95 are not supported. A pure-Dart DOC reader is planned for 0.1.0.
+- **Older binary formats.** Excel 95 (BIFF5/7), Word 6/95 and PowerPoint 95 are not supported; XLS, DOC and PPT from Office 97–2003 open through pure-Dart readers.
+- **Legacy DOC fidelity.** Floating shapes and text boxes, WordArt, embedded OLE objects (shown as a grey placeholder), EMF/WMF pictures (placeholder), multiple columns, even-page headers, text highlight and revision marks are not rendered; encrypted DOC reports `PasswordRequiredError`. Details in [docs/legacy-readers.md](docs/legacy-readers.md).
 - **Legacy PPT fidelity.** Pictures stored as EMF, WMF or PICT draw as grey placeholders; WordArt, tables and charts are drawn as plain shapes; text hyperlinks are read but not clickable yet; notes, animations and transitions are skipped. Encrypted PPT files report `PasswordRequiredError` (decryption is planned).
 - **Viewing only.** Edit, print, and annotations are out of scope; your app owns the chrome and those workflows.
 - **You open the file.** Pass bytes or a local path after your own download / picker; `content://` and security-scoped URLs are not paths, pass bytes. Cloud open is not built in.
@@ -203,7 +205,7 @@ See the pub sample in [`example/`](example/) and the full Leafpane host in [`exa
 | Engine | Formats | Notes |
 |---|---|---|
 | `PdfEngine` | pdf | OS renderers (Android PdfRenderer, Apple CoreGraphics) plus a pure-Dart PDF layer. No bundled PDFium. |
-| `OfficeSuiteEngine` | docx/xlsx/pptx/xls/ppt | Pure Dart OOXML plus pure-Dart XLS (BIFF8) and PPT (PowerPoint 97–2003) readers. No native Office binaries. |
+| `OfficeSuiteEngine` | docx/xlsx/pptx/xls/doc/ppt | Pure Dart OOXML plus pure-Dart XLS (BIFF8), DOC (Word 97–2003) and PPT (PowerPoint 97–2003) readers. No native Office binaries. |
 
 Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom engines take precedence over the built-ins. `clear()` empties the registry, `resetToDefaults()` restores the built-ins. For a file picker, use `OfficeEngineRegistry.instance.supportedExtensions`. Writing an engine: `package:office_viewer/engine_support.dart` and [docs/engine-contract.md](docs/engine-contract.md). Host tests: `package:office_viewer/testing.dart` (`FakeOfficeEngine`).
 

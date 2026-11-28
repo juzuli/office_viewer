@@ -4,6 +4,7 @@
 library;
 
 export 'src/bindings.dart' show OfficeOxideBindings, OfficeOxideFfiException;
+export 'src/docx_dump.dart' show dumpDocx;
 export 'src/legacy_converter.dart'
     show LegacyConvertException, LegacyConverter, LegacyFormat;
 export 'src/xlsx_dump.dart' show dumpXlsx;

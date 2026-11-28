@@ -20,14 +20,14 @@ import 'limits.dart';
 import 'pipeline/open_pipeline.dart';
 
 /// The built-in engine for Office documents: DOCX, XLSX, PPTX and the legacy
-/// XLS and PPT (pure Dart, no native code). Legacy DOC and text formats join
-/// it in later phases behind the same class.
+/// XLS, DOC and PPT (pure Dart, no native code). Text formats join it in later
+/// phases behind the same class.
 ///
 /// Compound files (legacy binary and encrypted OOXML) are routed by their
 /// content ([CfbReader]/[sniffCfb]), not by the file extension: an Excel 97
-/// workbook opens as XLS and a PowerPoint 97-2003 file as PPT whatever it is
-/// called, and a Word compound file is a [FormatMismatchError] naming the real
-/// format.
+/// workbook opens as XLS, a Word document as DOC and a PowerPoint 97-2003
+/// file as PPT whatever they are called; a compound file this engine can't read
+/// is a [FormatMismatchError] or a typed unsupported/encryption error.
 ///
 /// `open` reads the source, sniffs it, indexes the zip once and parses to the
 /// IR inside a worker isolate ([runOffUiIsolate]); only sendable data comes
@@ -53,6 +53,7 @@ class OfficeSuiteEngine extends OfficeEngine {
     OfficeFormat.xlsx,
     OfficeFormat.pptx,
     OfficeFormat.xls,
+    OfficeFormat.doc,
     OfficeFormat.ppt,
   };
 
@@ -129,7 +130,9 @@ class OfficeSuiteEngine extends OfficeEngine {
           sheets: r.sheets!,
         );
       case OfficeFormat.docx:
+      case OfficeFormat.doc:
         final handle = DocxHandle(
+          format: r.format,
           zip: r.zip,
           limits: limits,
           fonts: fonts,

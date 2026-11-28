@@ -11,8 +11,10 @@ cd tool/oracle/office_oxide
 dart pub get
 dart run bin/convert.dart ../../../test/fixtures/legacy/sample.doc /tmp/sample.docx
 dart run bin/dump_xls.dart ../../../test/fixtures/legacy/sample.xls   # XLS -> XLSX -> JSON
-./regenerate_xls_expected.sh   # refresh test/fixtures/legacy/expected/*.xls.json
+dart run bin/dump_doc.dart ../../../test/fixtures/legacy/sample.doc   # DOC -> DOCX -> JSON
 dart run bin/dump_ppt.dart ../../../test/fixtures/legacy/sample.ppt   # PPT -> PPTX -> JSON
+./regenerate_xls_expected.sh   # refresh test/fixtures/legacy/expected/*.xls.json
+./regenerate_doc_expected.sh   # refresh test/fixtures/legacy/expected/*.doc.json
 ./regenerate_ppt_expected.sh   # refresh test/fixtures/legacy/expected/*.ppt.json
 dart test            # conversion tests run on macOS arm64, skip elsewhere
 dart analyze
@@ -32,6 +34,20 @@ for the schema). The committed outputs live in
 `test/fixtures/legacy/expected/` and are checked by
 `test/engines/office/legacy/xls_oracle_parity_test.dart` in the root package,
 which needs no native library.
+
+## DOC parity dumps
+
+`bin/dump_doc.dart` converts a `.doc` with Office Oxide and dumps what the
+pure-Dart DOC reader is compared against: the body blocks in order (paragraph
+text and style, tables as rows of cells with span and vertical merge), the
+document title and the section page sizes, as JSON (see
+`lib/src/docx_dump.dart` for the schema). The committed outputs live in
+`test/fixtures/legacy/expected/` and are checked by
+`test/engines/office/legacy/doc/doc_oracle_parity_test.dart` in the root
+package, which needs no native library and documents Office Oxide's known DOC
+quirks (synthesized title paragraph, field instruction text in the paragraph,
+tables flattened, no list labels, headers, footnotes, pictures or section
+properties).
 
 ## PPT parity dumps
 

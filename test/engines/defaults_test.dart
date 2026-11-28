@@ -19,48 +19,45 @@ void main() {
       expect(e.isAvailable, isTrue);
     });
 
-    test(
-      'OfficeSuiteEngine claims OOXML and legacy XLS and PPT (DOC comes later)',
-      () {
-        final e = OfficeSuiteEngine();
-        expect(e, isA<OfficeEngine>());
-        expect(e.id, 'office');
-        expect(e.formats, {
-          OfficeFormat.docx,
-          OfficeFormat.xlsx,
-          OfficeFormat.pptx,
-          OfficeFormat.xls,
-          OfficeFormat.ppt,
-        });
-        expect(e.supports(OfficeFormat.xls), isTrue);
-        expect(e.supports(OfficeFormat.doc), isFalse);
-        expect(e.supports(OfficeFormat.ppt), isTrue);
-        expect(e.supports(OfficeFormat.pdf), isFalse);
-      },
-    );
+    test('OfficeSuiteEngine claims OOXML and legacy XLS, DOC and PPT', () {
+      final e = OfficeSuiteEngine();
+      expect(e, isA<OfficeEngine>());
+      expect(e.id, 'office');
+      expect(e.formats, {
+        OfficeFormat.docx,
+        OfficeFormat.xlsx,
+        OfficeFormat.pptx,
+        OfficeFormat.xls,
+        OfficeFormat.doc,
+        OfficeFormat.ppt,
+      });
+      expect(e.supports(OfficeFormat.xls), isTrue);
+      expect(e.supports(OfficeFormat.doc), isTrue);
+      expect(e.supports(OfficeFormat.ppt), isTrue);
+      expect(e.supports(OfficeFormat.pdf), isFalse);
+    });
   });
 
   group('OfficeSuiteEngine open errors', () {
     final engine = OfficeSuiteEngine();
 
-    test(
-      'a legacy Word file is a FormatMismatchError naming the real format',
-      () async {
-        for (final (name, format) in [('sample.doc', OfficeFormat.doc)]) {
-          await expectLater(
-            engine.open(DocumentSource.file('test/fixtures/legacy/$name')),
-            throwsA(
-              isA<FormatMismatchError>().having(
-                (e) => e.actual,
-                'actual',
-                format,
-              ),
-            ),
-            reason: name,
-          );
-        }
-      },
-    );
+    test('legacy Word and PowerPoint files open by content, whatever their '
+        'extension says', () async {
+      for (final (fixture, misnamed, format) in [
+        ('sample.doc', 'sample.ppt', OfficeFormat.doc),
+        ('sample.ppt', 'sample.doc', OfficeFormat.ppt),
+      ]) {
+        final handle = await engine.open(
+          DocumentSource.bytes(
+            File('test/fixtures/legacy/$fixture').readAsBytesSync(),
+            fileName: misnamed,
+          ),
+        );
+        expect(handle.format, format, reason: fixture);
+        expect(handle.parts, isNotEmpty, reason: fixture);
+        await handle.close();
+      }
+    });
 
     test('a legacy Excel file opens, whatever its extension says', () async {
       for (final name in ['sample.xls', 'sample.bin', 'sample.xlsx']) {
@@ -76,34 +73,20 @@ void main() {
       }
     });
 
-    test(
-      'through the registry: XLS and PPT open, DOC is still unsupported',
-      () async {
-        final reg = OfficeEngineRegistry.withDefaults();
+    test('through the registry: XLS, DOC and PPT all open', () async {
+      final reg = OfficeEngineRegistry.withDefaults();
+      for (final (name, format) in [
+        ('sample.xls', OfficeFormat.xls),
+        ('sample.doc', OfficeFormat.doc),
+        ('sample.ppt', OfficeFormat.ppt),
+      ]) {
         final handle = await reg.open(
-          const DocumentSource.file('test/fixtures/legacy/sample.xls'),
+          DocumentSource.file('test/fixtures/legacy/$name'),
         );
-        expect(handle.format, OfficeFormat.xls);
+        expect(handle.format, format, reason: name);
         await handle.close();
-        final ppt = await reg.open(
-          const DocumentSource.file('test/fixtures/legacy/sample.ppt'),
-        );
-        expect(ppt.format, OfficeFormat.ppt);
-        await ppt.close();
-        for (final ext in ['doc']) {
-          await expectLater(
-            reg.open(DocumentSource.file('test/fixtures/legacy/sample.$ext')),
-            throwsA(
-              isA<UnsupportedFormatError>().having(
-                (e) => e.message,
-                'm',
-                contains('.$ext'),
-              ),
-            ),
-          );
-        }
-      },
-    );
+      }
+    });
 
     test('a missing file is corrupt, an empty one too', () async {
       await expectLater(

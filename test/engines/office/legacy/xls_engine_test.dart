@@ -53,18 +53,15 @@ void main() {
       expect(_open(irm), throwsA(isA<EncryptionUnsupportedError>()));
     });
 
-    test('a Word compound file names its real format', () {
-      expect(
-        _open(buildCfbFile({'WordDocument': _pattern(50)}), name: 'a.xls'),
-        throwsA(
-          isA<FormatMismatchError>().having(
-            (e) => e.actual,
-            'actual',
-            OfficeFormat.doc,
-          ),
-        ),
-      );
-    });
+    test(
+      'a damaged Word compound file is read as DOC and reported corrupt',
+      () {
+        expect(
+          _open(buildCfbFile({'WordDocument': _pattern(50)}), name: 'a.xls'),
+          throwsA(isA<CorruptDocumentError>()),
+        );
+      },
+    );
 
     test('a PowerPoint compound file without a Current User stream is '
         'PowerPoint 95', () {
