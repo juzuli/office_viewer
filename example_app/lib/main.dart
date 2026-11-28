@@ -162,6 +162,8 @@ class _ViewerPageState extends State<ViewerPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Phones: the zoom group moves to the bottom bar so the title fits.
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       key: _scaffold,
       backgroundColor: LeafpaneColors.surface,
@@ -231,7 +233,7 @@ class _ViewerPageState extends State<ViewerPage> {
               icon: const Icon(Icons.upload_file_outlined),
             ),
           ),
-          _ZoomControls(controller: _controller),
+          if (!compact) _ZoomControls(controller: _controller),
         ],
       ),
       body: Column(
@@ -308,7 +310,10 @@ class _ViewerPageState extends State<ViewerPage> {
           ),
         ],
       ),
-      bottomNavigationBar: _PartBar(controller: _controller),
+      bottomNavigationBar: _PartBar(
+        controller: _controller,
+        zoomControls: compact ? _ZoomControls(controller: _controller) : null,
+      ),
     );
   }
 }
@@ -361,8 +366,12 @@ class _ZoomControls extends StatelessWidget {
 }
 
 class _PartBar extends StatelessWidget {
-  const _PartBar({required this.controller});
+  const _PartBar({required this.controller, this.zoomControls});
   final OfficeDocumentController controller;
+
+  /// On narrow screens the zoom group lives here instead of the app bar, so
+  /// the title stays readable; the bar then shows even for one-part files.
+  final Widget? zoomControls;
 
   @override
   Widget build(BuildContext context) {
@@ -375,10 +384,55 @@ class _PartBar extends StatelessWidget {
       ]),
       builder: (context, _) {
         final parts = controller.parts;
-        if (controller.status is! LoadReady || parts.length <= 1) {
+        final multiPart = parts.length > 1;
+        if (controller.status is! LoadReady ||
+            (!multiPart && zoomControls == null)) {
           return const SizedBox.shrink();
         }
         final current = controller.currentPart.clamp(0, parts.length - 1);
+        final compact = zoomControls != null;
+        final muted = theme.textTheme.bodyMedium?.copyWith(
+          color: LeafpaneColors.inkMuted,
+        );
+        final picker = DropdownButtonHideUnderline(
+          child: DropdownButton<int>(
+            isExpanded: compact,
+            value: current,
+            // On phones the closed picker doubles as the "3 of 12" readout.
+            selectedItemBuilder: compact
+                ? (context) => [
+                    for (final p in parts)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          [
+                            '${p.index + 1} of ${parts.length}',
+                            if (p.kind != PartKind.page && p.name != null)
+                              p.name!,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: muted,
+                        ),
+                      ),
+                  ]
+                : null,
+            items: [
+              for (final p in parts)
+                DropdownMenuItem(
+                  value: p.index,
+                  child: Text(
+                    p.name ?? p.label ?? 'Page ${p.index + 1}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (i) {
+              if (i != null) controller.goToPart(i);
+            },
+          ),
+        );
         return Material(
           elevation: 2,
           color: LeafpaneColors.surfaceCard,
@@ -387,43 +441,32 @@ class _PartBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Row(
                 children: [
-                  IconButton(
-                    tooltip: 'Previous',
-                    onPressed: controller.hasPrevious
-                        ? controller.previousPart
-                        : null,
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  IconButton(
-                    tooltip: 'Next',
-                    onPressed: controller.hasNext ? controller.nextPart : null,
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${current + 1} of ${parts.length}',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: LeafpaneColors.inkMuted,
+                  if (multiPart) ...[
+                    IconButton(
+                      tooltip: 'Previous',
+                      onPressed: controller.hasPrevious
+                          ? controller.previousPart
+                          : null,
+                      icon: const Icon(Icons.chevron_left),
                     ),
-                  ),
-                  const Spacer(),
-                  DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: current,
-                      items: [
-                        for (final p in parts)
-                          DropdownMenuItem(
-                            value: p.index,
-                            child: Text(
-                              p.name ?? p.label ?? 'Page ${p.index + 1}',
-                            ),
-                          ),
-                      ],
-                      onChanged: (i) {
-                        if (i != null) controller.goToPart(i);
-                      },
+                    IconButton(
+                      tooltip: 'Next',
+                      onPressed: controller.hasNext
+                          ? controller.nextPart
+                          : null,
+                      icon: const Icon(Icons.chevron_right),
                     ),
-                  ),
+                    if (compact)
+                      Expanded(child: picker)
+                    else ...[
+                      const SizedBox(width: 8),
+                      Text('${current + 1} of ${parts.length}', style: muted),
+                      const Spacer(),
+                      Flexible(child: picker),
+                    ],
+                  ] else
+                    const Spacer(),
+                  if (compact) zoomControls!,
                 ],
               ),
             ),
