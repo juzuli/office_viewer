@@ -107,6 +107,18 @@ class CellStyleSpec {
     required this.hAlign,
     required this.vAlign,
     required this.wrap,
+    this.rotation = 0,
+    this.stacked = false,
+    this.indent = 0,
+    this.shrink = false,
+    this.borderStyles = const (
+      XlsxBorderStyle.none,
+      XlsxBorderStyle.none,
+      XlsxBorderStyle.none,
+      XlsxBorderStyle.none,
+    ),
+    this.pattern,
+    this.patternColor,
   });
 
   final String fontFamily;
@@ -120,6 +132,28 @@ class CellStyleSpec {
   final XlsxHorizontalAlign hAlign;
   final XlsxVerticalAlign vAlign;
   final bool wrap;
+
+  /// Degrees counter-clockwise (-90..90); [stacked] stacks the letters.
+  final int rotation;
+  final bool stacked;
+
+  /// Indent levels of left/right aligned text.
+  final int indent;
+
+  /// Shrink the text to the cell width.
+  final bool shrink;
+
+  /// `(top, right, bottom, left)` line styles; the widths are in the tuples
+  /// above.
+  final (XlsxBorderStyle, XlsxBorderStyle, XlsxBorderStyle, XlsxBorderStyle)
+  borderStyles;
+
+  /// A hatch pattern (`darkHorizontal`, `lightGrid`...) drawn over [fill] in
+  /// [patternColor]; null for plain and grey-blended fills.
+  final String? pattern;
+  final Color? patternColor;
+
+  bool get rotated => rotation != 0 || stacked;
 }
 
 /// A chart placed on the sheet, in sheet points.
@@ -327,13 +361,14 @@ class XlsxSheetIndex {
       }
     }
     final rowCustom = <int, double>{};
+    final explicitRows = <int>{};
     for (final rh in sheet.rowHeights) {
+      explicitRows.add(rh.row);
       final size = rh.hidden ? 0.0 : rh.heightPt;
       if (size == XlsxParser.defaultRowHeightPt) continue;
       rowCustom[rh.row] = size;
     }
     final cols = XlsxAxis(defaultColPt, colCustom);
-    final rows = XlsxAxis(XlsxParser.defaultRowHeightPt, rowCustom);
 
     // Styles actually used, resolved once.
     final styleSlot = <int?, int>{};
@@ -370,6 +405,26 @@ class XlsxSheetIndex {
       if (hint != null) colorHints[i] = hint.toARGB32();
     }
     rowStart.add(sorted.length);
+
+    // Rows without a stored height grow to fit wrapped text (Excel autofits
+    // them on load). Merged cells never autofit.
+    final mergeAnchorCells = <int>{
+      for (final m in sheet.merges) anchorKey(m.minCol, m.minRow),
+    };
+    for (var i = 0; i < sorted.length; i++) {
+      final cell = sorted[i];
+      if (explicitRows.contains(cell.row)) continue;
+      final st = styles[styleIds[i]];
+      if (!st.wrap || st.rotated || texts[i].isEmpty) continue;
+      if (mergeAnchorCells.contains(anchorKey(cell.col, cell.row))) continue;
+      final w = cols.size(cell.col) - 4;
+      if (w <= 0) continue;
+      final h = estimateWrappedHeight(texts[i], st, w);
+      if (h > (rowCustom[cell.row] ?? XlsxParser.defaultRowHeightPt)) {
+        rowCustom[cell.row] = h;
+      }
+    }
+    final rows = XlsxAxis(XlsxParser.defaultRowHeightPt, rowCustom);
 
     // Merges, and the covered flag for stored cells inside them.
     final mMinC = Int32List(sheet.merges.length);
@@ -477,6 +532,7 @@ class XlsxSheetIndex {
     final fill = xf.fill(styles);
     final border = xf.border(styles);
     (double, Color) side(XlsxBorderSide s) => (_borderWidth(s.style), s.color);
+    final fillSpec = _fillSpec(fill);
     return CellStyleSpec(
       fontFamily: BundledFonts.resolve(font.name),
       fontSizePt: font.sizePt,
@@ -485,15 +541,58 @@ class XlsxSheetIndex {
       underline: font.underline,
       strike: font.strike,
       color: font.color,
-      fill: _fillColor(fill),
+      fill: fillSpec.fill,
+      pattern: fillSpec.pattern,
+      patternColor: fillSpec.color,
       borderTop: side(border.top),
       borderRight: side(border.right),
       borderBottom: side(border.bottom),
       borderLeft: side(border.left),
+      borderStyles: (
+        border.top.style,
+        border.right.style,
+        border.bottom.style,
+        border.left.style,
+      ),
       hAlign: xf.hAlign,
       vAlign: xf.vAlign,
       wrap: xf.wrapText,
+      rotation: xf.rotationDegrees,
+      stacked: xf.stacked,
+      indent: xf.indent,
+      shrink: xf.shrinkToFit,
     );
+  }
+
+  /// The grey patterns as the share of the foreground colour in the mix.
+  static const Map<String, double> _greyCoverage = {
+    'gray0625': 0.0625,
+    'gray125': 0.125,
+    'lightGray': 0.25,
+    'mediumGray': 0.5,
+    'darkGray': 0.75,
+  };
+
+  static ({Color? fill, String? pattern, Color? color}) _fillSpec(
+    XlsxFill fill,
+  ) {
+    final p = fill.pattern;
+    if (p == null || p == 'none' || p == 'solid') {
+      return (fill: _fillColor(fill), pattern: null, color: null);
+    }
+    const white = Color(0xFFFFFFFF);
+    final fg = fill.fgColor ?? const Color(0xFF000000);
+    final bg = fill.bgColor ?? white;
+    final cover = _greyCoverage[p];
+    if (cover != null) {
+      final mixed = Color.lerp(bg, fg, cover)!;
+      return (
+        fill: mixed == white ? null : mixed.withAlpha(0xFF),
+        pattern: null,
+        color: null,
+      );
+    }
+    return (fill: bg == white ? null : bg, pattern: p, color: fg);
   }
 
   static Color? _fillColor(XlsxFill fill) {
@@ -521,6 +620,45 @@ class XlsxSheetIndex {
       case XlsxBorderStyle.double:
         return 2.25;
     }
+  }
+
+  /// Height in points of [text] wrapped to [width] points, estimated from
+  /// average glyph widths (the worker has no text layout). One line returns
+  /// less than the default row height.
+  static double estimateWrappedHeight(
+    String text,
+    CellStyleSpec style,
+    double width,
+  ) {
+    final fs = style.fontSizePt;
+    final narrow = fs * (style.bold ? 0.56 : 0.52);
+    double glyph(int unit) => unit >= 0x2E80 ? fs : narrow;
+    var lines = 0;
+    for (final para in text.split('\n')) {
+      var n = 1;
+      var cur = 0.0;
+      for (final word in para.split(' ')) {
+        var w = 0.0;
+        for (final u in word.codeUnits) {
+          w += glyph(u);
+        }
+        final space = cur > 0 ? narrow * 0.6 : 0.0;
+        if (cur + space + w <= width) {
+          cur += space + w;
+        } else if (w <= width) {
+          n++;
+          cur = w;
+        } else {
+          // A word longer than the line breaks across lines.
+          final extra = (w / width).ceil() - 1;
+          n += cur > 0 ? extra + 1 : extra;
+          cur = w - extra * width;
+        }
+      }
+      lines += n;
+    }
+    if (lines <= 1) return 0;
+    return math.min(409.5, lines * fs * 1.3636);
   }
 
   static ({FormattedCellValue text, int flags}) _display(

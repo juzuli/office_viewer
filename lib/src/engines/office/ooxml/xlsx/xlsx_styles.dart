@@ -5,7 +5,7 @@ import 'package:xml/xml.dart';
 import '../../../../errors.dart';
 import '../theme/color.dart';
 import '../theme/theme.dart';
-import '../xml/units.dart';
+import '../../legacy/xls/records.dart' show defaultPalette;
 import 'number_format.dart';
 
 enum XlsxHorizontalAlign { general, left, center, right, fill, justify }
@@ -82,6 +82,9 @@ class XlsxCellXf {
     this.vAlign = XlsxVerticalAlign.bottom,
     this.wrapText = false,
     this.applyAlignment = false,
+    this.textRotation = 0,
+    this.indent = 0,
+    this.shrinkToFit = false,
   });
 
   final int fontId;
@@ -92,6 +95,26 @@ class XlsxCellXf {
   final XlsxVerticalAlign vAlign;
   final bool wrapText;
   final bool applyAlignment;
+
+  /// `alignment/@textRotation` as stored: 0..90 turns the text
+  /// counter-clockwise, 91..180 clockwise by (value - 90), 255 stacks the
+  /// letters vertically.
+  final int textRotation;
+
+  /// Indent levels (about three spaces each) for left/right aligned text.
+  final int indent;
+
+  /// Shrink the text until it fits the cell width.
+  final bool shrinkToFit;
+
+  /// The rotation in degrees counter-clockwise (-90..90); 0 for stacked text.
+  int get rotationDegrees {
+    if (textRotation >= 0 && textRotation <= 90) return textRotation;
+    if (textRotation > 90 && textRotation <= 180) return 90 - textRotation;
+    return 0;
+  }
+
+  bool get stacked => textRotation == 255;
 
   XlsxFont font(XlsxStylesheet sheet) =>
       sheet.fonts[fontId.clamp(0, sheet.fonts.length - 1)];
@@ -196,7 +219,7 @@ class XlsxStylesheet {
       if (bordersEl != null) {
         borders = bordersEl.childElements
             .where((e) => e.name.local == 'border')
-            .map(_parseBorder)
+            .map((e) => _parseBorder(e, resolver))
             .toList();
         if (borders.isEmpty) borders = const [XlsxBorder()];
       }
@@ -279,8 +302,9 @@ class XlsxStylesheet {
         case 'name':
           name = child.getAttribute('val') ?? name;
         case 'sz':
-          final half = double.tryParse(child.getAttribute('val') ?? '');
-          if (half != null) sizePt = halfPointToPt(half);
+          // SpreadsheetML font sizes are in points (not half-points).
+          final pt = double.tryParse(child.getAttribute('val') ?? '');
+          if (pt != null && pt > 0) sizePt = pt;
         case 'b':
           bold = child.getAttribute('val') != '0';
         case 'i':
@@ -322,7 +346,10 @@ class XlsxStylesheet {
     return const XlsxFill();
   }
 
-  static XlsxBorder _parseBorder(XmlElement border) {
+  static XlsxBorder _parseBorder(
+    XmlElement border,
+    ThemeColorResolver resolver,
+  ) {
     XlsxBorderSide side(XmlElement? el) {
       if (el == null) return const XlsxBorderSide();
       var style = XlsxBorderStyle.none;
@@ -331,11 +358,7 @@ class XlsxStylesheet {
       var color = const Color(0xFF000000);
       for (final c in el.childElements) {
         if (c.name.local == 'color') {
-          color = _parseColorEl(
-            c,
-            ThemeColorResolver(ThemeColorScheme.defaults),
-            color,
-          );
+          color = _parseColorEl(c, resolver, color);
         }
       }
       return XlsxBorderSide(style: style, color: color);
@@ -380,11 +403,20 @@ class XlsxStylesheet {
     var h = XlsxHorizontalAlign.general;
     var v = XlsxVerticalAlign.bottom;
     var wrap = false;
+    var rotation = 0;
+    var indent = 0;
+    var shrink = false;
     for (final child in xf.childElements) {
       if (child.name.local != 'alignment') continue;
       h = _hAlign(child.getAttribute('horizontal'));
       v = _vAlign(child.getAttribute('vertical'));
-      wrap = child.getAttribute('wrapText') == '1';
+      wrap = _isOn(child.getAttribute('wrapText'));
+      rotation = int.tryParse(child.getAttribute('textRotation') ?? '') ?? 0;
+      indent = (int.tryParse(child.getAttribute('indent') ?? '') ?? 0).clamp(
+        0,
+        15,
+      );
+      shrink = _isOn(child.getAttribute('shrinkToFit'));
     }
 
     return XlsxCellXf(
@@ -396,8 +428,13 @@ class XlsxStylesheet {
       vAlign: v,
       wrapText: wrap,
       applyAlignment: applyAlignment,
+      textRotation: rotation,
+      indent: indent,
+      shrinkToFit: shrink,
     );
   }
+
+  static bool _isOn(String? v) => v == '1' || v == 'true';
 
   static XlsxHorizontalAlign _hAlign(String? raw) {
     switch (raw) {
@@ -496,18 +533,13 @@ class XlsxStylesheet {
   }
 
   static Color _indexedColor(int index, Color fallback) {
-    const palette = <int>[
-      0xFF000000,
-      0xFFFFFFFF,
-      0xFFFF0000,
-      0xFF00FF00,
-      0xFF0000FF,
-      0xFFFFFF00,
-      0xFFFF00FF,
-      0xFF00FFFF,
-    ];
-    if (index >= 0 && index < palette.length) {
-      return Color(palette[index]);
+    // 0..7 repeat the first eight palette entries; 64/65 are the system
+    // foreground/background.
+    if (index == 64) return const Color(0xFF000000);
+    if (index == 65) return const Color(0xFFFFFFFF);
+    final i = index < 8 ? index : index - 8;
+    if (i >= 0 && i < defaultPalette.length) {
+      return Color(0xFF000000 | defaultPalette[i]);
     }
     return fallback;
   }
