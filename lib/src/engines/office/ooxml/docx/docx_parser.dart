@@ -48,7 +48,12 @@ class DocxParser {
     final styleSheet = DocxStyleSheet.parse(stylesText, theme);
     warnings.addAll(styleSheet.warnings);
     final settingsText = package.readPartUtf8('word/settings.xml');
+    var evenAndOdd = false;
     if (settingsText != null) {
+      evenAndOdd =
+          RegExp(r'<w:evenAndOddHeaders(\s[^>]*)?/?>').hasMatch(settingsText) &&
+          !RegExp(r'<w:evenAndOddHeaders[^>]*w:val="(0|false)"')
+              .hasMatch(settingsText);
       final m = RegExp(r'<w:defaultTabStop[^>]*w:val="(\d+)"')
           .firstMatch(settingsText);
       final tw = m == null ? null : int.tryParse(m.group(1)!);
@@ -216,6 +221,17 @@ class DocxParser {
     }
     // The last section is described by the body-level `w:sectPr`.
     sections.add(previous);
+    if (evenAndOdd) {
+      for (var i = 0; i < sections.length; i++) {
+        sections[i] = sections[i].withEvenAndOdd();
+      }
+      for (var i = 0; i < blocks.length; i++) {
+        final b = blocks[i];
+        if (b is DocSectionBreak) {
+          blocks[i] = DocSectionBreak(b.section.withEvenAndOdd());
+        }
+      }
+    }
 
     _applyNumbering(blocks, numbering);
 
@@ -292,6 +308,10 @@ class DocxParser {
     var ftrDist = fallback.footerDistancePt;
     String? headerRel = fallback.headerRelId;
     String? footerRel = fallback.footerRelId;
+    String? firstHeaderRel = fallback.firstHeaderRelId;
+    String? firstFooterRel = fallback.firstFooterRelId;
+    String? evenHeaderRel = fallback.evenHeaderRelId;
+    String? evenFooterRel = fallback.evenFooterRelId;
 
     final pgSz = docxChild(sectPr, 'pgSz');
     if (pgSz != null) {
@@ -310,14 +330,53 @@ class DocxParser {
       ftrDist = twipToPt(docxIntAttr(pgMar, 'footer') ?? 720);
     }
     for (final hf in docxChildren(sectPr, 'headerReference')) {
-      if (docxAttr(hf, 'type') == 'default') {
-        headerRel = docxAttr(hf, 'id');
+      switch (docxAttr(hf, 'type')) {
+        case 'default':
+          headerRel = docxAttr(hf, 'id');
+        case 'first':
+          firstHeaderRel = docxAttr(hf, 'id');
+        case 'even':
+          evenHeaderRel = docxAttr(hf, 'id');
       }
     }
     for (final hf in docxChildren(sectPr, 'footerReference')) {
-      if (docxAttr(hf, 'type') == 'default') {
-        footerRel = docxAttr(hf, 'id');
+      switch (docxAttr(hf, 'type')) {
+        case 'default':
+          footerRel = docxAttr(hf, 'id');
+        case 'first':
+          firstFooterRel = docxAttr(hf, 'id');
+        case 'even':
+          evenFooterRel = docxAttr(hf, 'id');
       }
+    }
+    final type = switch (docxAttr(docxChild(sectPr, 'type'), 'val')) {
+      'continuous' => DocSectionType.continuous,
+      'evenPage' => DocSectionType.evenPage,
+      'oddPage' => DocSectionType.oddPage,
+      _ => DocSectionType.nextPage,
+    };
+    final titlePg = docxToggle(docxChild(sectPr, 'titlePg')) == true;
+    var columns = const DocColumns();
+    final cols = docxChild(sectPr, 'cols');
+    if (cols != null) {
+      final explicit = <DocColumn>[
+        for (final c in docxChildren(cols, 'col'))
+          if (docxIntAttr(c, 'w') != null)
+            DocColumn(
+              twipToPt(docxIntAttr(c, 'w')!),
+              twipToPt(docxIntAttr(c, 'space') ?? 0),
+            ),
+      ];
+      final equal =
+          docxToggle(docxChild(cols, 'equalWidth')) ??
+          docxAttr(cols, 'equalWidth') != '0';
+      columns = DocColumns(
+        count: docxIntAttr(cols, 'num') ?? 1,
+        spacingPt: twipToPt(docxIntAttr(cols, 'space') ?? 720),
+        separator:
+            docxAttr(cols, 'sep') == '1' || docxAttr(cols, 'sep') == 'true',
+        columns: !equal && explicit.length > 1 ? explicit : const [],
+      );
     }
 
     return DocSection.withMargins(
@@ -331,6 +390,13 @@ class DocxParser {
       footerDistancePt: ftrDist,
       headerRelId: headerRel,
       footerRelId: footerRel,
+      firstHeaderRelId: firstHeaderRel,
+      firstFooterRelId: firstFooterRel,
+      evenHeaderRelId: evenHeaderRel,
+      evenFooterRelId: evenFooterRel,
+      titlePage: titlePg,
+      breakType: type,
+      columns: columns,
     );
   }
 

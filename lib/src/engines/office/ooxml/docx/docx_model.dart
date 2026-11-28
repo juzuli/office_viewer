@@ -254,6 +254,12 @@ class DocSection {
     this.footerRelId,
     this.firstHeaderRelId,
     this.firstFooterRelId,
+    this.evenHeaderRelId,
+    this.evenFooterRelId,
+    this.titlePage = false,
+    this.evenAndOdd = false,
+    this.breakType = DocSectionType.nextPage,
+    this.columns = const DocColumns(),
   });
 
   final double pageWidthPt;
@@ -269,9 +275,104 @@ class DocSection {
   final String? firstHeaderRelId;
   final String? firstFooterRelId;
 
+  /// Header and footer of even-numbered pages (used when [evenAndOdd]).
+  final String? evenHeaderRelId;
+  final String? evenFooterRelId;
+
+  /// `w:titlePg`: the section's first page uses the first-page header/footer.
+  final bool titlePage;
+
+  /// `w:evenAndOddHeaders` (document-wide): even pages use the even header.
+  final bool evenAndOdd;
+
+  /// How the section starts (`w:type`).
+  final DocSectionType breakType;
+  final DocColumns columns;
+
+  /// This section with even/odd headers switched on.
+  DocSection withEvenAndOdd() => DocSection.withMargins(
+    pageWidthPt: pageWidthPt,
+    pageHeightPt: pageHeightPt,
+    contentLeftPt: contentLeftPt,
+    contentTopPt: contentTopPt,
+    contentRightPt: contentRightPt,
+    contentBottomPt: contentBottomPt,
+    headerDistancePt: headerDistancePt,
+    footerDistancePt: footerDistancePt,
+    headerRelId: headerRelId,
+    footerRelId: footerRelId,
+    firstHeaderRelId: firstHeaderRelId,
+    firstFooterRelId: firstFooterRelId,
+    evenHeaderRelId: evenHeaderRelId,
+    evenFooterRelId: evenFooterRelId,
+    titlePage: titlePage,
+    evenAndOdd: true,
+    breakType: breakType,
+    columns: columns,
+  );
+
   double get contentWidthPt => pageWidthPt - contentLeftPt - contentRightPt;
 
   double get contentHeightPt => pageHeightPt - contentTopPt - contentBottomPt;
+}
+
+/// `w:sectPr/w:type`: where the section starts.
+enum DocSectionType { nextPage, continuous, evenPage, oddPage }
+
+/// A column of a multi-column section.
+class DocColumn {
+  const DocColumn(this.widthPt, this.spacePt);
+
+  final double widthPt;
+
+  /// Gap after the column.
+  final double spacePt;
+}
+
+/// `w:cols`: equal columns ([count] and [spacingPt]) or explicit [columns].
+class DocColumns {
+  const DocColumns({
+    this.count = 1,
+    this.spacingPt = 36,
+    this.separator = false,
+    this.columns = const [],
+  });
+
+  final int count;
+  final double spacingPt;
+
+  /// A rule between the columns (`w:sep`).
+  final bool separator;
+
+  /// Unequal columns (`w:equalWidth="0"`); empty for equal columns.
+  final List<DocColumn> columns;
+
+  int get effectiveCount => columns.isNotEmpty ? columns.length : count;
+
+  /// Left offsets and widths of the columns inside a text area [width] wide.
+  List<(double, double)> layout(double width) {
+    final n = effectiveCount;
+    if (n <= 1) return [(0, width)];
+    if (columns.isNotEmpty) {
+      var total =
+          columns.fold<double>(0, (a, c) => a + c.widthPt) +
+          columns.take(n - 1).fold<double>(0, (a, c) => a + c.spacePt);
+      final scale = total > width ? width / total : 1.0;
+      var x = 0.0;
+      final out = <(double, double)>[];
+      for (var i = 0; i < n; i++) {
+        final w = columns[i].widthPt * scale;
+        out.add((x, w));
+        x += w + columns[i].spacePt * scale;
+      }
+      total = 0;
+      return out;
+    }
+    final gap = spacingPt;
+    final w = (width - gap * (n - 1)) / n;
+    if (w < 24) return [(0, width)];
+    return [for (var i = 0; i < n; i++) (i * (w + gap), w)];
+  }
 }
 
 class DocHeaderFooter {

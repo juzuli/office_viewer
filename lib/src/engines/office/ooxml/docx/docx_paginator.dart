@@ -80,6 +80,17 @@ class DocxPaginator {
 
   _TableState? _table;
 
+  // Columns of the section being filled: left edges and widths, the current
+  // one, where the multi-column region starts and the lowest point reached.
+  List<double> _colLefts = const [0];
+  List<double> _colWidths = const [0];
+  int _col = 0;
+  double _regionTop = 0;
+  double _colMaxY = 0;
+  int _sectionStartPage = 0;
+  DocSectionType _pendingBreak = DocSectionType.nextPage;
+  double _bottomExtra = 0;
+
   // Footnotes: numbers by order of reference, the notes of the page being
   // filled and the height they take at its bottom.
   final Map<String, int> _noteNumber = {};
@@ -158,8 +169,19 @@ class DocxPaginator {
     switch (block) {
       case DocSectionBreak():
         _sectionIndex = math.min(_sectionIndex + 1, doc.sections.length - 1);
-        _forceNewPage = true;
         _prevParagraph = null;
+        final next = _sectionNow();
+        final sameSize =
+            (next.pageWidthPt - _sec.pageWidthPt).abs() < 0.5 &&
+            (next.pageHeightPt - _sec.pageHeightPt).abs() < 0.5;
+        if (next.breakType == DocSectionType.continuous &&
+            sameSize &&
+            !_forceNewPage) {
+          _switchSectionInPlace(next);
+        } else {
+          _forceNewPage = true;
+          _pendingBreak = next.breakType;
+        }
         _bi++;
       case DocParagraph():
         _paragraph(block);
@@ -185,13 +207,31 @@ class DocxPaginator {
   /// The bottom of the text area, above the footnotes of the page.
   double get _bottom => _pageBottom - _reserve;
 
-  double get _pageBottom => _sec.pageHeightPt - _sec.contentBottomPt;
+  double get _pageBottom =>
+      _sec.pageHeightPt - _sec.contentBottomPt - _bottomExtra;
+
+  /// Left edge and width of the column being filled.
+  double get _left => _colLefts[_col.clamp(0, _colLefts.length - 1)];
+  double get _width => _colWidths[_col.clamp(0, _colWidths.length - 1)];
+
+  void _initColumns() {
+    final cols = _sec.columns.layout(_sec.contentWidthPt);
+    _colLefts = [for (final c in cols) _sec.contentLeftPt + c.$1];
+    _colWidths = [for (final c in cols) c.$2];
+    _col = 0;
+  }
 
   void _startPage({bool force = false}) {
-    if (pages.isNotEmpty) _emitNotes();
+    if (pages.isNotEmpty) {
+      _closeRegion();
+      _emitNotes();
+    }
+    final startsSection = pages.isEmpty || _forceNewPage;
     _reserve = 0;
+    _bottomExtra = 0;
     _pageNotes.clear();
     _sec = _sectionNow();
+    if (startsSection) _sectionStartPage = pages.length;
     _page = PageContent(
       size: ui.Size(_sec.pageWidthPt, _sec.pageHeightPt),
       index: pages.length,
@@ -207,14 +247,62 @@ class DocxPaginator {
     _pageHasBody = false;
     _forceNewPage = false;
     _prevParagraph = null;
+    _initColumns();
     _headerFooter();
+    _regionTop = _y;
+    _colMaxY = _y;
   }
 
   void _newPage() => _startPage();
 
+  /// The next column of the section, or the next page after the last one.
+  void _advanceColumn() {
+    if (_col + 1 < _colLefts.length) {
+      _colMaxY = math.max(_colMaxY, _y);
+      _col++;
+      _y = _regionTop;
+      _pageHasBody = false;
+      _prevParagraph = null;
+    } else {
+      _newPage();
+    }
+  }
+
+  /// Draws the rules between the columns of the region being left.
+  void _closeRegion() {
+    _colMaxY = math.max(_colMaxY, _y);
+    if (_colLefts.length > 1 &&
+        _sec.columns.separator &&
+        _colMaxY > _regionTop + 1) {
+      for (var i = 0; i + 1 < _colLefts.length; i++) {
+        final x = (_colLefts[i] + _colWidths[i] + _colLefts[i + 1]) / 2;
+        _page.ops.add(
+          FillRectOp(
+            ui.Rect.fromLTWH(x - 0.25, _regionTop, 0.5, _colMaxY - _regionTop),
+            const ui.Color(0xFF000000),
+          ),
+        );
+      }
+    }
+  }
+
+  /// A continuous section break: the next section continues on this page,
+  /// below the lowest column of the one that ended.
+  void _switchSectionInPlace(DocSection next) {
+    _closeRegion();
+    final bottom = math.max(_colMaxY, _y);
+    _sec = next;
+    _initColumns();
+    _y = bottom;
+    _regionTop = bottom;
+    _colMaxY = bottom;
+  }
+
   /// Called before body content is placed: honours a pending section break.
   void _beginContent() {
     if (!_forceNewPage) return;
+    final pending = _pendingBreak;
+    _pendingBreak = DocSectionType.nextPage;
     if (_pageHasBody) {
       _newPage();
     } else {
@@ -223,53 +311,78 @@ class DocxPaginator {
       _fixups.removeWhere((f) => f.page == _page.index);
       _startPage();
     }
+    // `evenPage` / `oddPage` sections start on a page of that parity.
+    final number = _page.index + 1;
+    if ((pending == DocSectionType.evenPage && number.isOdd) ||
+        (pending == DocSectionType.oddPage && number.isEven)) {
+      _newPage();
+    }
   }
 
   void _breakPageIfNeeded() {
-    if (_pageHasBody || _y > _sec.contentTopPt + 0.5) {
+    if (_pageHasBody || _col > 0 || _y > _regionTop + 0.5) {
       _newPage();
     } else {
-      _y = _sec.contentTopPt;
+      _y = _regionTop;
     }
   }
 
   void _ensureSpace(double need) {
-    if (_y + need > _bottom && _pageHasBody) _newPage();
+    if (_y + need > _bottom && _pageHasBody) _advanceColumn();
   }
 
   // --- headers and footers ---------------------------------------------------
 
   void _headerFooter() {
-    final s = _sec;
-    final hdr = s.headerRelId == null ? null : doc.headers[s.headerRelId!];
-    final ftr = s.footerRelId == null ? null : doc.footers[s.footerRelId!];
+    final sec = _sec;
+    final first = sec.titlePage && _page.index == _sectionStartPage;
+    final even = sec.evenAndOdd && (_page.index + 1).isEven;
+    final hdrRel = first
+        ? sec.firstHeaderRelId
+        : even
+        ? sec.evenHeaderRelId
+        : sec.headerRelId;
+    final ftrRel = first
+        ? sec.firstFooterRelId
+        : even
+        ? sec.evenFooterRelId
+        : sec.footerRelId;
+    final hdr = hdrRel == null ? null : doc.headers[hdrRel];
+    final ftr = ftrRel == null ? null : doc.footers[ftrRel];
     final number = _page.index + 1;
     if (hdr != null) {
-      _bandOp(
+      final h = _bandOp(
         hdr.blocks,
         number,
-        top: s.headerDistancePt,
-        height: math.max(14, s.contentTopPt - s.headerDistancePt),
+        top: sec.headerDistancePt,
+        height: math.max(14, sec.contentTopPt - sec.headerDistancePt),
         vAlign: TextVAlign.top,
-        left: s.contentLeftPt,
-        width: s.contentWidthPt,
+        left: sec.contentLeftPt,
+        width: sec.contentWidthPt,
       );
+      // A header taller than the top margin pushes the body down.
+      _y = math.max(_y, sec.headerDistancePt + h);
     }
     if (ftr != null) {
-      final h = math.max(14.0, s.contentBottomPt - s.footerDistancePt);
-      _bandOp(
+      final band = math.max(14.0, sec.contentBottomPt - sec.footerDistancePt);
+      final h = _bandOp(
         ftr.blocks,
         number,
-        top: s.pageHeightPt - s.footerDistancePt - h,
-        height: h,
+        top: sec.pageHeightPt - sec.footerDistancePt - band,
+        height: band,
         vAlign: TextVAlign.bottom,
-        left: s.contentLeftPt,
-        width: s.contentWidthPt,
+        left: sec.contentLeftPt,
+        width: sec.contentWidthPt,
+      );
+      _bottomExtra = math.max(
+        0,
+        sec.footerDistancePt + h - sec.contentBottomPt,
       );
     }
   }
 
-  void _bandOp(
+  /// Adds a header/footer band; returns the height its text takes.
+  double _bandOp(
     List<DocBodyBlock> blocks,
     int pageNumber, {
     required double top,
@@ -295,12 +408,17 @@ class DocxPaginator {
     final op = build(null);
     if (op.block.paras.isEmpty ||
         op.block.paras.every((p) => p.text.trim().isEmpty)) {
-      return;
+      return 0;
     }
     _page.ops.add(op);
     if (usesTotal) {
       _fixups.add(_Fixup(_page.index, _page.ops.length - 1, build));
     }
+    var h = 0.0;
+    for (final p in op.block.paras) {
+      h += _measure(p, width).fold<double>(0, (a, v) => a + v);
+    }
+    return h;
   }
 
   // --- paragraphs ------------------------------------------------------------
@@ -685,9 +803,6 @@ class DocxPaginator {
 
     final suppressBefore = _contextualSuppress(_prevParagraph, p);
     if (!suppressBefore) _y += p.paraStyle.spaceBeforePt;
-
-    final width = _sec.contentWidthPt;
-    final left = _sec.contentLeftPt;
     final items = _items(p);
     var sawBreak = false;
     var emitted = false;
@@ -696,14 +811,21 @@ class DocxPaginator {
         case _PageBreakItem():
           _breakPageIfNeeded();
           sawBreak = true;
+        case _ColumnBreakItem():
+          if (_colLefts.length > 1) {
+            _advanceColumn();
+          } else {
+            _breakPageIfNeeded();
+          }
+          sawBreak = true;
         case _SegItem(:final src):
-          _placeText(src, left, width);
+          _placeText(src, _left, _width);
           emitted = true;
         case _ImageItem(:final image):
-          _placeImage(image, left + p.paraStyle.indentLeftPt);
+          _placeImage(image, _left + p.paraStyle.indentLeftPt);
           emitted = true;
         case _ChartItem(:final chart):
-          _placeChart(chart, left + p.paraStyle.indentLeftPt);
+          _placeChart(chart, _left + p.paraStyle.indentLeftPt);
           emitted = true;
       }
     }
@@ -716,7 +838,7 @@ class DocxPaginator {
       if (borderW > 0 && borderColor != null) {
         _y += p.paraStyle.borderBottomSpacePt;
         _page.ops.add(
-          FillRectOp(ui.Rect.fromLTWH(left, _y, width, borderW), borderColor),
+          FillRectOp(ui.Rect.fromLTWH(_left, _y, _width, borderW), borderColor),
         );
         _y += borderW + 2;
       }
@@ -748,7 +870,11 @@ class DocxPaginator {
     }
 
     for (final run in p.runs) {
-      if (run.brKind == DocBreakKind.page) {
+      if (run.brKind == DocBreakKind.column) {
+        if (group.any((r) => r.hasContent)) flush();
+        group = <DocRun>[];
+        items.add(const _ColumnBreakItem());
+      } else if (run.brKind == DocBreakKind.page) {
         if (group.any((r) => r.hasContent)) flush();
         group = <DocRun>[];
         items.add(const _PageBreakItem());
@@ -793,7 +919,7 @@ class DocxPaginator {
       }
       if (k == 0) {
         if (_pageHasBody) {
-          _newPage();
+          _advanceColumn();
           continue;
         }
         k = 1;
@@ -801,7 +927,7 @@ class DocxPaginator {
       }
       // Orphan: do not leave a single first line at the bottom.
       if (i == 0 && k == 1 && n > 1 && _pageHasBody) {
-        _newPage();
+        _advanceColumn();
         continue;
       }
       // Widow: do not leave a single last line on the next page.
@@ -817,7 +943,8 @@ class DocxPaginator {
       }
       final whole = i == 0 && k == n;
       _flushAnchors();
-      final box = ui.Rect.fromLTWH(left, _y, width, sum);
+      // The paragraph may continue in another column.
+      final box = ui.Rect.fromLTWH(_left, _y, _width, sum);
       _page.ops.add(
         TextOp(
           TextBlock(
@@ -841,7 +968,7 @@ class DocxPaginator {
       }
       _y += sum;
       i += k;
-      if (i < n) _newPage();
+      if (i < n) _advanceColumn();
     }
   }
 
@@ -899,7 +1026,7 @@ class DocxPaginator {
     _prevParagraph = null;
     final widths = const DocxTableLayout().resolveColumnWidths(
       table,
-      _sec.contentWidthPt - math.max(0, table.indentPt),
+      _width - math.max(0, table.indentPt),
     );
     if (widths.isEmpty || table.rows.isEmpty) {
       _bi++;
@@ -909,9 +1036,9 @@ class DocxPaginator {
     for (final w in widths) {
       total += w;
     }
-    final room = _sec.contentWidthPt;
+    final room = _width;
     final left =
-        _sec.contentLeftPt +
+        _left +
         switch (table.alignment) {
           DocTableAlign.left => table.indentPt,
           DocTableAlign.center => math.max(0, (room - total) / 2),
@@ -1178,7 +1305,7 @@ class DocxPaginator {
 
   /// A page break inside a table: repeats the `tblHeader` rows.
   void _tablePageBreak(_TableState t) {
-    _newPage();
+    _advanceColumn();
     t.onlyHeaders = false;
     if (t.headerCount == 0 || t.row < t.headerCount) return;
     for (var i = 0; i < t.headerCount; i++) {
@@ -1351,6 +1478,7 @@ class DocxPaginator {
 
   void _finishBody() {
     _endnotes();
+    _closeRegion();
     _emitNotes();
     _finished = true;
   }
@@ -1556,4 +1684,8 @@ class _ChartItem extends _Item {
 
 class _PageBreakItem extends _Item {
   const _PageBreakItem();
+}
+
+class _ColumnBreakItem extends _Item {
+  const _ColumnBreakItem();
 }
