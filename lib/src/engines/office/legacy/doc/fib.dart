@@ -45,8 +45,8 @@ class FcLcb {
 ///
 /// [parse] is strict about what makes the file readable at all: the magic
 /// number and `nFib` (Word 6/95 is [UnsupportedFormatError]), encryption
-/// ([PasswordRequiredError] for RC4/CryptoAPI, [UnsupportedFormatError] for
-/// the XOR obfuscation), and a FIB that fits in the stream
+/// ([PasswordRequiredError] for RC4/CryptoAPI unless `allowEncrypted`,
+/// [UnsupportedFormatError] for the XOR obfuscation), and a FIB that fits in the stream
 /// ([CorruptDocumentError]).
 class Fib {
   Fib({
@@ -122,7 +122,13 @@ class Fib {
   int get endnoteStart => ccpText + ccpFtn + ccpHdd + ccpAtn;
 
   /// Reads the FIB at the start of the `WordDocument` stream.
-  static Fib parse(Uint8List word) {
+  ///
+  /// With [allowEncrypted] an RC4/CryptoAPI document is not refused: the
+  /// caller decrypts the streams first (`decryptDocStreams`) and parses the
+  /// FIB again; the fields past the clear FIB base are still ciphertext, so
+  /// only [fEncrypted], [fObfuscated] and the table stream choice are
+  /// meaningful in that first parse.
+  static Fib parse(Uint8List word, {bool allowEncrypted = false}) {
     if (word.length < 34) {
       throw const CorruptDocumentError(
         'The Word document stream is too short.',
@@ -155,7 +161,26 @@ class Fib {
           'XOR-obfuscated Word documents are not supported',
         );
       }
-      throw const PasswordRequiredError();
+      if (!allowEncrypted) throw const PasswordRequiredError();
+      return Fib(
+        nFib: nFib,
+        lid: 0,
+        fComplex: fComplex,
+        fEncrypted: true,
+        fObfuscated: false,
+        fWhichTblStm: fWhichTblStm,
+        fExtChar: fExtChar,
+        fcMin: 0,
+        fcMac: 0,
+        ccpText: 0,
+        ccpFtn: 0,
+        ccpHdd: 0,
+        ccpAtn: 0,
+        ccpEdn: 0,
+        ccpTxbx: 0,
+        ccpHdrTxbx: 0,
+        pairs: const [],
+      );
     }
     final lid = u16(6);
     final fcMin = u32(24);

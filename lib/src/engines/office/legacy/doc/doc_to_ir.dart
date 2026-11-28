@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 
 import '../../../../errors.dart';
 import '../../container/cfb_reader.dart';
+import '../../crypto/legacy_streams.dart';
 import '../../fonts/font_families.dart';
 import '../../limits.dart';
 import '../../model/style.dart';
@@ -84,13 +85,17 @@ class DocReadResult {
 /// bookmarks and inline pictures (PNG, JPEG, DIB; EMF/WMF are placeholders).
 ///
 /// Errors are typed: Word 6/95 is [UnsupportedFormatError], an RC4/CryptoAPI
-/// encrypted file is [PasswordRequiredError] (XOR obfuscation is
+/// encrypted file is decrypted with [password] ([PasswordRequiredError] /
+/// [IncorrectPasswordError] otherwise; XOR obfuscation is
 /// unsupported), damage is [CorruptDocumentError] and breaches of
 /// [ResourceLimits] are [ResourceLimitError].
 class DocReader {
-  DocReader({this.limits = ResourceLimits.defaults});
+  DocReader({this.limits = ResourceLimits.defaults, this.password});
 
   final ResourceLimits limits;
+
+  /// The password for an encrypted document. Not stored beyond the read.
+  final String? password;
 
   /// Reads a whole `.doc` file (a compound file with a `WordDocument` stream).
   DocReadResult readFile(Uint8List fileBytes) =>
@@ -103,20 +108,33 @@ class DocReader {
       if (wd == null || !wd.isStream) {
         throw const CorruptDocumentError('The file has no Word document.');
       }
-      final word = cfb.read(wd, maxBytes: limits.maxUncompressedBytes);
-      final fib = Fib.parse(word);
+      var word = cfb.read(wd, maxBytes: limits.maxUncompressedBytes);
+      final fib = Fib.parse(word, allowEncrypted: true);
       final tbl = cfb.find(fib.tableStreamName);
       if (tbl == null || !tbl.isStream) {
         throw CorruptDocumentError(
           'The Word table stream (${fib.tableStreamName}) is missing.',
         );
       }
-      final table = cfb.read(tbl, maxBytes: limits.maxUncompressedBytes);
+      var table = cfb.read(tbl, maxBytes: limits.maxUncompressedBytes);
       final dataEntry = cfb.find('Data');
-      final data = dataEntry != null && dataEntry.isStream
+      var data = dataEntry != null && dataEntry.isStream
           ? cfb.read(dataEntry, maxBytes: limits.maxUncompressedBytes)
           : Uint8List(0);
-      return _DocBuilder(limits, fib, word, table, data).build();
+      var parsed = fib;
+      if (fib.fEncrypted) {
+        final plain = decryptDocStreams(
+          word: word,
+          table: table,
+          data: data,
+          password: password,
+        );
+        word = plain.word;
+        table = plain.table;
+        data = plain.data;
+        parsed = Fib.parse(word);
+      }
+      return _DocBuilder(limits, parsed, word, table, data).build();
     } on OfficeError {
       rethrow;
     } catch (e, st) {

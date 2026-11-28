@@ -3,6 +3,8 @@ import 'dart:ui' show Color;
 
 import '../../../../errors.dart';
 import '../../container/cfb_reader.dart';
+import '../../crypto/key_derivation.dart' show Rc4;
+import '../../crypto/rc4_cryptoapi.dart';
 import '../../limits.dart';
 import '../../ooxml/drawing/shapes.dart';
 import '../legacy_common.dart';
@@ -28,8 +30,12 @@ import 'ppt_text.dart';
 /// offsets; the `DocumentContainer` then lists the slides and masters. Notes
 /// are skipped.
 ///
-/// Errors are typed: an encrypted file is [PasswordRequiredError] (decryption
-/// is P8), PowerPoint 95 is [UnsupportedFormatError], a damaged file is
+/// An encrypted file (RC4 CryptoAPI: a `CryptSession10Container`, each persist
+/// object and each picture encrypted on its own) is decrypted with [password]
+/// before it is read; without one it is [PasswordRequiredError], with a wrong
+/// one [IncorrectPasswordError].
+///
+/// Errors are typed: PowerPoint 95 is [UnsupportedFormatError], a damaged file is
 /// [CorruptDocumentError] and breaches of [ResourceLimits]
 /// (`maxSlideShapes`, `maxGroupNesting`, `maxCfbEntries`) are
 /// [ResourceLimitError].
@@ -37,9 +43,13 @@ class PptReader {
   PptReader({
     this.limits = ResourceLimits.defaults,
     this.includeHidden = false,
+    this.password,
   });
 
   final ResourceLimits limits;
+
+  /// The password for an encrypted presentation. Not stored beyond the read.
+  final String? password;
 
   /// Keep slides marked hidden (flagged [PptSlide.hidden]). By default
   /// [PptPresentation.slides] still lists them; `pptToIr` leaves them out
@@ -122,9 +132,18 @@ class _Session {
   _Session(this.reader, this.doc, this.currentUser, this.pictures);
 
   final PptReader reader;
-  final Uint8List doc;
+
+  /// The `PowerPoint Document` stream; replaced by a decrypted copy when the
+  /// file is encrypted.
+  Uint8List doc;
   final Uint8List currentUser;
-  final Uint8List? pictures;
+
+  /// The `Pictures` stream; also replaced by a decrypted copy.
+  Uint8List? pictures;
+
+  bool _encrypted = false;
+  bool _decrypted = false;
+  int _cryptSessionRef = 0;
 
   ResourceLimits get limits => reader.limits;
 
@@ -141,6 +160,7 @@ class _Session {
   PptPresentation read() {
     final currentEdit = _readCurrentUser();
     final documentRef = _readEditChain(currentEdit);
+    if (_encrypted || _cryptSessionRef != 0) _decrypt();
     final docRec = _recordAtPersist(documentRef);
     if (docRec == null ||
         docRec.type != PptType.document ||
@@ -245,8 +265,8 @@ class _Session {
     final c = LeCursor(rec.data);
     c.u32(); // size
     final token = c.u32();
-    if (token == 0xF3D1C4DF) throw const PasswordRequiredError();
-    if (token != 0xE391C05F) {
+    if (token == 0xF3D1C4DF) _encrypted = true;
+    if (token != 0xE391C05F && token != 0xF3D1C4DF) {
       throw const CorruptDocumentError('Invalid Current User stream.');
     }
     return c.u32();
@@ -280,9 +300,10 @@ class _Session {
       final docRef = c.u32();
       c.u32(); // maxPersistWritten
       c.skip(4); // lastViewType, unused
-      if (ue.length >= 32 && c.remaining >= 4 && c.u32() != 0) {
-        // encryptSessionPersistIdRef
-        throw const PasswordRequiredError();
+      if (ue.length >= 32 && c.remaining >= 4) {
+        // encryptSessionPersistIdRef: the newest edit that names one wins.
+        final ref = c.u32();
+        if (ref != 0 && _cryptSessionRef == 0) _cryptSessionRef = ref;
       }
       documentRef ??= docRef;
       _mergePersistDirectory(dirOffset);
@@ -315,10 +336,74 @@ class _Session {
     final off = _persist[id];
     if (off == null) return null;
     final rec = OdRecords.at(doc, off, doc.length);
-    if (rec != null && rec.type == PptType.cryptSession10Container) {
+    if (rec != null &&
+        rec.type == PptType.cryptSession10Container &&
+        !_decrypted) {
+      // A session record in a file that was not flagged as encrypted.
       throw const PasswordRequiredError();
     }
     return rec;
+  }
+
+  // ---- encryption ---------------------------------------------------------
+
+  /// Decrypts [doc] and [pictures] ([MS-PPT] 2.3.? / [MS-OFFCRYPTO] 2.3.5):
+  /// the `CryptSession10Container` holds the RC4 CryptoAPI header; every
+  /// persist object (except that container; the `UserEditAtom` and
+  /// `PersistDirectoryAtom` records are not persist objects) is encrypted on its
+  /// own, header and body, with the key of block = its persist id; each
+  /// record of the `Pictures` stream the same way with block 0.
+  void _decrypt() {
+    final password = reader.password;
+    if (password == null) throw const PasswordRequiredError();
+    final ref = _cryptSessionRef;
+    final off = ref == 0 ? null : _persist[ref];
+    final session = off == null ? null : OdRecords.at(doc, off, doc.length);
+    if (session == null || session.type != PptType.cryptSession10Container) {
+      throw const CorruptDocumentError(
+        'The encrypted PowerPoint file has no encryption header.',
+      );
+    }
+    final info = LegacyEncryptionInfo.parse(session.data);
+    final cipher = LegacyCipher(info, password);
+    if (!cipher.verify()) throw const IncorrectPasswordError();
+
+    final plain = Uint8List.fromList(doc);
+    final done = <int>{};
+    for (final e in _persist.entries) {
+      if (e.key == ref || !done.add(e.value)) continue;
+      _decryptRecord(plain, e.value, cipher.streamForBlock(e.key));
+    }
+    doc = plain;
+    _decrypted = true;
+
+    final pics = pictures;
+    if (pics != null) {
+      final p = Uint8List.fromList(pics);
+      var pos = 0;
+      while (pos + 8 <= p.length) {
+        final next = _decryptRecord(p, pos, cipher.streamForBlock(0));
+        if (next <= pos) break;
+        pos = next;
+      }
+      pictures = p;
+    }
+  }
+
+  /// Decrypts the record at [at] in [buf] (header and body, one RC4 stream)
+  /// and returns the offset just past it.
+  static int _decryptRecord(Uint8List buf, int at, Rc4 rc4) {
+    if (at < 0 || at + 8 > buf.length) return at;
+    rc4.xor(buf, at, 8);
+    final len =
+        buf[at + 4] |
+        (buf[at + 5] << 8) |
+        (buf[at + 6] << 16) |
+        (buf[at + 7] << 24);
+    final room = buf.length - (at + 8);
+    final n = len < 0 || len > room ? room : len;
+    rc4.xor(buf, at + 8, n);
+    return at + 8 + n;
   }
 
   // ---- document level -----------------------------------------------------

@@ -19,9 +19,9 @@ import 'handles/xlsx_handle.dart';
 import 'limits.dart';
 import 'pipeline/open_pipeline.dart';
 
-/// The built-in engine for Office documents: DOCX, XLSX, PPTX and the legacy
-/// XLS, DOC and PPT (pure Dart, no native code). Text formats join it in later
-/// phases behind the same class.
+/// The built-in engine for Office documents: DOCX, XLSX, PPTX, the legacy
+/// XLS, DOC and PPT, and the text formats CSV/TSV and TXT (pure Dart, no
+/// native code).
 ///
 /// Compound files (legacy binary and encrypted OOXML) are routed by their
 /// content ([CfbReader]/[sniffCfb]), not by the file extension: an Excel 97
@@ -55,6 +55,8 @@ class OfficeSuiteEngine extends OfficeEngine {
     OfficeFormat.xls,
     OfficeFormat.doc,
     OfficeFormat.ppt,
+    OfficeFormat.csv,
+    OfficeFormat.txt,
   };
 
   @override
@@ -78,7 +80,7 @@ class OfficeSuiteEngine extends OfficeEngine {
         source: source,
         limits: limits,
         maxBytes: options.maxBytes,
-        hasPassword: options.password != null,
+        password: options.password,
       );
       final outcome = await runOffUiIsolate<OpenOutcome>(
         () => runOpenPipeline(job),
@@ -118,24 +120,29 @@ class OfficeSuiteEngine extends OfficeEngine {
           zip: r.zip,
           limits: limits,
           fonts: fonts,
+          warnings: r.warnings,
           slides: r.slides!,
         );
       case OfficeFormat.xlsx:
       case OfficeFormat.xls:
+      case OfficeFormat.csv:
         return XlsxHandle(
           format: r.format,
           zip: r.zip,
           limits: limits,
           fonts: fonts,
+          warnings: r.warnings,
           sheets: r.sheets!,
         );
       case OfficeFormat.docx:
       case OfficeFormat.doc:
+      case OfficeFormat.txt:
         final handle = DocxHandle(
           format: r.format,
           zip: r.zip,
           limits: limits,
           fonts: fonts,
+          warnings: r.warnings,
           document: r.docx!,
         )..start();
         // The first page is published after the first slice that completes
