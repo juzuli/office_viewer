@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../../errors.dart';
+import '../../../support/web_safe_int.dart';
 import '../limits.dart';
 
 /// Compound File Binary (CFB, "OLE2") reader, implemented from [MS-CFB].
@@ -377,7 +378,7 @@ class CfbReader {
             : CfbEntryType.stream,
         // Version 3 files ignore the high half of the size; in version 4 a
         // size beyond 2^31 can never fit in the file, so it reads as corrupt.
-        size: v4 && r.sizeHigh != 0 ? 0x7FFFFFFFFFFFFFFF : r.size,
+        size: v4 && r.sizeHigh != 0 ? maxSafeInteger : r.size,
         startSector: r.start,
       );
       entries.add(e);
