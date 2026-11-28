@@ -45,6 +45,13 @@ class DocxParser {
     final stylesText = package.readPartUtf8('word/styles.xml');
     final styleSheet = DocxStyleSheet.parse(stylesText, theme);
     warnings.addAll(styleSheet.warnings);
+    final settingsText = package.readPartUtf8('word/settings.xml');
+    if (settingsText != null) {
+      final m = RegExp(r'<w:defaultTabStop[^>]*w:val="(\d+)"')
+          .firstMatch(settingsText);
+      final tw = m == null ? null : int.tryParse(m.group(1)!);
+      if (tw != null && tw > 0) styleSheet.defaultTabPt = twipToPt(tw);
+    }
 
     final numberingText = package.readPartUtf8('word/numbering.xml');
     final numbering = DocxNumbering.parse(numberingText);
@@ -1044,6 +1051,9 @@ class DocxParser {
             borderBottomColor: ps.borderBottomColor,
             borderBottomWidthPt: ps.borderBottomWidthPt,
             borderBottomSpacePt: ps.borderBottomSpacePt,
+            tabs: ps.tabs,
+            defaultTabPt: ps.defaultTabPt,
+            rtl: ps.rtl,
           );
         }
       }
@@ -1067,6 +1077,7 @@ DocxCharStyleProps _charFromRPr(
     final attrs = {for (final a in colorEl.attributes) a.name.local: a.value};
     color = resolver.resolveColorElement(attrs, docxColorChildren(colorEl));
   }
+  final extras = parseRunExtras(rPr, resolver);
   return DocxCharStyleProps(
     fontFamily: family,
     fontSizeHalfPt: docxIntAttr(docxChild(rPr, 'sz'), 'val'),
@@ -1075,5 +1086,10 @@ DocxCharStyleProps _charFromRPr(
     underline: docxUnderline(docxChild(rPr, 'u')),
     strike: docxToggle(docxChild(rPr, 'strike')),
     color: color,
+    doubleStrike: extras.doubleStrike,
+    highlight: extras.highlight,
+    spacingTwip: extras.spacingTwip,
+    smallCaps: extras.smallCaps,
+    vertAlign: extras.vertAlign,
   );
 }

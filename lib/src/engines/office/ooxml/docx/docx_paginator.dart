@@ -371,6 +371,9 @@ class DocxPaginator {
       indentLeftPt: base.indentLeftPt,
       indentRightPt: base.indentRightPt,
       indentFirstPt: base.indentFirstPt,
+      tabs: base.tabs,
+      defaultTabPt: base.defaultTabPt,
+      rtl: base.rtl,
     );
     final label = p.isList ? p.listLabel : null;
     TextMarker? marker;
