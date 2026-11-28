@@ -38,6 +38,9 @@ class XlsxHandle extends OfficeSuiteHandle {
   static const int _livePainters = 4;
   final LinkedHashMap<int, XlsxTilePainter> _painters = LinkedHashMap();
 
+  /// Sheet painters currently alive (tests: none exist until a tile is drawn).
+  int get livePainterCount => _painters.length;
+
   /// The painter of sheet [index], created on first use (tests read
   /// `lastPaintedCells` and `cachedParagraphs`).
   XlsxTilePainter painterFor(int index) {

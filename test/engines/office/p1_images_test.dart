@@ -92,13 +92,10 @@ void main() {
 
     test('the same image is decoded once; the cache is bounded', () async {
       // imageCacheBytes limit: room for three 2x2 RGBA images.
-      final store = _store(
-        {
-          'shared.png': solidPng(1, 2, 3),
-          for (var i = 0; i < 12; i++) 'i$i.png': solidPng(i * 10, 0, 0),
-        },
-        limits: const ResourceLimits(imageCacheBytes: 3 * 2 * 2 * 4),
-      );
+      final store = _store({
+        'shared.png': solidPng(1, 2, 3),
+        for (var i = 0; i < 12; i++) 'i$i.png': solidPng(i * 10, 0, 0),
+      }, limits: const ResourceLimits(imageCacheBytes: 3 * 2 * 2 * 4));
       (await store.resolve(const ImageRef('shared.png'), 16)).release();
       (await store.resolve(const ImageRef('shared.png'), 16)).release();
       expect(store.decodeCount, 1);
@@ -150,14 +147,12 @@ void main() {
 
   group('OfficeSuiteHandle.close', () {
     test('disposes decoded slide images', () async {
-      final handle =
-          await OfficeSuiteEngine().open(
-                DocumentSource.bytes(
-                  _deckWithImage(solidPng(0, 255, 0)),
-                  fileName: 'a.pptx',
-                ),
-              )
-              as OfficeSuiteHandle;
+      final handle = await OfficeSuiteEngine().open(
+        DocumentSource.bytes(
+          _deckWithImage(solidPng(0, 255, 0)),
+          fileName: 'a.pptx',
+        ),
+      ) as OfficeSuiteHandle;
       (await _tile(handle)).dispose();
       expect(handle.images.cachedCount, 1);
       final lease = await handle.images.resolve(
@@ -174,14 +169,12 @@ void main() {
     });
 
     test('a render after close is rejected', () async {
-      final handle =
-          await OfficeSuiteEngine().open(
-                DocumentSource.bytes(
-                  _deckWithImage(solidPng(0, 255, 0)),
-                  fileName: 'a.pptx',
-                ),
-              )
-              as OfficeSuiteHandle;
+      final handle = await OfficeSuiteEngine().open(
+        DocumentSource.bytes(
+          _deckWithImage(solidPng(0, 255, 0)),
+          fileName: 'a.pptx',
+        ),
+      ) as OfficeSuiteHandle;
       await handle.close();
       expect(() => _tile(handle), throwsA(isA<CorruptDocumentError>()));
     });

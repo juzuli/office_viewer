@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:meta/meta.dart';
 import 'package:xml/xml.dart';
 
 /// Resolves chart formula references (e.g. `'Data'!\$B\$2:\$B\$7`) to values.
@@ -67,6 +68,10 @@ class ChartModel {
     return n;
   }
 
+  /// How many charts this isolate parsed (tests: charts are parsed once).
+  @visibleForTesting
+  static int debugParseCount = 0;
+
   /// Parses [chartXml]. Never throws: a broken chart becomes a titled
   /// placeholder (`parseFailed`).
   static ChartModel parse(
@@ -74,6 +79,7 @@ class ChartModel {
     ChartRangeResolver? rangeResolver,
     String? titleFallback,
   }) {
+    debugParseCount++;
     try {
       final doc = XmlDocument.parse(chartXml);
       final legendPos = _readLegendPos(doc);

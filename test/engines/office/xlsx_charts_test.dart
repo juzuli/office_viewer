@@ -7,6 +7,7 @@ import 'package:office_viewer/src/engines/office/ooxml/xlsx/xlsx_layout.dart';
 import 'package:office_viewer/src/engines/office/ooxml/drawing/charts/chart_painter.dart';
 import 'package:office_viewer/src/engines/office/ooxml/xlsx/xlsx_sheet_index.dart';
 import 'package:office_viewer/src/engines/office/ooxml/xlsx/xlsx_parser.dart';
+
 import 'helpers/display_list_util.dart';
 
 void main() {
@@ -33,10 +34,7 @@ void main() {
           size: c.bounds.size,
         ),
     ];
-    final texts = chartLists
-        .expand(placedTexts)
-        .map((t) => t.text)
-        .toSet();
+    final texts = chartLists.expand(placedTexts).map((t) => t.text).toSet();
     expect(texts.contains('Revenue vs. Cost'), isTrue);
     expect(texts.contains('Revenue trend'), isTrue);
     expect(texts.contains('Month'), isTrue);

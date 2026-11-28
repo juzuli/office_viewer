@@ -94,3 +94,22 @@ So the iOS native and font payload added by the engines is about 17.5 MB raw
   (about 3.3 MB deflated by itself), Office Oxide (1.2 MB) and most of the font
   payload (3.7 MB to about 1.1 MB), and keep the Dart AOT delta small. These
   are exactly the P3/P4/P6 items, so no new work is implied here.
+
+## Fonts after P3 (measured 2026-11-28)
+
+`tool/fonts/build_fonts.py` (fontTools 4.60.2) subsets the 20 TTFs to Basic
+Latin, Latin-1, Latin Extended-A/B, Greek, Cyrillic, general punctuation,
+currency, letterlike, arrows, maths, box drawing, geometric shapes and the fi/fl
+ligatures, drops hinting, and renames the families (OFL Reserved Font Names).
+Output: `assets/fonts/OV*.ttf`, `OFL.txt`, `PROVENANCE.md`.
+
+| | 20 TTFs raw | gzip -9 (APK/IPA deflate proxy) |
+|---|---:|---:|
+| P0 baseline (Liberation, Carlito, Caladea as shipped) | 7,426,636 | 3,688,159 |
+| After P3 | 1,972,172 | 1,116,135 (1.06 MiB, 1.12 MB) |
+
+That is 70% smaller compressed and under the 1.5 MB threshold (P0 spike: 1.116
+MB; same recipe). Per family (gzip -9): OV Sans 229 KB, OV Serif 236 KB, OV Mono
+213 KB, OV Humanist Metric (Calibri metrics) 344 KB, OV Caladea Metric 94 KB.
+Only the families a document uses are registered at runtime, but all 20 files
+stay in the asset bundle (the size above is what the app ships).

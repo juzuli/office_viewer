@@ -79,7 +79,10 @@ void main() {
       final op = _textContaining(page, 'Centered');
       expect(op.align, TextAlign.center);
       // The indent is applied by the text block inside the content box.
-      expect(op.rect.left + op.op.block.paras.first.style.indentLeftPt, 72 + 36);
+      expect(
+        op.rect.left + op.op.block.paras.first.style.indentLeftPt,
+        72 + 36,
+      );
     });
   });
 
@@ -197,21 +200,24 @@ void main() {
   });
 
   group('DOCX fonts', () {
-    test('Calibri and Cambria map to the metric-compatible bundled families', () {
-      final doc = _parse(
-        docxOf(
-          body:
-              '<w:p><w:r><w:rPr><w:rFonts w:ascii="Calibri"/></w:rPr><w:t>A</w:t></w:r>'
-              '<w:r><w:rPr><w:rFonts w:ascii="Cambria"/></w:rPr><w:t>B</w:t></w:r>'
-              '<w:r><w:rPr><w:rFonts w:ascii="Arial"/></w:rPr><w:t>C</w:t></w:r>'
-              '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman"/></w:rPr><w:t>D</w:t></w:r></w:p>',
-        ),
-      );
-      final runs = (doc.body.first as DocParagraph).runs;
-      expect(runs[0].style.fontFamily, BundledFonts.calibriMetric);
-      expect(runs[1].style.fontFamily, BundledFonts.caladea);
-      expect(runs[2].style.fontFamily, BundledFonts.sans);
-      expect(runs[3].style.fontFamily, BundledFonts.serif);
-    });
+    test(
+      'Calibri and Cambria map to the metric-compatible bundled families',
+      () {
+        final doc = _parse(
+          docxOf(
+            body:
+                '<w:p><w:r><w:rPr><w:rFonts w:ascii="Calibri"/></w:rPr><w:t>A</w:t></w:r>'
+                '<w:r><w:rPr><w:rFonts w:ascii="Cambria"/></w:rPr><w:t>B</w:t></w:r>'
+                '<w:r><w:rPr><w:rFonts w:ascii="Arial"/></w:rPr><w:t>C</w:t></w:r>'
+                '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman"/></w:rPr><w:t>D</w:t></w:r></w:p>',
+          ),
+        );
+        final runs = (doc.body.first as DocParagraph).runs;
+        expect(runs[0].style.fontFamily, BundledFonts.calibriMetric);
+        expect(runs[1].style.fontFamily, BundledFonts.caladea);
+        expect(runs[2].style.fontFamily, BundledFonts.sans);
+        expect(runs[3].style.fontFamily, BundledFonts.serif);
+      },
+    );
   });
 }

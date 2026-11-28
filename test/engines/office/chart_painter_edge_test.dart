@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/src/engines/office/ooxml/drawing/charts/chart_painter.dart';
+
 import 'helpers/display_list_util.dart';
 
 void main() {
@@ -73,9 +74,9 @@ void main() {
 ''';
     const size = Size(400, 240);
     final painted = const ChartPainter().paintCachedChart(xml, size: size);
-    final legend = placedTexts(
-      painted,
-    ).where((t) => t.text == 'Revenue').toList();
+    final legend = placedTexts(painted)
+        .where((t) => t.text == 'Revenue')
+        .toList();
     expect(legend, isNotEmpty);
     expect(legend.first.rect.left, greaterThan(size.width * 0.55));
   });

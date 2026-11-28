@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:meta/meta.dart';
 
 import '../../../errors.dart';
 import '../limits.dart';
@@ -48,6 +49,10 @@ class ZipIndex {
   /// Entry names as stored, in central-directory order (files only).
   final List<String> names;
 
+  /// How many zips this isolate parsed (tests: "each zip is parsed once").
+  @visibleForTesting
+  static int parseCount = 0;
+
   int get length => _entries.length;
 
   /// Normalised lookup key: `\` to `/`, no leading `/`, lower case.
@@ -69,6 +74,7 @@ class ZipIndex {
     ResourceLimits limits = ResourceLimits.defaults,
     int? maxBytes,
   }) {
+    parseCount++;
     final cap = maxBytes != null && maxBytes < limits.maxCompressedBytes
         ? maxBytes
         : limits.maxCompressedBytes;

@@ -531,6 +531,13 @@ class XlsxSheetIndex {
           if (n != null) flags |= CellFlag.numeric;
         }
     }
+    if (cell.type == 'b') {
+      // Excel shows booleans upper-case.
+      return (
+        text: FormattedCellValue(value == true ? 'TRUE' : 'FALSE'),
+        flags: flags,
+      );
+    }
     return (
       text: NumberFormat.format(
         value: value,
