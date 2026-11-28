@@ -21,7 +21,10 @@ void main() {
     final engine = DartOfficeEngine();
     expect(
       () => engine.open(
-        DocumentSource.bytes(Uint8List.fromList([1, 2, 3, 4]), fileName: 'a.docx'),
+        DocumentSource.bytes(
+          Uint8List.fromList([1, 2, 3, 4]),
+          fileName: 'a.docx',
+        ),
       ),
       throwsA(isA<CorruptDocumentError>()),
     );

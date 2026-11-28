@@ -103,7 +103,9 @@ class ThemeColorScheme {
           if (child.name.local != localName) continue;
           for (final colorEl in child.childElements) {
             final hex = colorEl.getAttribute('val');
-            if (colorEl.name.local == 'srgbClr' && hex != null && hex.length == 6) {
+            if (colorEl.name.local == 'srgbClr' &&
+                hex != null &&
+                hex.length == 6) {
               return Color(0xFF000000 | int.parse(hex, radix: 16));
             }
             if (colorEl.name.local == 'sysClr') {
@@ -139,10 +141,7 @@ class ThemeColorScheme {
 }
 
 class ThemeFontScheme {
-  const ThemeFontScheme({
-    required this.majorLatin,
-    required this.minorLatin,
-  });
+  const ThemeFontScheme({required this.majorLatin, required this.minorLatin});
 
   final String majorLatin;
   final String minorLatin;
@@ -185,10 +184,7 @@ class ThemeFontScheme {
 
 /// Resolved theme bundle for layout (colors + fonts).
 class OfficeTheme {
-  const OfficeTheme({
-    required this.colorScheme,
-    required this.fontScheme,
-  });
+  const OfficeTheme({required this.colorScheme, required this.fontScheme});
 
   final ThemeColorScheme colorScheme;
   final ThemeFontScheme fontScheme;

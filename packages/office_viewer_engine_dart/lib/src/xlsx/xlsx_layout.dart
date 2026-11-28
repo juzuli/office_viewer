@@ -22,6 +22,7 @@ class XlsxSheetLayout {
   final List<double> colWidths;
   final List<double> rowTops;
   final List<double> rowHeights;
+
   /// Range used for the painted grid (may extend past data for charts).
   final CellRange paintRange;
 
@@ -36,7 +37,8 @@ class XlsxSheetLayout {
     final i = absCol - paintRange.minCol;
     if (i < 0) return colOffPt;
     if (i >= colLefts.length) {
-      return (colLefts.isEmpty ? 0.0 : colLefts.last + colWidths.last) + colOffPt;
+      return (colLefts.isEmpty ? 0.0 : colLefts.last + colWidths.last) +
+          colOffPt;
     }
     return colLefts[i] + colOffPt;
   }
@@ -46,7 +48,8 @@ class XlsxSheetLayout {
     final i = absRow - paintRange.minRow;
     if (i < 0) return rowOffPt;
     if (i >= rowTops.length) {
-      return (rowTops.isEmpty ? 0.0 : rowTops.last + rowHeights.last) + rowOffPt;
+      return (rowTops.isEmpty ? 0.0 : rowTops.last + rowHeights.last) +
+          rowOffPt;
     }
     return rowTops[i] + rowOffPt;
   }
@@ -86,10 +89,12 @@ class XlsxLayout {
     final defaultColPt = excelColWidthToPoints(XlsxParser.defaultColWidth);
     const defaultRowPt = XlsxParser.defaultRowHeightPt;
     for (final chart in sheet.charts) {
-      final colsSpanned =
-          ((chart.colOffPt + chart.widthPt) / defaultColPt).ceil().clamp(1, 64);
-      final rowsSpanned =
-          ((chart.rowOffPt + chart.heightPt) / defaultRowPt).ceil().clamp(1, 128);
+      final colsSpanned = ((chart.colOffPt + chart.widthPt) / defaultColPt)
+          .ceil()
+          .clamp(1, 64);
+      final rowsSpanned = ((chart.rowOffPt + chart.heightPt) / defaultRowPt)
+          .ceil()
+          .clamp(1, 128);
       range = CellRange.grow(range, chart.fromCol, chart.fromRow);
       range = CellRange.grow(
         range,
@@ -124,8 +129,10 @@ class XlsxLayout {
       }
     }
 
-    final rowHeights =
-        List<double>.filled(rowCount, XlsxParser.defaultRowHeightPt);
+    final rowHeights = List<double>.filled(
+      rowCount,
+      XlsxParser.defaultRowHeightPt,
+    );
     for (final rh in sheet.rowHeights) {
       if (rh.row < range.minRow || rh.row > range.maxRow) continue;
       rowHeights[rh.row - range.minRow] = rh.heightPt;

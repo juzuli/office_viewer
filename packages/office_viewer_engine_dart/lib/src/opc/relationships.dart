@@ -41,12 +41,14 @@ class Relationships {
         final target = el.getAttribute('Target');
         if (id == null || type == null || target == null) continue;
         final mode = el.getAttribute('TargetMode');
-        out.add(Relationship(
-          id: id,
-          type: type,
-          target: target,
-          external: mode == 'External',
-        ));
+        out.add(
+          Relationship(
+            id: id,
+            type: type,
+            target: target,
+            external: mode == 'External',
+          ),
+        );
       }
     } on XmlException {
       // Return partial / empty; caller records warning.

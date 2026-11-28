@@ -14,8 +14,10 @@ void main() {
     );
     expect(regions, isNotEmpty);
     expect(regions.length, lessThanOrEqualTo(24));
-    expect(regions.every((r) => r.overlaps(const Rect.fromLTWH(0, 0, 800, 600))),
-        isTrue);
+    expect(
+      regions.every((r) => r.overlaps(const Rect.fromLTWH(0, 0, 800, 600))),
+      isTrue,
+    );
   });
 
   test('huge non-culled part mounts a bounded window', () {

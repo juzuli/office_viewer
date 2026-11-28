@@ -41,16 +41,19 @@ class PptxMasterStyles {
 
   final ComputedRunStyle title;
   final TextAlign titleAlign;
+
   /// Body placeholder levels (index 0 = `lvl1pPr`, 1 = `lvl2pPr`, …).
   final List<PptxLevelStyle> bodyLevels;
   final ComputedRunStyle other;
   final TextAlign otherAlign;
+
   /// True when the slide master XML contained a `bodyStyle` block.
   /// Empty masters from convert tools must not invent bullets for every body para.
   final bool parsedBodyStyle;
 
-  ComputedRunStyle get body =>
-      bodyLevels.isNotEmpty ? bodyLevels.first.run : const ComputedRunStyle(fontSizePt: 32);
+  ComputedRunStyle get body => bodyLevels.isNotEmpty
+      ? bodyLevels.first.run
+      : const ComputedRunStyle(fontSizePt: 32);
 
   TextAlign get bodyAlign =>
       bodyLevels.isNotEmpty ? bodyLevels.first.align : TextAlign.left;

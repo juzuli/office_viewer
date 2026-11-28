@@ -9,7 +9,7 @@ import 'display_list_painter.dart';
 
 class TileRenderer {
   TileRenderer({Map<int, ui.Image>? imageCache})
-      : _imageCache = imageCache ?? {};
+    : _imageCache = imageCache ?? {};
 
   final Map<int, ui.Image> _imageCache;
 
@@ -33,11 +33,12 @@ class TileRenderer {
     DisplayListPainter.paint(canvas, resolved);
 
     final picture = recorder.endRecording();
-  ui.Image? image;
+    ui.Image? image;
     try {
       image = await picture.toImage(w, h);
-      final byteData =
-          await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+      final byteData = await image.toByteData(
+        format: ui.ImageByteFormat.rawStraightRgba,
+      );
       if (byteData == null) {
         return RenderedTile(rgba: _emptyRgba, width: 1, height: 1);
       }
@@ -81,8 +82,12 @@ class TileRenderer {
     for (final op in list.ops) {
       if (op is DrawImageBytesOp) {
         changed = true;
-        final key = Object.hash(op.bytes.length, op.bytes.isEmpty ? 0 : op.bytes[0],
-            op.bytes.length > 1 ? op.bytes[1] : 0, op.rect);
+        final key = Object.hash(
+          op.bytes.length,
+          op.bytes.isEmpty ? 0 : op.bytes[0],
+          op.bytes.length > 1 ? op.bytes[1] : 0,
+          op.rect,
+        );
         var image = _imageCache[key];
         if (image == null) {
           try {

@@ -24,10 +24,8 @@ import 'limits.dart';
 
 /// Pure Dart OOXML engine for DOCX / XLSX / PPTX.
 class DartOfficeEngine implements OfficeEngine {
-  DartOfficeEngine({
-    this.limits = ResourceLimits.defaults,
-    FontRegistry? fonts,
-  }) : fonts = fonts ?? FontRegistry.instance;
+  DartOfficeEngine({this.limits = ResourceLimits.defaults, FontRegistry? fonts})
+    : fonts = fonts ?? FontRegistry.instance;
 
   final ResourceLimits limits;
   final FontRegistry fonts;
@@ -223,14 +221,7 @@ class DartOfficeEngine implements OfficeEngine {
     if (doc.slides.isEmpty) {
       final size = doc.slideSize;
       return (
-        [
-          PartInfo(
-            index: 0,
-            kind: PartKind.slide,
-            size: size,
-            name: 'Slide 1',
-          ),
-        ],
+        [PartInfo(index: 0, kind: PartKind.slide, size: size, name: 'Slide 1')],
         [DisplayList.blankWhite(size)],
       );
     }
@@ -264,13 +255,7 @@ class DartOfficeEngine implements OfficeEngine {
           name: slide.name ?? 'Slide ${i + 1}',
         ),
       );
-      lists.add(
-        layout.layout(
-          slide,
-          theme,
-          decodedImages: decoded,
-        ),
-      );
+      lists.add(layout.layout(slide, theme, decodedImages: decoded));
     }
     return (parts, lists);
   }

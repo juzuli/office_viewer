@@ -11,8 +11,8 @@ class DartDocumentHandle implements OfficeDocumentHandle {
     required this.package,
     required List<DisplayList> displayLists,
     TileRenderer? tileRenderer,
-  })  : _displayLists = displayLists, // ignore: prefer_initializing_formals
-        _tileRenderer = tileRenderer ?? TileRenderer();
+  }) : _displayLists = displayLists, // ignore: prefer_initializing_formals
+       _tileRenderer = tileRenderer ?? TileRenderer();
 
   final PackageReader package;
   final List<DisplayList> _displayLists;

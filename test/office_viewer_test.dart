@@ -9,8 +9,7 @@ void main() {
     expect(OfficeFormat.fromName('noext'), OfficeFormat.unknown);
   });
 
-  test('PartInfo public surface is index/kind/size/name (LOK fields removed in 0.0.8)',
-      () {
+  test('PartInfo public surface is index/kind/size/name (LOK fields removed in 0.0.8)', () {
     // Contract: do not reintroduce contentOrigin / lokPartIndex on PartInfo.
     const part = PartInfo(
       index: 2,
@@ -40,12 +39,16 @@ void main() {
 
   test('registry picks first engine that supports the format', () {
     final reg = OfficeEngineRegistry.instance..clear();
-    expect(() => reg.pick(OfficeFormat.docx),
-        throwsA(isA<EngineUnavailableError>()));
+    expect(
+      () => reg.pick(OfficeFormat.docx),
+      throwsA(isA<EngineUnavailableError>()),
+    );
     reg.register(FakeOfficeEngine());
     expect(reg.pick(OfficeFormat.docx).id, 'fake');
-    expect(() => reg.pick(OfficeFormat.unknown),
-        throwsA(isA<UnsupportedFormatError>()));
+    expect(
+      () => reg.pick(OfficeFormat.unknown),
+      throwsA(isA<UnsupportedFormatError>()),
+    );
   });
 
   test('PDF format is supported by FakeOfficeEngine for tests', () {
@@ -79,8 +82,13 @@ void main() {
 
   test('fake tile has expected byte length', () async {
     final h = await FakeOfficeEngine().open(const DocumentSource.file('a.pdf'));
-    final t = await h.renderTile(const TileRequest(
-        partIndex: 0, region: Rect.fromLTWH(0, 0, 256, 256), scale: 1));
+    final t = await h.renderTile(
+      const TileRequest(
+        partIndex: 0,
+        region: Rect.fromLTWH(0, 0, 256, 256),
+        scale: 1,
+      ),
+    );
     expect(t.rgba.length, 256 * 256 * 4);
   });
 }

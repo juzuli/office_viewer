@@ -6,7 +6,7 @@ Each physical page becomes one `PartInfo` with `PartKind.page` and `size` taken 
 active section’s `pgSz` (twips → points). The Dart engine’s `DocxLayout.layout` returns one
 `DisplayList` per page, aligned with that contract.
 
-## Provisional strategy
+## Strategy (current)
 
 1. **Parse** — `DocxParser.parse(PackageReader)` builds a `DocxDocument`: body blocks,
    section properties (`sectPr`), styles, numbering, theme, header/footer parts (soft), and
@@ -31,8 +31,9 @@ active section’s `pgSz` (twips → points). The Dart engine’s `DocxLayout.la
 
 ## Integration with `DartOfficeEngine`
 
-Today `DartOfficeEngine.open` still exposes a single provisional page until layout is wired.
-The intended path:
+`DartOfficeEngine.open` runs this layout today (`DocxLayout().layout(doc)` in
+`packages/office_viewer_engine_dart/lib/src/engine/dart_office_engine.dart`): every
+laid-out page becomes one `PartInfo`. The wiring is equivalent to:
 
 ```dart
 final doc = const DocxParser().parse(package);

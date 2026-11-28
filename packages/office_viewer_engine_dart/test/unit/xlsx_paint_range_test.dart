@@ -4,15 +4,15 @@ import 'package:office_viewer_engine_dart/src/xlsx/xlsx_layout.dart';
 import 'package:office_viewer_engine_dart/src/xlsx/xlsx_models.dart';
 
 XlsxSheet _sheet(CellRange used) => XlsxSheet(
-      index: 0,
-      name: 'Sheet1',
-      partPath: 'xl/worksheets/sheet1.xml',
-      usedRange: used,
-      cells: const {},
-      merges: const [],
-      columnWidths: const [],
-      rowHeights: const [],
-    );
+  index: 0,
+  name: 'Sheet1',
+  partPath: 'xl/worksheets/sheet1.xml',
+  usedRange: used,
+  cells: const {},
+  merges: const [],
+  columnWidths: const [],
+  rowHeights: const [],
+);
 
 void main() {
   test('tiny usedRange still paints a sheet-like min grid', () {

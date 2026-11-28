@@ -79,25 +79,28 @@ class ChartPainter {
           (axisTitles.y != null && axisTitles.y!.isNotEmpty);
       final legendPos = _readLegendPos(doc);
       // Prefer OOXML legendPos; fall back to right when axis titles imply Excel-style layout.
-      final legendAtRight = showLegend &&
+      final legendAtRight =
+          showLegend &&
           (legendPos == 'r' ||
               legendPos == 'tr' ||
               (legendPos == null && hasAxisTitles));
       final legendAtTop = showLegend && legendPos == 't';
-      final bottomLegendH =
-          showLegend && !legendAtRight && !legendAtTop ? 22.0 : 4.0;
+      final bottomLegendH = showLegend && !legendAtRight && !legendAtTop
+          ? 22.0
+          : 4.0;
       if (legendAtTop && top < 28) top = 28;
-      final yTitleW = (axisTitles.y != null && axisTitles.y!.isNotEmpty) ? 16.0 : 0.0;
-      final xTitleH = (axisTitles.x != null && axisTitles.x!.isNotEmpty) ? 16.0 : 0.0;
+      final yTitleW = (axisTitles.y != null && axisTitles.y!.isNotEmpty)
+          ? 16.0
+          : 0.0;
+      final xTitleH = (axisTitles.x != null && axisTitles.x!.isNotEmpty)
+          ? 16.0
+          : 0.0;
 
       List<(String, Color)> legendItemsFor(List<_ChartSeries> s, _ChartKind k) {
         if (k == _ChartKind.pie && s.isNotEmpty) {
           return [
             for (var i = 0; i < s.first.categories.length; i++)
-              (
-                s.first.categories[i],
-                _seriesColors[i % _seriesColors.length],
-              ),
+              (s.first.categories[i], _seriesColors[i % _seriesColors.length]),
           ];
         }
         return [
@@ -272,9 +275,7 @@ class ChartPainter {
     }
     if (byIdx.isEmpty) return const [];
     final maxIdx = byIdx.keys.reduce(math.max);
-    return [
-      for (var i = 0; i <= maxIdx; i++) byIdx[i] ?? double.nan,
-    ];
+    return [for (var i = 0; i <= maxIdx; i++) byIdx[i] ?? double.nan];
   }
 
   String? _axisTitleIn(XmlElement axis) {
@@ -363,11 +364,13 @@ class ChartPainter {
       for (final cache in _els(doc, 'numCache')) {
         final pts = _indexedNumbers(cache);
         if (pts.isNotEmpty && pts.any((v) => !v.isNaN)) {
-          out.add(_ChartSeries(
-            name: 'Series ${out.length + 1}',
-            categories: const [],
-            values: pts,
-          ));
+          out.add(
+            _ChartSeries(
+              name: 'Series ${out.length + 1}',
+              categories: const [],
+              values: pts,
+            ),
+          );
         }
       }
     }
@@ -397,10 +400,10 @@ class ChartPainter {
     final nice = n <= 1
         ? 1.0
         : n <= 2
-            ? 2.0
-            : n <= 5
-                ? 5.0
-                : 10.0;
+        ? 2.0
+        : n <= 5
+        ? 5.0
+        : 10.0;
     return nice * base;
   }
 
@@ -462,34 +465,40 @@ class ChartPainter {
       final value = axisMin + (axisMax - axisMin) * frac;
       final y = _yForValue(value, plot, axisMin, axisMax);
       final isBaseline = value == 0 || (axisMin >= 0 && t == 0);
-      ops.add(StrokePathOp(
-        Path()
-          ..moveTo(plot.left, y)
-          ..lineTo(plot.right, y),
-        isBaseline ? _axis : _grid,
-        isBaseline ? 1.0 : 0.6,
-      ));
+      ops.add(
+        StrokePathOp(
+          Path()
+            ..moveTo(plot.left, y)
+            ..lineTo(plot.right, y),
+          isBaseline ? _axis : _grid,
+          isBaseline ? 1.0 : 0.6,
+        ),
+      );
       final label = value == value.roundToDouble()
           ? value.round().toString()
           : value.toStringAsFixed(1);
-      ops.add(DrawTextRawOp(
-        text: label,
-        box: Rect.fromLTWH(tickLabelRight - 28, y - 7, 28, 14),
-        fontSizePt: 9,
-        color: _label,
-        align: TextAlign.right,
-      ));
+      ops.add(
+        DrawTextRawOp(
+          text: label,
+          box: Rect.fromLTWH(tickLabelRight - 28, y - 7, 28, 14),
+          fontSizePt: 9,
+          color: _label,
+          align: TextAlign.right,
+        ),
+      );
     }
 
     // Axis lines only (left + bottom), matching default chart styling.
-    ops.add(StrokePathOp(
-      Path()
-        ..moveTo(plot.left, plot.top)
-        ..lineTo(plot.left, plot.bottom)
-        ..lineTo(plot.right, plot.bottom),
-      _axis,
-      1.25,
-    ));
+    ops.add(
+      StrokePathOp(
+        Path()
+          ..moveTo(plot.left, plot.top)
+          ..lineTo(plot.left, plot.bottom)
+          ..lineTo(plot.right, plot.bottom),
+        _axis,
+        1.25,
+      ),
+    );
 
     if (drawBars) {
       _paintClusteredBars(ops, plot, series, axisMin, axisMax);
@@ -498,23 +507,32 @@ class ChartPainter {
     // Category labels under axis.
     final groupW = plot.width / cats;
     for (var i = 0; i < cats && i < catLabels.length; i++) {
-      ops.add(DrawTextRawOp(
-        text: catLabels[i],
-        box: Rect.fromLTWH(plot.left + i * groupW, plot.bottom + 2, groupW, 14),
-        fontSizePt: 9,
-        color: _label,
-        align: TextAlign.center,
-      ));
+      ops.add(
+        DrawTextRawOp(
+          text: catLabels[i],
+          box: Rect.fromLTWH(
+            plot.left + i * groupW,
+            plot.bottom + 2,
+            groupW,
+            14,
+          ),
+          fontSizePt: 9,
+          color: _label,
+          align: TextAlign.center,
+        ),
+      );
     }
 
     if (xTitle != null && xTitle.isNotEmpty) {
-      ops.add(DrawTextRawOp(
-        text: xTitle,
-        box: Rect.fromLTWH(plot.left, plot.bottom + 16, plot.width, 14),
-        fontSizePt: 9,
-        color: _label,
-        align: TextAlign.center,
-      ));
+      ops.add(
+        DrawTextRawOp(
+          text: xTitle,
+          box: Rect.fromLTWH(plot.left, plot.bottom + 16, plot.width, 14),
+          fontSizePt: 9,
+          color: _label,
+          align: TextAlign.center,
+        ),
+      );
     }
 
     if (yTitle != null && yTitle.isNotEmpty) {
@@ -522,13 +540,20 @@ class ChartPainter {
       final anchorX = (plot.left - 34).clamp(10.0, plot.left - 12);
       final anchorY = plot.center.dy;
       ops.add(PushTransformOp(_rotationAbout(anchorX, anchorY, -math.pi / 2)));
-      ops.add(DrawTextRawOp(
-        text: yTitle,
-        box: Rect.fromLTWH(anchorX - plot.height / 2, anchorY - 7, plot.height, 14),
-        fontSizePt: 9,
-        color: _label,
-        align: TextAlign.center,
-      ));
+      ops.add(
+        DrawTextRawOp(
+          text: yTitle,
+          box: Rect.fromLTWH(
+            anchorX - plot.height / 2,
+            anchorY - 7,
+            plot.height,
+            14,
+          ),
+          fontSizePt: 9,
+          color: _label,
+          align: TextAlign.center,
+        ),
+      );
       ops.add(const PopTransformOp());
     }
   }
@@ -538,9 +563,18 @@ class ChartPainter {
     final c = math.cos(radians);
     final s = math.sin(radians);
     return Float64List.fromList([
-      c, s, 0, 0,
-      -s, c, 0, 0,
-      0, 0, 1, 0,
+      c,
+      s,
+      0,
+      0,
+      -s,
+      c,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
       cx - c * cx + s * cy,
       cy - s * cx - c * cy,
       0,
@@ -583,16 +617,18 @@ class ChartPainter {
         final labelTop = value >= 0
             ? (r.top - 14).clamp(plot.top, plot.bottom - 12)
             : (r.bottom + 1).clamp(plot.top, plot.bottom - 12);
-        ops.add(DrawTextRawOp(
-          text: value == value.roundToDouble()
-              ? value.round().toString()
-              : value.toStringAsFixed(1),
-          box: Rect.fromLTWH(r.left - 6, labelTop, r.width + 12, 13),
-          fontSizePt: 9,
-          bold: true,
-          color: _label,
-          align: TextAlign.center,
-        ));
+        ops.add(
+          DrawTextRawOp(
+            text: value == value.roundToDouble()
+                ? value.round().toString()
+                : value.toStringAsFixed(1),
+            box: Rect.fromLTWH(r.left - 6, labelTop, r.width + 12, 13),
+            fontSizePt: 9,
+            bold: true,
+            color: _label,
+            align: TextAlign.center,
+          ),
+        );
       }
     }
   }
@@ -623,12 +659,14 @@ class ChartPainter {
         final swatch = Rect.fromLTWH(box.left, y + 4, 10, 10);
         ops.add(FillRectOp(swatch, color));
         ops.add(StrokePathOp(Path()..addRect(swatch), _axis, 0.6));
-        ops.add(DrawTextRawOp(
-          text: name,
-          box: Rect.fromLTWH(box.left + 14, y + 1, box.width - 16, 14),
-          fontSizePt: 9,
-          color: _label,
-        ));
+        ops.add(
+          DrawTextRawOp(
+            text: name,
+            box: Rect.fromLTWH(box.left + 14, y + 1, box.width - 16, 14),
+            fontSizePt: 9,
+            color: _label,
+          ),
+        );
         y += rowH;
       }
       return;
@@ -643,12 +681,14 @@ class ChartPainter {
         final swatch = Rect.fromLTWH(cursor, box.top + 4, 10, 10);
         ops.add(FillRectOp(swatch, color));
         ops.add(StrokePathOp(Path()..addRect(swatch), _axis, 0.6));
-        ops.add(DrawTextRawOp(
-          text: name,
-          box: Rect.fromLTWH(cursor + 14, box.top + 1, textW, 14),
-          fontSizePt: 9,
-          color: _label,
-        ));
+        ops.add(
+          DrawTextRawOp(
+            text: name,
+            box: Rect.fromLTWH(cursor + 14, box.top + 1, textW, 14),
+            fontSizePt: 9,
+            color: _label,
+          ),
+        );
         cursor -= 12;
       }
       return;
@@ -660,20 +700,18 @@ class ChartPainter {
       final swatch = Rect.fromLTWH(x, box.top + 5, 10, 10);
       ops.add(FillRectOp(swatch, color));
       ops.add(StrokePathOp(Path()..addRect(swatch), _axis, 0.6));
-      ops.add(DrawTextRawOp(
-        text: name,
-        box: Rect.fromLTWH(x + 14, box.top + 2, slot - 20, 14),
-        fontSizePt: 9,
-        color: _label,
-      ));
+      ops.add(
+        DrawTextRawOp(
+          text: name,
+          box: Rect.fromLTWH(x + 14, box.top + 2, slot - 20, 14),
+          fontSizePt: 9,
+          color: _label,
+        ),
+      );
     }
   }
 
-  void _paintLine(
-    List<DisplayOp> ops,
-    Rect plot,
-    List<_ChartSeries> series,
-  ) {
+  void _paintLine(List<DisplayOp> ops, Rect plot, List<_ChartSeries> series) {
     final domain = _valueDomain(series);
     final axisMin = domain.min;
     final axisMax = domain.max;

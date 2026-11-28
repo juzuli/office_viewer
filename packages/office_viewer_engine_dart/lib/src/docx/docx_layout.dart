@@ -30,8 +30,9 @@ class DocxLayout {
       ];
     }
 
-    final section =
-        doc.sections.isNotEmpty ? doc.sections.first : _defaultSection();
+    final section = doc.sections.isNotEmpty
+        ? doc.sections.first
+        : _defaultSection();
     final pages = <_PageBuilder>[];
     pages.add(_PageBuilder(section, pageNumber: 1));
 
@@ -78,12 +79,15 @@ class DocxLayout {
         final indentLeft = block.paraStyle.indentLeftPt;
         final indentFirst = block.paraStyle.indentFirstPt;
         // List markers sit in the hanging-indent gutter; body text at indentLeft.
-        final textX = contentLeft + (isList ? indentLeft : indentLeft + indentFirst);
-        final markerX = contentLeft + (indentLeft + indentFirst).clamp(0.0, indentLeft);
-        final boxW = (contentWidth -
-                (isList ? indentLeft : indentLeft) -
-                block.paraStyle.indentRightPt)
-            .clamp(1.0, contentWidth);
+        final textX =
+            contentLeft + (isList ? indentLeft : indentLeft + indentFirst);
+        final markerX =
+            contentLeft + (indentLeft + indentFirst).clamp(0.0, indentLeft);
+        final boxW =
+            (contentWidth -
+                    (isList ? indentLeft : indentLeft) -
+                    block.paraStyle.indentRightPt)
+                .clamp(1.0, contentWidth);
 
         // Collect text; images / breaks handled inline.
         final buf = StringBuffer();
@@ -163,10 +167,22 @@ class DocxLayout {
               pages.last.ops.add(
                 PushTransformOp(
                   Float64List.fromList([
-                    1, 0, 0, 0,
-                    0, 1, 0, 0,
-                    0, 0, 1, 0,
-                    left, top, 0, 1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    left,
+                    top,
+                    0,
+                    1,
                   ]),
                 ),
               );
@@ -184,7 +200,9 @@ class DocxLayout {
               if (img.bytes != null && img.bytes!.isNotEmpty) {
                 pages.last.ops.add(DrawImageBytesOp(rect, img.bytes!));
               } else {
-                pages.last.ops.add(FillRectOp(rect, const ui.Color(0xFFE0E0E0)));
+                pages.last.ops.add(
+                  FillRectOp(rect, const ui.Color(0xFFE0E0E0)),
+                );
               }
               if (img.placement == DocImagePlacement.inline ||
                   img.wrap == DocWrapType.topBottom) {
@@ -332,10 +350,7 @@ class DocxLayout {
               final minH = _lineHeight(inner);
               final h = maxH <= 0
                   ? 0.0
-                  : measured.height.clamp(
-                      minH > maxH ? maxH : minH,
-                      maxH,
-                    );
+                  : measured.height.clamp(minH > maxH ? maxH : minH, maxH);
               pages.last.ops.add(PushClipOp(abs));
               pages.last.ops.add(
                 DrawTextRawOp(
@@ -357,11 +372,7 @@ class DocxLayout {
         for (final b in pages.last.borderOps) {
           final rect = b.rect.toRect().shift(ui.Offset(contentLeft, tableTop));
           pages.last.ops.add(
-            StrokePathOp(
-              _rectPath(rect),
-              b.border.color,
-              b.border.widthPt,
-            ),
+            StrokePathOp(_rectPath(rect), b.border.color, b.border.widthPt),
           );
         }
         pages.last.borderOps.clear();
@@ -394,18 +405,16 @@ class DocxLayout {
   }
 
   DocSection _defaultSection() => const DocSection.withMargins(
-        pageWidthPt: 612,
-        pageHeightPt: 792,
-        contentLeftPt: 72,
-        contentTopPt: 72,
-        contentRightPt: 72,
-        contentBottomPt: 72,
-      );
+    pageWidthPt: 612,
+    pageHeightPt: 792,
+    contentLeftPt: 72,
+    contentTopPt: 72,
+    contentRightPt: 72,
+    contentBottomPt: 72,
+  );
 
   double _lineHeight(DocParagraph p) {
-    final size = p.runs.isNotEmpty
-        ? p.runs.first.style.fontSizePt
-        : 11.0;
+    final size = p.runs.isNotEmpty ? p.runs.first.style.fontSizePt : 11.0;
     final exact = p.paraStyle.lineSpacingExactPt;
     if (exact != null && exact > 0) return exact;
     return size * p.paraStyle.lineSpacingMultiple;
@@ -514,29 +523,34 @@ class DocxLayout {
     required double maxWidth,
     double heightMultiple = 1.15,
   }) {
-    final builder = ui.ParagraphBuilder(
-      ui.ParagraphStyle(
-        textAlign: align,
-        fontFamily: style.fontFamily,
-        fontSize: style.fontSizePt,
-        fontWeight: style.bold ? ui.FontWeight.w700 : ui.FontWeight.w400,
-        fontStyle: style.italic ? ui.FontStyle.italic : ui.FontStyle.normal,
-        height: heightMultiple,
-      ),
-    )
-      ..pushStyle(
-        ui.TextStyle(
-          color: style.color,
-          fontFamily: style.fontFamily,
-          fontSize: style.fontSizePt,
-          fontWeight: style.bold ? ui.FontWeight.w700 : ui.FontWeight.w400,
-          fontStyle: style.italic ? ui.FontStyle.italic : ui.FontStyle.normal,
-          decoration: style.underline
-              ? ui.TextDecoration.underline
-              : ui.TextDecoration.none,
-        ),
-      )
-      ..addText(text);
+    final builder =
+        ui.ParagraphBuilder(
+            ui.ParagraphStyle(
+              textAlign: align,
+              fontFamily: style.fontFamily,
+              fontSize: style.fontSizePt,
+              fontWeight: style.bold ? ui.FontWeight.w700 : ui.FontWeight.w400,
+              fontStyle: style.italic
+                  ? ui.FontStyle.italic
+                  : ui.FontStyle.normal,
+              height: heightMultiple,
+            ),
+          )
+          ..pushStyle(
+            ui.TextStyle(
+              color: style.color,
+              fontFamily: style.fontFamily,
+              fontSize: style.fontSizePt,
+              fontWeight: style.bold ? ui.FontWeight.w700 : ui.FontWeight.w400,
+              fontStyle: style.italic
+                  ? ui.FontStyle.italic
+                  : ui.FontStyle.normal,
+              decoration: style.underline
+                  ? ui.TextDecoration.underline
+                  : ui.TextDecoration.none,
+            ),
+          )
+          ..addText(text);
     final paragraph = builder.build()
       ..layout(ui.ParagraphConstraints(width: maxWidth));
     return paragraph;
@@ -604,7 +618,12 @@ class DocxLayout {
       last.ops.add(
         DrawTextRawOp(
           text: '${fn.id}. $text',
-          box: ui.Rect.fromLTWH(section.contentLeftPt, y, section.contentWidthPt, 14),
+          box: ui.Rect.fromLTWH(
+            section.contentLeftPt,
+            y,
+            section.contentWidthPt,
+            14,
+          ),
           fontSizePt: 9,
         ),
       );

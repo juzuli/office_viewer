@@ -70,18 +70,19 @@ class SearchHit {
 
 class OpenOptions {
   /// Default [maxBytes] is 50 MB — enough for typical office files on phones.
-  const OpenOptions({
-    this.password,
-    this.maxBytes = 50 * 1024 * 1024,
-  });
+  const OpenOptions({this.password, this.maxBytes = 50 * 1024 * 1024});
   final String? password;
 
   /// Guards against oversized or decompression-bomb inputs.
   final int maxBytes;
 }
 
-/// An opened document. Engines may only support one open handle at a time;
-/// the registry enforces it.
+/// An opened document. Engines may only support one open handle at a time.
+///
+/// Nothing enforces that today: the registry only picks an engine, and
+/// [OfficeDocumentController] closes the previous handle before opening a new
+/// one (best effort, with a timeout). Hosts that open several documents with
+/// the same engine should close handles themselves.
 abstract class OfficeDocumentHandle {
   OfficeFormat get format;
   List<PartInfo> get parts;

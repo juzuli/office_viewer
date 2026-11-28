@@ -5,10 +5,7 @@ import 'docx_model.dart';
 class DocxTableLayout {
   const DocxTableLayout();
 
-  List<DocTableLayoutCell> layout(
-    DocTable table,
-    double availableWidthPt,
-  ) {
+  List<DocTableLayoutCell> layout(DocTable table, double availableWidthPt) {
     final colWidths = _resolveColumnWidths(table, availableWidthPt);
     final gridCols = colWidths.length;
     if (gridCols == 0) return const [];
@@ -20,8 +17,7 @@ class DocxTableLayout {
 
     for (final row in table.rows) {
       var col = 0;
-      var rowHeight =
-          row.heightPt ?? _estimateRowHeight(row, colWidths);
+      var rowHeight = row.heightPt ?? _estimateRowHeight(row, colWidths);
       var colOffset = 0.0;
 
       for (final cell in row.cells) {

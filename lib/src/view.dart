@@ -45,10 +45,8 @@ class OfficeDocumentView extends StatelessWidget {
   static const double tilePoints = 256;
   static const double partGap = 12;
 
-  bool _panEnabled() =>
-      panEnabled ?? controller.viewOptions.panEnabled;
-  bool _zoomEnabled() =>
-      zoomEnabled ?? controller.viewOptions.zoomEnabled;
+  bool _panEnabled() => panEnabled ?? controller.viewOptions.panEnabled;
+  bool _zoomEnabled() => zoomEnabled ?? controller.viewOptions.zoomEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -75,8 +73,10 @@ class OfficeDocumentView extends StatelessWidget {
                 zoomEnabled: _zoomEnabled(),
               );
             }
-            final idx =
-                controller.currentPart.clamp(0, handle.parts.length - 1);
+            final idx = controller.currentPart.clamp(
+              0,
+              handle.parts.length - 1,
+            );
             return _SinglePartDocument(
               key: ValueKey('doc-${identityHashCode(handle)}-part-$idx'),
               controller: controller,
@@ -303,116 +303,119 @@ class _ScrollablePartsDocumentState extends State<_ScrollablePartsDocument>
     final pad = widget.controller.viewOptions.pagePadding;
     final pan = widget.panEnabled;
 
-    return LayoutBuilder(builder: (context, constraints) {
-      final viewportW = constraints.maxWidth.isFinite
-          ? constraints.maxWidth
-          : 400.0;
-      final viewportH = constraints.maxHeight.isFinite
-          ? constraints.maxHeight
-          : 600.0;
-      final canvasW = math.max(1.0, viewportW - 2 * pad);
-      final pageSlotH = math.max(1.0, viewportH);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 400.0;
+        final viewportH = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : 600.0;
+        final canvasW = math.max(1.0, viewportW - 2 * pad);
+        final pageSlotH = math.max(1.0, viewportH);
 
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onScaleStart: widget.zoomEnabled ? onScaleStart : null,
-        onScaleUpdate: widget.zoomEnabled ? onScaleUpdate : null,
-        onScaleEnd: widget.zoomEnabled ? onScaleEnd : null,
-        onDoubleTap: widget.zoomEnabled ? onDoubleTapZoom : null,
-        child: pinchLayer(
-          child: PageView.builder(
-            controller: _pageController,
-            scrollDirection: Axis.vertical,
-            allowImplicitScrolling: true,
-            physics: pan
-                ? const PageScrollPhysics(parent: ClampingScrollPhysics())
-                : const NeverScrollableScrollPhysics(),
-            itemCount: parts.length,
-            onPageChanged: _onPageChanged,
-            itemBuilder: (context, i) {
-              final part = parts[i];
-              if (part.kind == PartKind.sheet) {
-                // Sheets need 2D pan + viewport tile culling inside each
-                // snap slot; page/slide slots use the simpler centered layout.
-                return _SheetSnapPage(
-                  key: ValueKey('sheet-slot-${part.index}'),
-                  handle: widget.handle,
-                  part: part,
-                  panEnabled: pan,
-                  tileZoom: tileZoom,
-                  tileZoomEpoch: tileZoomEpoch,
-                  viewportW: viewportW,
-                  viewportH: pageSlotH,
-                  pagePadding: pad,
-                  showPartLabels:
-                      widget.controller.viewOptions.showPartLabels,
-                  onEdgeSwipe: (delta) {
-                    final target =
-                        (i + delta).clamp(0, parts.length - 1).toInt();
-                    if (target == i) return;
-                    // Let controller listener drive animateToPage.
-                    widget.controller.goToPart(target);
-                  },
-                );
-              }
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onScaleStart: widget.zoomEnabled ? onScaleStart : null,
+          onScaleUpdate: widget.zoomEnabled ? onScaleUpdate : null,
+          onScaleEnd: widget.zoomEnabled ? onScaleEnd : null,
+          onDoubleTap: widget.zoomEnabled ? onDoubleTapZoom : null,
+          child: pinchLayer(
+            child: PageView.builder(
+              controller: _pageController,
+              scrollDirection: Axis.vertical,
+              allowImplicitScrolling: true,
+              physics: pan
+                  ? const PageScrollPhysics(parent: ClampingScrollPhysics())
+                  : const NeverScrollableScrollPhysics(),
+              itemCount: parts.length,
+              onPageChanged: _onPageChanged,
+              itemBuilder: (context, i) {
+                final part = parts[i];
+                if (part.kind == PartKind.sheet) {
+                  // Sheets need 2D pan + viewport tile culling inside each
+                  // snap slot; page/slide slots use the simpler centered layout.
+                  return _SheetSnapPage(
+                    key: ValueKey('sheet-slot-${part.index}'),
+                    handle: widget.handle,
+                    part: part,
+                    panEnabled: pan,
+                    tileZoom: tileZoom,
+                    tileZoomEpoch: tileZoomEpoch,
+                    viewportW: viewportW,
+                    viewportH: pageSlotH,
+                    pagePadding: pad,
+                    showPartLabels:
+                        widget.controller.viewOptions.showPartLabels,
+                    onEdgeSwipe: (delta) {
+                      final target = (i + delta)
+                          .clamp(0, parts.length - 1)
+                          .toInt();
+                      if (target == i) return;
+                      // Let controller listener drive animateToPage.
+                      widget.controller.goToPart(target);
+                    },
+                  );
+                }
 
-              final fit = canvasW / part.size.width;
-              final contentW = part.size.width * fit * tileZoom;
-              final pageH = part.size.height * fit * tileZoom;
-              final needsH = pan && contentW > canvasW + 0.5;
-              final needsV = pan && pageH > (pageSlotH - 2 * pad) + 0.5;
+                final fit = canvasW / part.size.width;
+                final contentW = part.size.width * fit * tileZoom;
+                final pageH = part.size.height * fit * tileZoom;
+                final needsH = pan && contentW > canvasW + 0.5;
+                final needsV = pan && pageH > (pageSlotH - 2 * pad) + 0.5;
 
-              final showLabel =
-                  widget.controller.viewOptions.showPartLabels;
-              return SizedBox(
-                width: viewportW,
-                height: pageSlotH,
-                child: Padding(
-                  padding: EdgeInsets.all(pad),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (showLabel) ...[
-                        Text(
-                          part.name ?? 'Part ${part.index + 1}',
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                        SizedBox(height: pad > 0 ? 6 : 0),
-                      ],
-                      Expanded(
-                        child: Center(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.vertical,
-                            physics: _axisPhysics(overflow: needsV),
+                final showLabel = widget.controller.viewOptions.showPartLabels;
+                return SizedBox(
+                  width: viewportW,
+                  height: pageSlotH,
+                  child: Padding(
+                    padding: EdgeInsets.all(pad),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (showLabel) ...[
+                          Text(
+                            part.name ?? 'Part ${part.index + 1}',
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                          SizedBox(height: pad > 0 ? 6 : 0),
+                        ],
+                        Expanded(
+                          child: Center(
                             child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              physics: _axisPhysics(overflow: needsH),
-                              child: SizedBox(
-                                width: contentW,
-                                height: pageH,
-                                child: _PartView(
-                                  key: ValueKey(
-                                      'tiles-${part.index}-$tileZoom-$tileZoomEpoch'),
-                                  handle: widget.handle,
-                                  part: part,
-                                  zoom: tileZoom,
-                                  viewportWidth: canvasW,
-                                  cullToViewport: false,
+                              scrollDirection: Axis.vertical,
+                              physics: _axisPhysics(overflow: needsV),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                physics: _axisPhysics(overflow: needsH),
+                                child: SizedBox(
+                                  width: contentW,
+                                  height: pageH,
+                                  child: _PartView(
+                                    key: ValueKey(
+                                      'tiles-${part.index}-$tileZoom-$tileZoomEpoch',
+                                    ),
+                                    handle: widget.handle,
+                                    part: part,
+                                    zoom: tileZoom,
+                                    viewportWidth: canvasW,
+                                    cullToViewport: false,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 }
 
@@ -513,8 +516,7 @@ class _SheetSnapPageState extends State<_SheetSnapPage> {
     if (velocity == null) return false;
 
     final atTop = _vScroll.offset <= 0.5;
-    final atBottom =
-        _vScroll.offset >= _vScroll.position.maxScrollExtent - 0.5;
+    final atBottom = _vScroll.offset >= _vScroll.position.maxScrollExtent - 0.5;
 
     // Drag down (positive velocity) at top → previous sheet.
     if (atTop && velocity > _kEdgeFlingVelocity) {
@@ -723,59 +725,61 @@ class _SinglePartDocumentState extends State<_SinglePartDocument>
     final cull = widget.part.kind == PartKind.sheet;
     final pan = widget.panEnabled;
 
-    return LayoutBuilder(builder: (context, constraints) {
-      final vw =
-          constraints.maxWidth.isFinite ? constraints.maxWidth : 400.0;
-      final vh =
-          constraints.maxHeight.isFinite ? constraints.maxHeight : 600.0;
-      final canvasW = vw - 2 * pad;
-      final fit = canvasW / widget.part.size.width;
-      final contentW = widget.part.size.width * fit * tileZoom;
-      final contentH = widget.part.size.height * fit * tileZoom;
-      final needsH = pan && contentW > canvasW + 0.5;
-      final needsV = pan && contentH > (vh - 2 * pad) + 0.5;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final vw = constraints.maxWidth.isFinite ? constraints.maxWidth : 400.0;
+        final vh = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : 600.0;
+        final canvasW = vw - 2 * pad;
+        final fit = canvasW / widget.part.size.width;
+        final contentW = widget.part.size.width * fit * tileZoom;
+        final contentH = widget.part.size.height * fit * tileZoom;
+        final needsH = pan && contentW > canvasW + 0.5;
+        final needsV = pan && contentH > (vh - 2 * pad) + 0.5;
 
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _updateVisibleFromScroll();
-      });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _updateVisibleFromScroll();
+        });
 
-      // When the page is smaller than the viewport (common at fit-width on
-      // tall phones), center it — don't pin to the top-left.
-      final viewW = math.max(0.0, vw - 2 * pad);
-      final viewH = math.max(0.0, vh - 2 * pad);
+        // When the page is smaller than the viewport (common at fit-width on
+        // tall phones), center it — don't pin to the top-left.
+        final viewW = math.max(0.0, vw - 2 * pad);
+        final viewH = math.max(0.0, vh - 2 * pad);
 
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onScaleStart: widget.zoomEnabled ? onScaleStart : null,
-        onScaleUpdate: widget.zoomEnabled ? onScaleUpdate : null,
-        onScaleEnd: widget.zoomEnabled ? onScaleEnd : null,
-        onDoubleTap: widget.zoomEnabled ? onDoubleTapZoom : null,
-        child: pinchLayer(
-          child: Padding(
-            padding: EdgeInsets.all(pad),
-            child: SingleChildScrollView(
-              controller: _vScroll,
-              physics: _axisPhysics(overflow: needsV),
-              child: SizedBox(
-                height: needsV ? contentH : viewH,
-                child: Align(
-                  alignment: Alignment.center,
-                  child: SingleChildScrollView(
-                    controller: _hScroll,
-                    scrollDirection: Axis.horizontal,
-                    physics: _axisPhysics(overflow: needsH),
-                    child: SizedBox(
-                      width: needsH ? contentW : viewW,
-                      child: Align(
-                        alignment: Alignment.center,
-                        child: _PartView(
-                          key: ValueKey('tiles-$tileZoom-$tileZoomEpoch'),
-                          handle: widget.handle,
-                          part: widget.part,
-                          zoom: tileZoom,
-                          viewportWidth: canvasW,
-                          cullToViewport: cull,
-                          visiblePartRegion: cull ? _visiblePartRect : null,
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onScaleStart: widget.zoomEnabled ? onScaleStart : null,
+          onScaleUpdate: widget.zoomEnabled ? onScaleUpdate : null,
+          onScaleEnd: widget.zoomEnabled ? onScaleEnd : null,
+          onDoubleTap: widget.zoomEnabled ? onDoubleTapZoom : null,
+          child: pinchLayer(
+            child: Padding(
+              padding: EdgeInsets.all(pad),
+              child: SingleChildScrollView(
+                controller: _vScroll,
+                physics: _axisPhysics(overflow: needsV),
+                child: SizedBox(
+                  height: needsV ? contentH : viewH,
+                  child: Align(
+                    alignment: Alignment.center,
+                    child: SingleChildScrollView(
+                      controller: _hScroll,
+                      scrollDirection: Axis.horizontal,
+                      physics: _axisPhysics(overflow: needsH),
+                      child: SizedBox(
+                        width: needsH ? contentW : viewW,
+                        child: Align(
+                          alignment: Alignment.center,
+                          child: _PartView(
+                            key: ValueKey('tiles-$tileZoom-$tileZoomEpoch'),
+                            handle: widget.handle,
+                            part: widget.part,
+                            zoom: tileZoom,
+                            viewportWidth: canvasW,
+                            cullToViewport: cull,
+                            visiblePartRegion: cull ? _visiblePartRect : null,
+                          ),
                         ),
                       ),
                     ),
@@ -784,9 +788,9 @@ class _SinglePartDocumentState extends State<_SinglePartDocument>
               ),
             ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 }
 

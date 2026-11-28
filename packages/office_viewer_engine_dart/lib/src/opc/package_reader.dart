@@ -15,8 +15,8 @@ class PackageReader {
     required Map<String, Uint8List> entries,
     required this.contentTypes,
     required List<String> warnings,
-  })  : _entries = entries, // ignore: prefer_initializing_formals
-        warnings = List.unmodifiable(warnings);
+  }) : _entries = entries, // ignore: prefer_initializing_formals
+       warnings = List.unmodifiable(warnings);
 
   final ResourceLimits limits;
   final List<String> warnings;
@@ -63,8 +63,8 @@ class PackageReader {
   }) {
     final effectiveMax =
         maxBytes != null && maxBytes < limits.maxCompressedBytes
-            ? maxBytes
-            : limits.maxCompressedBytes;
+        ? maxBytes
+        : limits.maxCompressedBytes;
     if (compressedBytes.length > effectiveMax) {
       throw ResourceLimitError(
         'Compressed package exceeds limit '
@@ -92,8 +92,7 @@ class PackageReader {
     for (final file in archive) {
       if (file.isFile != true) continue;
       final name = _normalize(file.name);
-      final uncompressed =
-          file.size > 0 ? file.size : file.content.length;
+      final uncompressed = file.size > 0 ? file.size : file.content.length;
 
       uncompressedTotal += uncompressed;
       if (uncompressedTotal > limits.maxUncompressedBytes) {
@@ -129,8 +128,8 @@ class PackageReader {
     final ctText = entries.containsKey('[content_types].xml')
         ? utf8.decode(entries['[content_types].xml']!, allowMalformed: true)
         : entries.containsKey('[Content_Types].xml')
-            ? utf8.decode(entries['[Content_Types].xml']!, allowMalformed: true)
-            : null;
+        ? utf8.decode(entries['[Content_Types].xml']!, allowMalformed: true)
+        : null;
 
     ContentTypes types;
     if (ctText == null) {

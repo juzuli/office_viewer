@@ -20,6 +20,7 @@ class XlsxCell {
   final int col;
   final int row;
   final String? rawValue;
+
   /// OOXML `t` attribute: b, d, e, inlineStr, n, s, str.
   final String? type;
   final int? styleIndex;

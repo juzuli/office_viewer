@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer_engine_dart/src/model/display_list.dart';
 import 'package:office_viewer_engine_dart/src/opc/package_reader.dart';
@@ -9,8 +10,8 @@ import 'package:office_viewer_engine_dart/src/theme/theme.dart';
 
 void main() {
   test('slide 4 table applies header + banded row fills', () async {
-    final bytes =
-        await File('../../example_app/assets/sample_deck.pptx').readAsBytes();
+    final bytes = await File('../../example_app/assets/sample_deck.pptx')
+        .readAsBytes();
     final doc = await const PptxParser().parse(PackageReader.open(bytes));
     final table = doc.slides[3].shapes.whereType<PptxTable>().single;
     expect(table.firstRow, isTrue);

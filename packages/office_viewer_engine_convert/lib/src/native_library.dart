@@ -101,16 +101,16 @@ String _packageRoot() {
   while (true) {
     final pubspec = File(p.join(dir.path, 'pubspec.yaml'));
     if (pubspec.existsSync() &&
-        pubspec.readAsStringSync().contains('name: office_viewer_engine_convert')) {
+        pubspec.readAsStringSync().contains(
+          'name: office_viewer_engine_convert',
+        )) {
       return dir.path;
     }
     final parent = dir.parent;
     if (parent.path == dir.path) break;
     dir = parent;
   }
-  throw StateError(
-    'office_viewer_engine_convert: cannot locate package root',
-  );
+  throw StateError('office_viewer_engine_convert: cannot locate package root');
 }
 
 String? _rootFromPackageConfig() {
@@ -149,8 +149,7 @@ String? _rootFromPackageConfig() {
   return null;
 }
 
-String _macosArch() =>
-    Platform.version.contains('arm64') ? 'arm64' : 'x64';
+String _macosArch() => Platform.version.contains('arm64') ? 'arm64' : 'x64';
 
 String _linuxArch() {
   if (Platform.version.contains('arm64') ||
@@ -160,5 +159,4 @@ String _linuxArch() {
   return 'x64';
 }
 
-String _windowsArch() =>
-    Platform.version.contains('arm64') ? 'arm64' : 'x64';
+String _windowsArch() => Platform.version.contains('arm64') ? 'arm64' : 'x64';

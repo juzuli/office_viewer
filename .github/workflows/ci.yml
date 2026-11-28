@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Format, analyze and test the core and every package, plus the example_app
+  # host tests. The convert package's native (FFI) tests need the macOS
+  # prebuild, so they run in the macos job; here it is only analyzed.
+  checks:
+    name: ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: .
+            test: true
+          - dir: packages/office_viewer_engine_pdf
+            test: true
+          - dir: packages/office_viewer_engine_dart
+            test: true
+          - dir: packages/office_viewer_engine_convert
+            test: false
+          - dir: example_app
+            test: true
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned Flutter version
+        id: fvm
+        working-directory: .
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.fvm.outputs.version }}
+          cache: true
+      - run: flutter pub get
+      - name: Format (lib/ test/)
+        if: matrix.dir != 'example_app'
+        run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - name: Docs drift check
+        if: matrix.dir == '.'
+        run: dart run tool/check_docs.dart
+      - name: Test
+        if: matrix.test
+        run: flutter test
+
+  # Golden images are rendered on macOS only; the convert package's native
+  # tests use the checked-in macOS arm64 dylib.
+  macos:
+    name: macOS (goldens + convert native)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned Flutter version
+        id: fvm
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.fvm.outputs.version }}
+          cache: true
+      - name: Goldens
+        run: |
+          flutter pub get
+          flutter test --tags golden
+      - name: Convert package native tests
+        working-directory: packages/office_viewer_engine_convert
+        run: |
+          flutter pub get
+          flutter test

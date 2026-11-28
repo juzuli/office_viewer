@@ -11,8 +11,7 @@ final class OfficeOxideBindings {
     _version = _lib.lookupFunction<_VersionNative, _Version>(
       'office_oxide_version',
     );
-    _openFromBytes = _lib.lookupFunction<
-        _OpenFromBytesNative, _OpenFromBytes>(
+    _openFromBytes = _lib.lookupFunction<_OpenFromBytesNative, _OpenFromBytes>(
       'office_document_open_from_bytes',
     );
     _saveAs = _lib.lookupFunction<_SaveAsNative, _SaveAs>(

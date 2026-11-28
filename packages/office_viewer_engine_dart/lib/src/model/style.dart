@@ -39,8 +39,10 @@ class ComputedParaStyle {
   });
 
   final TextAlign alignment;
+
   /// For `lineRule=auto`: multiplier of font size (240 twips = 1.0).
   final double lineSpacingMultiple;
+
   /// For `lineRule=exact` / `atLeast`: absolute line box height in points.
   final double? lineSpacingExactPt;
   final double spaceBeforePt;

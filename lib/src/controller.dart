@@ -28,9 +28,9 @@ class OfficeDocumentController extends ChangeNotifier {
   OfficeDocumentController({
     OfficeEngineRegistry? registry,
     OfficeViewOptions viewOptions = const OfficeViewOptions(),
-  })  : _registry = registry ?? OfficeEngineRegistry.instance,
-        // ignore: prefer_initializing_formals
-        _viewOptions = viewOptions;
+  }) : _registry = registry ?? OfficeEngineRegistry.instance,
+       // ignore: prefer_initializing_formals
+       _viewOptions = viewOptions;
 
   /// Defaults used when [OfficeViewOptions] is not customized.
   static const double defaultMinZoom = 1.0;
@@ -43,10 +43,12 @@ class OfficeDocumentController extends ChangeNotifier {
   OfficeError? _error;
   int _currentPart = 0;
   double _zoom = 1.0;
+
   /// Live pinch/button preview; tiles keep using [_zoom] until committed.
   double? _zoomPreview;
   int _loadEpoch = 0;
   bool _disposed = false;
+
   /// When true, the next [currentPart] notify came from scroll — view must
   /// not jump (avoids feedback loops with the dropdown).
   bool _partSyncFromScroll = false;
@@ -95,19 +97,16 @@ class OfficeDocumentController extends ChangeNotifier {
   /// Convenience for toggling gesture locks without rebuilding the whole
   /// options object by hand.
   void setInteraction({bool? panEnabled, bool? zoomEnabled}) {
-    setViewOptions(_viewOptions.copyWith(
-      panEnabled: panEnabled,
-      zoomEnabled: zoomEnabled,
-    ));
+    setViewOptions(
+      _viewOptions.copyWith(panEnabled: panEnabled, zoomEnabled: zoomEnabled),
+    );
   }
 
   /// Lock (or unlock) pan/scroll gestures.
-  void lockPan([bool locked = true]) =>
-      setInteraction(panEnabled: !locked);
+  void lockPan([bool locked = true]) => setInteraction(panEnabled: !locked);
 
   /// Lock (or unlock) pinch / double-tap zoom gestures.
-  void lockZoom([bool locked = true]) =>
-      setInteraction(zoomEnabled: !locked);
+  void lockZoom([bool locked = true]) => setInteraction(zoomEnabled: !locked);
 
   Future<void> load(
     DocumentSource source, {

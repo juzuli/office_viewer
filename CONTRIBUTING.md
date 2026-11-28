@@ -14,6 +14,20 @@ package `pubspec_overrides.yaml` files.
 flutter pub get && flutter analyze && flutter test
 ```
 
+The toolchain is pinned in [`.fvmrc`](.fvmrc) (Flutter 3.47.3 / Dart 3.13). CI
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs, for the root and
+every package: `dart format --output=none --set-exit-if-changed lib test`,
+`flutter analyze`, `flutter test`; plus `example_app` host tests, and on macOS
+the golden tests and the convert package's native tests. Run the same locally
+before opening a PR.
+
+Golden images live in `test/goldens/` and only run under the `golden` tag
+(`flutter test --tags golden`; skipped by default on non-macOS). Regenerate with
+`flutter test --tags golden --update-goldens test/view_goldens_test.dart`.
+
+Other tooling: `dart run tool/check_docs.dart` (README / engine-matrix drift
+check) and `tool/size/measure.sh` (size baseline, see [`docs/size.md`](docs/size.md)).
+
 ## Example hosts
 
 Full PDF + Convert + Dart OOXML host:
@@ -98,7 +112,7 @@ to have the agent walk this list.
 - [ ] [`example/pubspec.yaml`](example/pubspec.yaml) hosted engine pins (`^x.y.z`) match published engines (path overrides are monorepo-only)
 
 ### 5. Publish to pub.dev
-Order: **core → dart → convert**. PDF is separate when it changes.
+Order: **core → pdf → dart → convert** (one script, all four packages).
 
 ```bash
 # dry-run first
@@ -106,12 +120,12 @@ Order: **core → dart → convert**. PDF is separate when it changes.
 
 # or publish for real
 ./tool/publish.sh --force
-
-# PDF only (when bumped):
-#   mv .pubignore .pubignore.publish_bak
-#   (cd packages/office_viewer_engine_pdf && flutter pub publish --force)
-#   mv .pubignore.publish_bak .pubignore
 ```
+
+The script finds Flutter via `$FLUTTER_PATH` (a `bin` dir) if set, else the
+version pinned in [`.fvmrc`](.fvmrc) under `~/fvm/versions/<ver>/bin`, else
+`flutter` on `PATH`. The manual **Release dry-run** GitHub workflow runs the
+same dry-run per package in CI.
 
 - [ ] Confirm new versions on pub.dev (`office_viewer`, then engines)
 - [ ] Wait for scores / “Package validation” — description length, LICENSE, README, CHANGELOG
@@ -128,10 +142,11 @@ Order: **core → dart → convert**. PDF is separate when it changes.
 
 ### Publishing notes
 
-`./tool/publish.sh` publishes `office_viewer` → `office_viewer_engine_dart` →
-`office_viewer_engine_convert`. The root `.pubignore` excludes `packages/` so
-the core tarball stays lean; the script moves that file aside for engine
-publishes (otherwise pub treats the engine pubspec as hidden).
+`./tool/publish.sh` publishes `office_viewer` → `office_viewer_engine_pdf` →
+`office_viewer_engine_dart` → `office_viewer_engine_convert`. The root
+`.pubignore` excludes `packages/` so the core tarball stays lean; the script
+moves that file aside for engine publishes (otherwise pub treats the engine
+pubspec as hidden).
 
 `pubspec_overrides.yaml` is local-only and is not published.
 

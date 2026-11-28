@@ -6,7 +6,7 @@ import '../paint/cache.dart';
 /// Decodes embedded image parts with LRU caching.
 class OfficeImageDecoder {
   OfficeImageDecoder({DecodedImageCache? cache})
-      : _cache = cache ?? DecodedImageCache(maxBytes: 64 << 20);
+    : _cache = cache ?? DecodedImageCache(maxBytes: 64 << 20);
 
   final DecodedImageCache _cache;
 

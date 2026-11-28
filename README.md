@@ -29,7 +29,7 @@ A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Andr
 | | |
 |---|---|
 | Flutter | `>=3.47.0` |
-| Dart | `>=3.12.0 <4.0.0` |
+| Dart | `>=3.13.0 <4.0.0` |
 | Platforms | **Android** and **iOS** only |
 | Android `minSdk` | Flutter default (`flutter.minSdkVersion`, typically 21+) |
 | iOS deployment target | **15.0+** (see `example_app/`) |
@@ -183,7 +183,8 @@ await controller.load(
 
 Packages: [`office_viewer`](https://pub.dev/packages/office_viewer) ·
 [`office_viewer_engine_pdf`](https://pub.dev/packages/office_viewer_engine_pdf) ·
-[`office_viewer_engine_dart`](https://pub.dev/packages/office_viewer_engine_dart)
+[`office_viewer_engine_dart`](https://pub.dev/packages/office_viewer_engine_dart) ·
+[`office_viewer_engine_convert`](https://pub.dev/packages/office_viewer_engine_convert)
 
 See the pub sample in [`example/`](example/) (PDF + Dart, optional convert) and the full Leafpane host in [`example_app/`](example_app/). Issues: [github.com/juzuli/office_viewer/issues](https://github.com/juzuli/office_viewer/issues).
 
@@ -218,9 +219,12 @@ OfficeDocumentView(controller: controller);
 | Name | Description | Default |
 |---|---|---|
 | `panEnabled` | Allow pan gestures | `true` |
-| `zoomEnabled` | Allow pinch / double-tap zoom | `true` |
+| `zoomEnabled` | Allow pinch zoom (and double-tap zoom) | `true` |
+| `doubleTapZoomEnabled` | Allow double-tap to toggle zoom (needs `zoomEnabled`) | `true` |
 | `minZoom` | Lower zoom bound (fit-width scale) | `1.0` |
 | `maxZoom` | Upper zoom bound | `5.0` |
+| `pagePadding` | Inset around the page canvas, logical pixels | `12.0` |
+| `showPartLabels` | Draw the part name / "Page N" / "Sheet N" above each part | `false` |
 
 ### Controller helpers
 

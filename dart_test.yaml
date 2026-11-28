@@ -1,0 +1,8 @@
+# Golden image tests are tagged `golden` (see test/view_goldens_test.dart).
+# CI runs them on macOS only:   flutter test --tags golden
+# They self-skip on non-macOS hosts, where text/antialiasing differ.
+tags:
+  golden:
+    # The default per-test timeout is tight for first-frame image decoding on
+    # CI runners.
+    timeout: 2x

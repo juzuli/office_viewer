@@ -26,10 +26,7 @@ bool isLegacyOlePackage(Uint8List bytes) =>
 
 /// Encrypted OOXML stores `EncryptionInfo` + `EncryptedPackage` at zip root.
 class EncryptionDetection {
-  const EncryptionDetection({
-    required this.encrypted,
-    required this.legacyOle,
-  });
+  const EncryptionDetection({required this.encrypted, required this.legacyOle});
 
   final bool encrypted;
   final bool legacyOle;

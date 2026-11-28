@@ -1,5 +1,6 @@
 // Host-side flow specs for office_viewer (FakeOfficeEngine).
-// Device cases stay manual / log-driven — see replica/test-plan.md.
+// Device cases stay manual / log-driven — see example_app/integration_test/
+// viewer_smoke_test.dart and e2e/README.md.
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -137,17 +138,28 @@ void main() {
       final future = c.load(const DocumentSource.file('report.docx'));
       c.dispose();
       await future;
-      expect(c.state, anyOf(OfficeLoadState.loading, OfficeLoadState.ready, OfficeLoadState.idle));
+      expect(
+        c.state,
+        anyOf(
+          OfficeLoadState.loading,
+          OfficeLoadState.ready,
+          OfficeLoadState.idle,
+        ),
+      );
     });
   });
 
   test('F01-H1-ish fake tile length (smoke)', () async {
-    final h = await FakeOfficeEngine().open(const DocumentSource.file('a.docx'));
-    final t = await h.renderTile(const TileRequest(
-      partIndex: 0,
-      region: Rect.fromLTWH(0, 0, 256, 256),
-      scale: 1,
-    ));
+    final h = await FakeOfficeEngine().open(
+      const DocumentSource.file('a.docx'),
+    );
+    final t = await h.renderTile(
+      const TileRequest(
+        partIndex: 0,
+        region: Rect.fromLTWH(0, 0, 256, 256),
+        scale: 1,
+      ),
+    );
     expect(t.rgba.length, 256 * 256 * 4);
     await h.close();
   });

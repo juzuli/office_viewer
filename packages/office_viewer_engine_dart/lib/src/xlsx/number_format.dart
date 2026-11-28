@@ -171,9 +171,10 @@ class NumberFormat {
   }
 
   static Color? _sectionColor(String section) {
-    final m = RegExp(r'\[(Black|Blue|Cyan|Green|Magenta|Red|White|Yellow)\]',
-            caseSensitive: false)
-        .firstMatch(section);
+    final m = RegExp(
+      r'\[(Black|Blue|Cyan|Green|Magenta|Red|White|Yellow)\]',
+      caseSensitive: false,
+    ).firstMatch(section);
     if (m == null) return null;
     switch (m.group(1)!.toLowerCase()) {
       case 'black':
@@ -218,7 +219,7 @@ class NumberFormat {
     if (stripped.contains('%')) {
       return _formatPercent(v, stripped, negative: negative);
     }
-  return _formatNumberPattern(v, stripped, negative: negative);
+    return _formatNumberPattern(v, stripped, negative: negative);
   }
 
   static bool _looksLikeDate(String s) {
@@ -272,7 +273,10 @@ class NumberFormat {
       RegExp('mm', caseSensitive: false),
       m.toString().padLeft(2, '0'),
     );
-    out = out.replaceAll(RegExp('dd', caseSensitive: false), d.toString().padLeft(2, '0'));
+    out = out.replaceAll(
+      RegExp('dd', caseSensitive: false),
+      d.toString().padLeft(2, '0'),
+    );
     out = out.replaceAll(RegExp('d', caseSensitive: false), d.toString());
 
     var hour = h;
@@ -314,7 +318,10 @@ class NumberFormat {
   }
 
   /// Excel serial day → [DateTime] (local calendar date + time fraction).
-  static DateTime? excelSerialToDateTime(double serial, {required bool date1904}) {
+  static DateTime? excelSerialToDateTime(
+    double serial, {
+    required bool date1904,
+  }) {
     if (serial.isNaN || serial.isInfinite) return null;
 
     // Whole-day serial 60 does not exist in the 1900 calendar (phantom Feb 29).
@@ -345,7 +352,11 @@ class NumberFormat {
     );
   }
 
-  static String _formatScientific(double v, String pattern, {required bool negative}) {
+  static String _formatScientific(
+    double v,
+    String pattern, {
+    required bool negative,
+  }) {
     final decimals = _decimalPlaces(pattern);
     final mag = v == 0 ? 0 : (math.log(v.abs()) / math.ln10).floor();
     final mantissa = v == 0 ? 0.0 : v / math.pow(10, mag);
@@ -355,7 +366,11 @@ class NumberFormat {
     return '$sign${mStr}E$eStr';
   }
 
-  static String _formatPercent(double v, String pattern, {required bool negative}) {
+  static String _formatPercent(
+    double v,
+    String pattern, {
+    required bool negative,
+  }) {
     final decimals = _decimalPlaces(pattern);
     final pct = v * 100;
     final sign = negative ? '-' : (pct < 0 ? '-' : '');

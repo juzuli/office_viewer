@@ -82,20 +82,14 @@ class GradientStop {
 }
 
 class GradientShapeFill extends ShapeFill {
-  const GradientShapeFill({
-    required this.stops,
-    this.angleDeg = 0,
-  });
+  const GradientShapeFill({required this.stops, this.angleDeg = 0});
 
   final List<GradientStop> stops;
   final double angleDeg;
 }
 
 class ShapeOutline {
-  const ShapeOutline({
-    this.widthPt = 0.75,
-    this.fill,
-  });
+  const ShapeOutline({this.widthPt = 0.75, this.fill});
 
   final double widthPt;
   final SolidShapeFill? fill;
@@ -159,10 +153,7 @@ ShapeTransform? parseXfrm(XmlElement? parent) {
   );
 }
 
-ShapeFill? parseShapeFill(
-  XmlElement spPrOrSimilar,
-  ThemeColorResolver colors,
-) {
+ShapeFill? parseShapeFill(XmlElement spPrOrSimilar, ThemeColorResolver colors) {
   for (final child in spPrOrSimilar.childElements) {
     final local = child.name.local;
     if (local == 'noFill') return null;
@@ -242,15 +233,16 @@ Map<String, double> parseAdjustValues(XmlElement spPr) {
 Color? _parseColorContainer(XmlElement container, ThemeColorResolver colors) {
   return colors.resolveColorElement(
     Map.fromEntries(
-      container.attributes.map(
-        (a) => MapEntry(a.name.local, a.value),
-      ),
+      container.attributes.map((a) => MapEntry(a.name.local, a.value)),
     ),
     _colorChildren(container),
   );
 }
 
-GradientShapeFill? _parseGradFill(XmlElement gradFill, ThemeColorResolver colors) {
+GradientShapeFill? _parseGradFill(
+  XmlElement gradFill,
+  ThemeColorResolver colors,
+) {
   XmlElement? gsLst;
   for (final child in gradFill.childElements) {
     if (child.name.local == 'gsLst') gsLst = child;
@@ -321,9 +313,21 @@ Float64List transformMatrixFor(ShapeTransform t) {
   final ty = t.y + cy - (b * cx + e * cy);
 
   return Float64List.fromList([
-    a, b, 0, 0,
-    d, e, 0, 0,
-    0, 0, 1, 0,
-    tx, ty, 0, 1,
+    a,
+    b,
+    0,
+    0,
+    d,
+    e,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    tx,
+    ty,
+    0,
+    1,
   ]);
 }

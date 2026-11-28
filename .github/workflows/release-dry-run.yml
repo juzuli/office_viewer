@@ -1,0 +1,42 @@
+name: Release dry-run
+
+# Manual only: validates that every package could be published, in publish
+# order (core -> pdf -> dart -> convert). Never publishes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned Flutter version
+        id: fvm
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.fvm.outputs.version }}
+          cache: true
+      - name: office_viewer (core)
+        run: flutter pub publish --dry-run
+      # The root .pubignore lists packages/, which would hide nested package
+      # files from pub. Move it aside for the nested packages, as
+      # tool/publish.sh does.
+      - name: Move root .pubignore aside
+        run: mv .pubignore .pubignore.publish_bak
+      - name: office_viewer_engine_pdf
+        working-directory: packages/office_viewer_engine_pdf
+        run: flutter pub publish --dry-run
+      - name: office_viewer_engine_dart
+        working-directory: packages/office_viewer_engine_dart
+        run: flutter pub publish --dry-run
+      - name: office_viewer_engine_convert
+        working-directory: packages/office_viewer_engine_convert
+        run: flutter pub publish --dry-run
+      - name: Restore root .pubignore
+        if: always()
+        run: '[ -f .pubignore.publish_bak ] && mv .pubignore.publish_bak .pubignore || true'

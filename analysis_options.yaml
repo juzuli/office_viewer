@@ -9,4 +9,5 @@ analyzer:
     # Throwaway spikes with their own pubspec (not resolved by root pub get).
     - tool/dart_engine_spike/**
     - tool/legacy_convert_spike/**
+    - tool/spikes/**
     - build/**

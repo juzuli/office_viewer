@@ -44,8 +44,14 @@ List<Rect> computeMountedTileRegions({
     final c0 = math.max(0, (visible.left / tp).floor());
     final r0 = math.max(0, (visible.top / tp).floor());
     // ceil(edge/tp)-1 so we don't mount a tile that only touches the edge.
-    final c1 = math.min(cols - 1, math.max(c0, (visible.right / tp).ceil() - 1));
-    final r1 = math.min(rows - 1, math.max(r0, (visible.bottom / tp).ceil() - 1));
+    final c1 = math.min(
+      cols - 1,
+      math.max(c0, (visible.right / tp).ceil() - 1),
+    );
+    final r1 = math.min(
+      rows - 1,
+      math.max(r0, (visible.bottom / tp).ceil() - 1),
+    );
     final out = <Rect>[];
     for (var r = r0; r <= r1; r++) {
       for (var c = c0; c <= c1; c++) {
@@ -77,7 +83,6 @@ List<Rect> computeMountedTileRegions({
   }
   return out;
 }
-
 
 /// Clip a full grid [region] so it does not extend past [partSize].
 ///

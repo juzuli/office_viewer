@@ -18,68 +18,80 @@ void main() {
   // test/fixtures/PROVENANCE.md to regenerate.
   final converted = File('test/fixtures/converted_sample.pptx');
 
-  test('converted sample.pptx splits CR levels and avoids invented bullets',
-      () async {
-    final doc = await const PptxParser().parse(
-      PackageReader.open(await converted.readAsBytes()),
-    );
-    expect(doc.slides, isNotEmpty);
-    expect(doc.slides.first.masterStyles.parsedBodyStyle, isFalse);
+  test(
+    'converted sample.pptx splits CR levels and avoids invented bullets',
+    () async {
+      final doc = await const PptxParser().parse(
+        PackageReader.open(await converted.readAsBytes()),
+      );
+      expect(doc.slides, isNotEmpty);
+      expect(doc.slides.first.masterStyles.parsedBodyStyle, isFalse);
 
-    final slide = const PptxInheritance().merge(doc.slides.first);
-    final body = slide.shapes.whereType<PptxShape>().firstWhere(
-          (s) =>
-              s.textBody != null &&
-              s.textBody!.paragraphs.any(
-                (p) => p.runs.any((r) => r.text.contains('Master text')),
-              ),
-        );
+      final slide = const PptxInheritance().merge(doc.slides.first);
+      final body = slide.shapes.whereType<PptxShape>().firstWhere(
+        (s) =>
+            s.textBody != null &&
+            s.textBody!.paragraphs.any(
+              (p) => p.runs.any((r) => r.text.contains('Master text')),
+            ),
+      );
 
-    final paras = body.textBody!.paragraphs
-        .where((p) => p.runs.any((r) => r.text.trim().isNotEmpty))
-        .toList();
+      final paras = body.textBody!.paragraphs
+          .where((p) => p.runs.any((r) => r.text.trim().isNotEmpty))
+          .toList();
 
-    // CR levels become separate paragraphs (styles / Second / Third / …).
-    expect(
-      paras.where((p) => p.runs.any((r) => r.text.contains('Second level'))),
-      isNotEmpty,
-    );
-    expect(
-      paras.where((p) => p.runs.any((r) => r.text.contains('Third level'))),
-      isNotEmpty,
-    );
+      // CR levels become separate paragraphs (styles / Second / Third / …).
+      expect(
+        paras.where((p) => p.runs.any((r) => r.text.contains('Second level'))),
+        isNotEmpty,
+      );
+      expect(
+        paras.where((p) => p.runs.any((r) => r.text.contains('Third level'))),
+        isNotEmpty,
+      );
 
-    // Empty master must not invent bullets (especially not on literal "*").
-    for (final p in paras) {
-      expect(p.bullet, isNull, reason: p.runs.map((r) => r.text).join());
-    }
-
-    final themeXml = doc.theme.themeXml ?? '';
-    final theme = OfficeTheme(
-      colorScheme: themeXml.isEmpty
-          ? ThemeColorScheme.defaults
-          : ThemeColorScheme.parse(themeXml),
-      fontScheme: themeXml.isEmpty
-          ? ThemeFontScheme.defaults
-          : ThemeFontScheme.parse(themeXml),
-    );
-    final dl = const PptxLayout().layout(slide, theme, applyInheritance: false);
-    final texts = dl.ops.whereType<DrawTextRawOp>().map((t) => t.text).toList();
-
-    expect(texts.any((t) => t.contains('\r')), isFalse);
-    expect(texts.any((t) => t.startsWith('•  *')), isFalse);
-    expect(texts.where((t) => t.trim() == '*').length, greaterThanOrEqualTo(1));
-
-    // Visual lines must not share the same Y (overlap regression).
-    final boxes = dl.ops.whereType<DrawTextRawOp>().toList();
-    for (var i = 1; i < boxes.length; i++) {
-      if (boxes[i].box.top == boxes[i - 1].box.top &&
-          boxes[i].box.left == boxes[i - 1].box.left) {
-        fail(
-          'overlapping text at y=${boxes[i].box.top}: '
-          '"${boxes[i - 1].text}" / "${boxes[i].text}"',
-        );
+      // Empty master must not invent bullets (especially not on literal "*").
+      for (final p in paras) {
+        expect(p.bullet, isNull, reason: p.runs.map((r) => r.text).join());
       }
-    }
-  });
+
+      final themeXml = doc.theme.themeXml ?? '';
+      final theme = OfficeTheme(
+        colorScheme: themeXml.isEmpty
+            ? ThemeColorScheme.defaults
+            : ThemeColorScheme.parse(themeXml),
+        fontScheme: themeXml.isEmpty
+            ? ThemeFontScheme.defaults
+            : ThemeFontScheme.parse(themeXml),
+      );
+      final dl = const PptxLayout().layout(
+        slide,
+        theme,
+        applyInheritance: false,
+      );
+      final texts = dl.ops
+          .whereType<DrawTextRawOp>()
+          .map((t) => t.text)
+          .toList();
+
+      expect(texts.any((t) => t.contains('\r')), isFalse);
+      expect(texts.any((t) => t.startsWith('•  *')), isFalse);
+      expect(
+        texts.where((t) => t.trim() == '*').length,
+        greaterThanOrEqualTo(1),
+      );
+
+      // Visual lines must not share the same Y (overlap regression).
+      final boxes = dl.ops.whereType<DrawTextRawOp>().toList();
+      for (var i = 1; i < boxes.length; i++) {
+        if (boxes[i].box.top == boxes[i - 1].box.top &&
+            boxes[i].box.left == boxes[i - 1].box.left) {
+          fail(
+            'overlapping text at y=${boxes[i].box.top}: '
+            '"${boxes[i - 1].text}" / "${boxes[i].text}"',
+          );
+        }
+      }
+    },
+  );
 }

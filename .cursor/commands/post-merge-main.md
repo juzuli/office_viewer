@@ -16,7 +16,7 @@ Follow **CONTRIBUTING.md → “After merging to `main`”** as the source of tr
 6. **Publish** (only with user OK, or if they already asked to publish):
    - Dry-run: `./tool/publish.sh --dry-run`
    - Real: `./tool/publish.sh --force`
-   - PDF separately if bumped (move root `.pubignore` aside; see CONTRIBUTING).
+   - `publish.sh` publishes core → pdf → dart → convert in one run.
 7. **GitHub Release** — Tag `vX.Y.Z` matching core; notes cover engines shipped in the same cut. If `gh` needs workflow scope, tell the user to run `gh auth refresh -h github.com -s workflow`.
 8. **Downstream** — If relevant, bump YChat / other hosts to new `^` pins and keep registry **PDF → Convert (optional) → Dart**.
 

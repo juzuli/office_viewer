@@ -20,6 +20,7 @@ const _relMaster =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster';
 const _relTheme =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme';
+
 /// Parses PPTX package parts into [PptxDocument] IR.
 class PptxParser {
   const PptxParser();
@@ -50,7 +51,7 @@ class PptxParser {
     }
 
     final presRels = pkg.relationshipsForPart(presPath);
-  final themeParts = _loadTheme(pkg, presRels, warnings);
+    final themeParts = _loadTheme(pkg, presRels, warnings);
     final colorResolver = ThemeColorResolver(
       themeParts.themeXml != null
           ? ThemeColorScheme.parse(themeParts.themeXml!)
@@ -73,8 +74,9 @@ class PptxParser {
 
       final slideRels = pkg.relationshipsForPart(slidePath);
       final layoutPath = _firstRelTarget(slideRels, _relLayout, slidePath);
-      final layoutRels =
-          layoutPath != null ? pkg.relationshipsForPart(layoutPath) : null;
+      final layoutRels = layoutPath != null
+          ? pkg.relationshipsForPart(layoutPath)
+          : null;
       final masterPath = layoutRels != null
           ? _firstRelTarget(layoutRels, _relMaster, layoutPath!)
           : null;
@@ -86,8 +88,9 @@ class PptxParser {
       final masterShapes = masterPath != null
           ? _parseSpTreeFromPart(pkg, masterPath, colorResolver, warnings)
           : <PptxShapeNode>[];
-      final masterXml =
-          masterPath != null ? pkg.readPartUtf8(masterPath) : null;
+      final masterXml = masterPath != null
+          ? pkg.readPartUtf8(masterPath)
+          : null;
       final masterStyles = PptxMasterStyles.parse(
         masterXml,
         colorResolver,
@@ -107,19 +110,21 @@ class PptxParser {
         themeFonts: themeFonts,
       );
 
-      slides.add(PptxSlide(
-        index: idx,
-        partPath: slidePath,
-        size: slideSize,
-        shapes: shapes,
-        backgroundFill: bg,
-        layoutPartPath: layoutPath,
-        masterPartPath: masterPath,
-        layoutShapes: layoutShapes,
-        masterShapes: masterShapes,
-        masterStyles: masterStyles,
-        name: 'Slide ${idx + 1}',
-      ));
+      slides.add(
+        PptxSlide(
+          index: idx,
+          partPath: slidePath,
+          size: slideSize,
+          shapes: shapes,
+          backgroundFill: bg,
+          layoutPartPath: layoutPath,
+          masterPartPath: masterPath,
+          layoutShapes: layoutShapes,
+          masterShapes: masterShapes,
+          masterStyles: masterStyles,
+          name: 'Slide ${idx + 1}',
+        ),
+      );
       idx++;
     }
 
@@ -133,7 +138,8 @@ class PptxParser {
 
   static String? _findPresentationPart(PackageReader pkg) {
     for (final name in pkg.partNames) {
-      if (name.endsWith('/presentation.xml') || name == 'ppt/presentation.xml') {
+      if (name.endsWith('/presentation.xml') ||
+          name == 'ppt/presentation.xml') {
         return name;
       }
     }
@@ -312,7 +318,14 @@ class PptxParser {
         );
         if (shape != null) nodes.add(shape);
       } else if (local == 'pic') {
-        final pic = _parsePicture(child, colors, pkg, partRels, partPath, warnings);
+        final pic = _parsePicture(
+          child,
+          colors,
+          pkg,
+          partRels,
+          partPath,
+          warnings,
+        );
         if (pic != null) nodes.add(pic);
       } else if (local == 'grpSp') {
         final group = _parseGroup(
@@ -462,7 +475,14 @@ class PptxParser {
         );
         if (s != null) children.add(s);
       } else if (local == 'pic') {
-        final p = _parsePicture(child, colors, pkg, partRels, partPath, warnings);
+        final p = _parsePicture(
+          child,
+          colors,
+          pkg,
+          partRels,
+          partPath,
+          warnings,
+        );
         if (p != null) children.add(p);
       } else if (local == 'grpSp') {
         final g = _parseGroup(
@@ -642,10 +662,7 @@ class PptxParser {
   /// leave a sparse grid that looks over-zoomed inside the graphic frame.
   @visibleForTesting
   static ({List<double> colWidths, List<PptxTableRow> rows})
-      trimTrailingEmptyTable(
-    List<double> colWidths,
-    List<PptxTableRow> rows,
-  ) {
+  trimTrailingEmptyTable(List<double> colWidths, List<PptxTableRow> rows) {
     if (rows.isEmpty) {
       return (colWidths: const <double>[], rows: const <PptxTableRow>[]);
     }
@@ -694,10 +711,7 @@ class PptxParser {
       final row = rows[r];
       final cells = <PptxTableCell>[
         for (var c = 0; c < keptCols; c++)
-          if (c < row.cells.length)
-            row.cells[c]
-          else
-            PptxTableCell(text: ''),
+          if (c < row.cells.length) row.cells[c] else PptxTableCell(text: ''),
       ];
       nextRows.add(PptxTableRow(heightPt: row.heightPt, cells: cells));
     }
@@ -967,13 +981,15 @@ class PptxParser {
     return out.isEmpty ? [para] : out;
   }
 
-  static Color? _parseFillColor(XmlElement solidFill, ThemeColorResolver colors) {
+  static Color? _parseFillColor(
+    XmlElement solidFill,
+    ThemeColorResolver colors,
+  ) {
     for (final child in solidFill.childElements) {
       // Pass tint/shade/etc. as modifiers on the color element itself.
-      return colors.resolveColorElement(
-        {for (final a in child.attributes) a.name.local: a.value},
-        _colorChildren(child),
-      );
+      return colors.resolveColorElement({
+        for (final a in child.attributes) a.name.local: a.value,
+      }, _colorChildren(child));
     }
     return colors.resolveColorElement(const {}, _colorChildren(solidFill));
   }

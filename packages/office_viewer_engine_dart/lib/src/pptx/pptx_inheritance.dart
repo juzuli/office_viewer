@@ -63,10 +63,16 @@ class PptxInheritance {
         node.placeholderType != null || node.placeholderIdx != null;
     if (!isPlaceholder) return node;
 
-    final layoutShape =
-        _findPlaceholder(layout, node.placeholderType, node.placeholderIdx);
-    final masterShape =
-        _findPlaceholder(master, node.placeholderType, node.placeholderIdx);
+    final layoutShape = _findPlaceholder(
+      layout,
+      node.placeholderType,
+      node.placeholderIdx,
+    );
+    final masterShape = _findPlaceholder(
+      master,
+      node.placeholderType,
+      node.placeholderIdx,
+    );
     final effectiveType = _effectivePlaceholderType(
       node.placeholderType,
       layoutShape,
@@ -152,9 +158,8 @@ class PptxInheritance {
       final bullet = _shouldPaintBullet(rawText, inheritedBullet)
           ? inheritedBullet
           : null;
-      final indentLeft = isBody &&
-              para.style.indentLeftPt == 0 &&
-              masterStyles.parsedBodyStyle
+      final indentLeft =
+          isBody && para.style.indentLeftPt == 0 && masterStyles.parsedBodyStyle
           ? (levelStyle?.marginLeftPt ?? 0)
           : para.style.indentLeftPt;
 
@@ -228,15 +233,16 @@ class PptxInheritance {
     final isTitle = placeholderType == 'title' || placeholderType == 'ctrTitle';
     // Slide runs without explicit rPr land on the parser default (18pt / black).
     final usesDefaultSize = (slide.fontSizePt - 18).abs() < 0.01;
-    final usesDefaultColor = (slide.color.a * 255).round() == 255 &&
+    final usesDefaultColor =
+        (slide.color.a * 255).round() == 255 &&
         (slide.color.r * 255).round() == 0 &&
         (slide.color.g * 255).round() == 0 &&
         (slide.color.b * 255).round() == 0;
 
     final size = usesDefaultSize
         ? (listRun != null && (listRun.fontSizePt - 18).abs() > 0.01
-            ? listRun.fontSizePt
-            : masterRun.fontSizePt)
+              ? listRun.fontSizePt
+              : masterRun.fontSizePt)
         : slide.fontSizePt;
 
     final color = usesDefaultColor
@@ -247,8 +253,10 @@ class PptxInheritance {
         ? (listRun?.fontFamily ?? masterRun.fontFamily)
         : slide.fontFamily;
 
-    final bold = slide.bold ||
-        (usesDefaultSize && (listRun?.bold == true || (isTitle && masterRun.bold)));
+    final bold =
+        slide.bold ||
+        (usesDefaultSize &&
+            (listRun?.bold == true || (isTitle && masterRun.bold)));
 
     return ComputedRunStyle(
       fontFamily: family,

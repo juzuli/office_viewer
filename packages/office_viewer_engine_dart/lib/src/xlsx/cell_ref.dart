@@ -6,7 +6,7 @@ class CellRef {
   final int row;
 
   static CellRef? parse(String ref) {
-  if (ref.isEmpty) return null;
+    if (ref.isEmpty) return null;
     final match = RegExp(r'^([A-Za-z]+)(\d+)$').firstMatch(ref.trim());
     if (match == null) return null;
     final col = _lettersToCol(match.group(1)!);

@@ -35,8 +35,10 @@ void main() {
     final dl = h.displayLists.first;
     final textOps = dl.ops.whereType<DrawTextRawOp>().length;
     // ignore: avoid_print
-    print('docx pages=${h.parts.length} ops=${dl.ops.length} textOps=$textOps '
-        'size=${h.parts.first.size}');
+    print(
+      'docx pages=${h.parts.length} ops=${dl.ops.length} textOps=$textOps '
+      'size=${h.parts.first.size}',
+    );
     expect(dl.ops.length, greaterThan(1));
     expect(textOps, greaterThan(0));
     final tile = await h.renderTile(
@@ -55,8 +57,10 @@ void main() {
     expect(h.parts.first.kind, PartKind.sheet);
     final dl = h.displayLists.first;
     // ignore: avoid_print
-    print('xlsx parts=${h.parts.length} ops=${dl.ops.length} '
-        'size=${h.parts.first.size}');
+    print(
+      'xlsx parts=${h.parts.length} ops=${dl.ops.length} '
+      'size=${h.parts.first.size}',
+    );
     expect(dl.ops.length, greaterThan(1));
     final tile = await h.renderTile(
       const TileRequest(
@@ -75,8 +79,10 @@ void main() {
     final dl = h.displayLists.first;
     final textOps = dl.ops.whereType<DrawTextRawOp>().length;
     // ignore: avoid_print
-    print('pptx slides=${h.parts.length} ops=${dl.ops.length} textOps=$textOps '
-        'size=${h.parts.first.size}');
+    print(
+      'pptx slides=${h.parts.length} ops=${dl.ops.length} textOps=$textOps '
+      'size=${h.parts.first.size}',
+    );
     expect(h.parts.length, greaterThanOrEqualTo(1));
     expect(dl.ops.length, greaterThan(1));
     // Title sits mid-slide after layout inheritance; sample that band.

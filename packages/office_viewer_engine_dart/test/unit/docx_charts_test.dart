@@ -10,10 +10,8 @@ import 'package:office_viewer_engine_dart/src/model/display_list.dart';
 import 'package:office_viewer_engine_dart/src/opc/package_reader.dart';
 
 void main() {
-  test('sample_chart.docx parses chart with axis titles and right-side legend',
-      () async {
-    final bytes =
-        await File('test/fixtures/sample_chart.docx').readAsBytes();
+  test('sample_chart.docx parses chart with axis titles and right-side legend', () async {
+    final bytes = await File('test/fixtures/sample_chart.docx').readAsBytes();
     final doc = const DocxParser().parse(PackageReader.open(bytes));
 
     final charts = <DocChart>[];
@@ -44,8 +42,10 @@ void main() {
       chart.chartXml,
       size: Size(chart.widthPt, chart.heightPt),
     );
-    final texts =
-        painted.ops.whereType<DrawTextRawOp>().map((t) => t.text).toSet();
+    final texts = painted.ops
+        .whereType<DrawTextRawOp>()
+        .map((t) => t.text)
+        .toSet();
 
     expect(texts.contains('Revenue vs. Cost'), isTrue);
     expect(texts.contains('Month'), isTrue);
@@ -56,13 +56,10 @@ void main() {
 
     // Axis titles force right-side legend: labels sit to the right of the plot.
     final legendOps = painted.ops.whereType<DrawTextRawOp>().where(
-          (t) => t.text == 'Revenue' || t.text == 'Cost',
-        );
-    expect(legendOps, isNotEmpty);
-    expect(
-      legendOps.every((t) => t.box.left > chart.widthPt * 0.55),
-      isTrue,
+      (t) => t.text == 'Revenue' || t.text == 'Cost',
     );
+    expect(legendOps, isNotEmpty);
+    expect(legendOps.every((t) => t.box.left > chart.widthPt * 0.55), isTrue);
 
     final pages = const DocxLayout().layout(doc);
     expect(pages, isNotEmpty);

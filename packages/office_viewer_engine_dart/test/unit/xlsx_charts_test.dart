@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer_engine_dart/src/model/display_list.dart';
 import 'package:office_viewer_engine_dart/src/opc/package_reader.dart';
@@ -8,8 +9,7 @@ import 'package:office_viewer_engine_dart/src/xlsx/xlsx_parser.dart';
 
 void main() {
   test('large_sheet.xlsx paints expanded grid and two charts', () async {
-    final bytes =
-        await File('test/fixtures/large_sheet.xlsx').readAsBytes();
+    final bytes = await File('test/fixtures/large_sheet.xlsx').readAsBytes();
     final wb = const XlsxParser().parse(PackageReader.open(bytes));
     expect(wb.sheets, isNotEmpty);
     final sheet = wb.sheets.first;

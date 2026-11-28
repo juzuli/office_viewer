@@ -9,10 +9,28 @@ import 'source.dart';
 /// In-memory engine for tests and for developing the UI before a native
 /// engine exists. Produces a visible grid so tile placement can be checked.
 class FakeOfficeEngine implements OfficeEngine {
-  FakeOfficeEngine({this.partCount = 3, this.kind = PartKind.page});
+  /// [partSize] is the size of every part; [partSizes] overrides it per part
+  /// index (parts beyond its length use [partSize]).
+  FakeOfficeEngine({
+    this.partCount = 3,
+    this.kind = PartKind.page,
+    this.partSize = const Size(612, 792),
+    this.partSizes = const [],
+  });
 
   final int partCount;
   final PartKind kind;
+  final Size partSize;
+  final List<Size> partSizes;
+
+  final List<TileRequest> _requestLog = [];
+
+  /// Every [TileRequest] passed to `renderTile` on handles opened by this
+  /// engine, in call order. Useful for asserting which tiles a view asks for.
+  List<TileRequest> get requestLog => List.unmodifiable(_requestLog);
+
+  /// Clears [requestLog].
+  void clearRequestLog() => _requestLog.clear();
 
   @override
   String get id => 'fake';
@@ -29,21 +47,36 @@ class FakeOfficeEngine implements OfficeEngine {
     if (format == OfficeFormat.unknown) {
       throw const UnsupportedFormatError('Unknown file type.');
     }
-    return _FakeHandle(format, partCount, kind);
+    return _FakeHandle(
+      format,
+      partCount,
+      kind,
+      partSize,
+      partSizes,
+      _requestLog,
+    );
   }
 }
 
 class _FakeHandle implements OfficeDocumentHandle {
-  _FakeHandle(this.format, int count, PartKind kind)
-      : parts = List.generate(
-          count,
-          (i) => PartInfo(
-            index: i,
-            kind: kind,
-            name: kind == PartKind.sheet ? 'Sheet${i + 1}' : null,
-            size: const Size(612, 792),
-          ),
-        );
+  _FakeHandle(
+    this.format,
+    int count,
+    PartKind kind,
+    Size defaultSize,
+    List<Size> sizes,
+    this._log,
+  ) : parts = List.generate(
+        count,
+        (i) => PartInfo(
+          index: i,
+          kind: kind,
+          name: kind == PartKind.sheet ? 'Sheet${i + 1}' : null,
+          size: i < sizes.length ? sizes[i] : defaultSize,
+        ),
+      );
+
+  final List<TileRequest> _log;
 
   @override
   final OfficeFormat format;
@@ -52,6 +85,7 @@ class _FakeHandle implements OfficeDocumentHandle {
 
   @override
   Future<RenderedTile> renderTile(TileRequest request) async {
+    _log.add(request);
     final w = (request.region.width * request.scale).round().clamp(1, 4096);
     final h = (request.region.height * request.scale).round().clamp(1, 4096);
     final data = Uint8List(w * h * 4);

@@ -46,7 +46,8 @@ class _Entry {
 }
 
 class DisplayListCache {
-  DisplayListCache({required int maxBytes}) : _cache = LruByteCache(maxBytes: maxBytes);
+  DisplayListCache({required int maxBytes})
+    : _cache = LruByteCache(maxBytes: maxBytes);
 
   final LruByteCache<int> _cache;
 
@@ -63,7 +64,7 @@ class DisplayListCache {
 /// LRU for decoded [Image] bitmaps (named to avoid Flutter's painting.ImageCache).
 class DecodedImageCache {
   DecodedImageCache({required int maxBytes})
-      : _cache = LruByteCache<String>(maxBytes: maxBytes);
+    : _cache = LruByteCache<String>(maxBytes: maxBytes);
 
   final LruByteCache<String> _cache;
 

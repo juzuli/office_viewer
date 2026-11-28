@@ -10,8 +10,7 @@ import 'package:office_viewer_engine_dart/src/pptx/pptx_parser.dart';
 
 void main() {
   test('chart slide paints bars, axes labels, and legend', () async {
-    final bytes =
-        await File('test/fixtures/sample_deck.pptx').readAsBytes();
+    final bytes = await File('test/fixtures/sample_deck.pptx').readAsBytes();
     final doc = await const PptxParser().parse(PackageReader.open(bytes));
     final chart = doc.slides[4].shapes.whereType<PptxChart>().single;
     final painted = const ChartPainter().paintCachedChart(
@@ -20,8 +19,10 @@ void main() {
     );
     final fills = painted.ops.whereType<FillRectOp>().length;
     final strokes = painted.ops.whereType<StrokePathOp>().length;
-    final texts =
-        painted.ops.whereType<DrawTextRawOp>().map((t) => t.text).toSet();
+    final texts = painted.ops
+        .whereType<DrawTextRawOp>()
+        .map((t) => t.text)
+        .toSet();
 
     expect(fills, greaterThan(2));
     expect(strokes, greaterThan(5)); // frame + axes + bar outlines + grid

@@ -25,6 +25,7 @@ class DocxCharStyleProps {
   });
 
   final String? fontFamily;
+
   /// `major` / `minor` from asciiTheme / hAnsiTheme when no explicit typeface.
   final String? themeFont;
   final int? fontSizeHalfPt;
@@ -35,15 +36,15 @@ class DocxCharStyleProps {
   final Color? color;
 
   DocxCharStyleProps merge(DocxCharStyleProps other) => DocxCharStyleProps(
-        fontFamily: other.fontFamily ?? fontFamily,
-        themeFont: other.themeFont ?? themeFont,
-        fontSizeHalfPt: other.fontSizeHalfPt ?? fontSizeHalfPt,
-        bold: other.bold ?? bold,
-        italic: other.italic ?? italic,
-        underline: other.underline ?? underline,
-        strike: other.strike ?? strike,
-        color: other.color ?? color,
-      );
+    fontFamily: other.fontFamily ?? fontFamily,
+    themeFont: other.themeFont ?? themeFont,
+    fontSizeHalfPt: other.fontSizeHalfPt ?? fontSizeHalfPt,
+    bold: other.bold ?? bold,
+    italic: other.italic ?? italic,
+    underline: other.underline ?? underline,
+    strike: other.strike ?? strike,
+    color: other.color ?? color,
+  );
 }
 
 class DocxParaStyleProps {
@@ -69,6 +70,7 @@ class DocxParaStyleProps {
   final int? spaceBeforeTwip;
   final int? spaceAfterTwip;
   final int? lineSpacingTwip;
+
   /// `auto` | `exact` | `atLeast`
   final String? lineRule;
   final int? indentLeftTwip;
@@ -83,25 +85,25 @@ class DocxParaStyleProps {
   final DocxCharStyleProps? pStyleForRun;
 
   DocxParaStyleProps merge(DocxParaStyleProps other) => DocxParaStyleProps(
-        alignment: other.alignment ?? alignment,
-        spaceBeforeTwip: other.spaceBeforeTwip ?? spaceBeforeTwip,
-        spaceAfterTwip: other.spaceAfterTwip ?? spaceAfterTwip,
-        lineSpacingTwip: other.lineSpacingTwip ?? lineSpacingTwip,
-        lineRule: other.lineRule ?? lineRule,
-        indentLeftTwip: other.indentLeftTwip ?? indentLeftTwip,
-        indentRightTwip: other.indentRightTwip ?? indentRightTwip,
-        indentFirstTwip: other.indentFirstTwip ?? indentFirstTwip,
-        numId: other.numId ?? numId,
-        ilvl: other.ilvl ?? ilvl,
-        contextualSpacing: other.contextualSpacing ?? contextualSpacing,
-        borderBottomColor: other.borderBottomColor ?? borderBottomColor,
-        borderBottomSzEighthPt:
-            other.borderBottomSzEighthPt ?? borderBottomSzEighthPt,
-        borderBottomSpacePt: other.borderBottomSpacePt ?? borderBottomSpacePt,
-        pStyleForRun: other.pStyleForRun != null
-            ? (pStyleForRun?.merge(other.pStyleForRun!) ?? other.pStyleForRun)
-            : pStyleForRun,
-      );
+    alignment: other.alignment ?? alignment,
+    spaceBeforeTwip: other.spaceBeforeTwip ?? spaceBeforeTwip,
+    spaceAfterTwip: other.spaceAfterTwip ?? spaceAfterTwip,
+    lineSpacingTwip: other.lineSpacingTwip ?? lineSpacingTwip,
+    lineRule: other.lineRule ?? lineRule,
+    indentLeftTwip: other.indentLeftTwip ?? indentLeftTwip,
+    indentRightTwip: other.indentRightTwip ?? indentRightTwip,
+    indentFirstTwip: other.indentFirstTwip ?? indentFirstTwip,
+    numId: other.numId ?? numId,
+    ilvl: other.ilvl ?? ilvl,
+    contextualSpacing: other.contextualSpacing ?? contextualSpacing,
+    borderBottomColor: other.borderBottomColor ?? borderBottomColor,
+    borderBottomSzEighthPt:
+        other.borderBottomSzEighthPt ?? borderBottomSzEighthPt,
+    borderBottomSpacePt: other.borderBottomSpacePt ?? borderBottomSpacePt,
+    pStyleForRun: other.pStyleForRun != null
+        ? (pStyleForRun?.merge(other.pStyleForRun!) ?? other.pStyleForRun)
+        : pStyleForRun,
+  );
 }
 
 class DocxStyleDef {
@@ -136,17 +138,18 @@ class DocxStyleSheet {
   final DocxParaStyleProps docDefaultsPara;
   final ThemeColorResolver colorResolver;
   final ThemeFontScheme fontScheme;
+
   /// Table style `tblBorders` keyed by styleId (e.g. TableGrid).
   final Map<String, DocTableBorders> tableBordersByStyle;
   final List<String> warnings;
 
   static DocxStyleSheet empty(OfficeTheme theme) => DocxStyleSheet(
-        styles: const {},
-        docDefaultsChar: const DocxCharStyleProps(fontSizeHalfPt: 22),
-        docDefaultsPara: const DocxParaStyleProps(),
-        colorResolver: ThemeColorResolver(theme.colorScheme),
-        fontScheme: theme.fontScheme,
-      );
+    styles: const {},
+    docDefaultsChar: const DocxCharStyleProps(fontSizeHalfPt: 22),
+    docDefaultsPara: const DocxParaStyleProps(),
+    colorResolver: ThemeColorResolver(theme.colorScheme),
+    fontScheme: theme.fontScheme,
+  );
 
   static DocxStyleSheet parse(String? xmlText, OfficeTheme theme) {
     if (xmlText == null) return DocxStyleSheet.empty(theme);
@@ -166,8 +169,11 @@ class DocxStyleSheet {
           if (rPr != null) {
             final rPrEl = docxChild(rPr, 'rPr');
             if (rPrEl != null) {
-              docChar = _parseCharProps(rPrEl, resolver, theme.fontScheme)
-                  .merge(docChar);
+              docChar = _parseCharProps(
+                rPrEl,
+                resolver,
+                theme.fontScheme,
+              ).merge(docChar);
             }
           }
           final pPr = docxChild(el, 'pPrDefault');
@@ -210,7 +216,9 @@ class DocxStyleSheet {
         );
         if (type == 'table') {
           final tblPr = docxChild(el, 'tblPr');
-          final bordersEl = tblPr != null ? docxChild(tblPr, 'tblBorders') : null;
+          final bordersEl = tblPr != null
+              ? docxChild(tblPr, 'tblBorders')
+              : null;
           if (bordersEl != null) {
             tableBorders[styleId] = _parseTableBorders(bordersEl, resolver);
           }
@@ -233,19 +241,19 @@ class DocxStyleSheet {
   }
 
   DocxStyleSheet copyWarnings(List<String> w) => DocxStyleSheet(
-        styles: styles,
-        docDefaultsChar: docDefaultsChar,
-        docDefaultsPara: docDefaultsPara,
-        colorResolver: colorResolver,
-        fontScheme: fontScheme,
-        tableBordersByStyle: tableBordersByStyle,
-        warnings: [...warnings, ...w],
-      );
+    styles: styles,
+    docDefaultsChar: docDefaultsChar,
+    docDefaultsPara: docDefaultsPara,
+    colorResolver: colorResolver,
+    fontScheme: fontScheme,
+    tableBordersByStyle: tableBordersByStyle,
+    warnings: [...warnings, ...w],
+  );
 
   DocxParaStyleProps resolvePara(String? styleId) {
     if (styleId == null) return docDefaultsPara;
     final resolved = _resolveStyle(styleId);
-  if (resolved == null) return docDefaultsPara;
+    if (resolved == null) return docDefaultsPara;
     return docDefaultsPara.merge(resolved.defaultPara);
   }
 
@@ -328,7 +336,8 @@ class DocxStyleSheet {
     if (direct != null) {
       p = _mergeCharXor(p, direct);
     }
-    final family = p.fontFamily ??
+    final family =
+        p.fontFamily ??
         (p.themeFont == 'major'
             ? fontScheme.majorLatin
             : fontScheme.minorLatin);
@@ -457,7 +466,8 @@ DocxParaStyleProps _parseParaProps(
     lineRule: docxAttr(spacing, 'lineRule'),
     indentLeftTwip: docxIntAttr(docxChild(pPr, 'ind'), 'left'),
     indentRightTwip: docxIntAttr(docxChild(pPr, 'ind'), 'right'),
-    indentFirstTwip: docxIntAttr(docxChild(pPr, 'ind'), 'firstLine') ??
+    indentFirstTwip:
+        docxIntAttr(docxChild(pPr, 'ind'), 'firstLine') ??
         (hanging != null ? -hanging : null),
     numId: numPr != null ? docxIntAttr(docxChild(numPr, 'numId'), 'val') : null,
     ilvl: numPr != null ? docxIntAttr(docxChild(numPr, 'ilvl'), 'val') : null,
@@ -512,10 +522,12 @@ DocxCharStyleProps _parseCharProps(
   String? themeFont;
   final rFonts = docxChild(rPr, 'rFonts');
   if (rFonts != null) {
-    family = docxAttr(rFonts, 'ascii') ??
+    family =
+        docxAttr(rFonts, 'ascii') ??
         docxAttr(rFonts, 'hAnsi') ??
         docxAttr(rFonts, 'cs');
-    final themeHint = docxAttr(rFonts, 'asciiTheme') ??
+    final themeHint =
+        docxAttr(rFonts, 'asciiTheme') ??
         docxAttr(rFonts, 'hAnsiTheme') ??
         docxAttr(rFonts, 'cstheme');
     if (themeHint != null) {

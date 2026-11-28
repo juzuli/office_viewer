@@ -328,7 +328,11 @@ class XlsxStylesheet {
       var color = const Color(0xFF000000);
       for (final c in el.childElements) {
         if (c.name.local == 'color') {
-          color = _parseColorEl(c, ThemeColorResolver(ThemeColorScheme.defaults), color);
+          color = _parseColorEl(
+            c,
+            ThemeColorResolver(ThemeColorScheme.defaults),
+            color,
+          );
         }
       }
       return XlsxBorderSide(style: style, color: color);

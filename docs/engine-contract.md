@@ -23,7 +23,9 @@ abstract class OfficeEngine {
 - `supports`: format gate; PDF engine returns false on web; Convert returns true
   for `doc` / `xls` / `ppt` on mobile/desktop (false on web); missing native
   lib → `EngineUnavailableError` in `open`; Dart returns true for
-  `docx` / `xlsx` / `pptx` on Android/iOS and false on web.
+  `docx` / `xlsx` / `pptx` on every non-web platform and false on web. (The
+  PDF engine returns true for `pdf` on every non-web platform too, but only
+  Android/iOS are supported and tested.)
 - Registration order: **PDF → Convert (optional) → Dart**.
 
 ## `OfficeDocumentHandle`
@@ -75,9 +77,12 @@ View pipeline (`OfficeDocumentView`):
 
 - Tile grid: 256 pt squares.
 - `fit = viewportWidth / part.size.width`
-- Paint scale ≈ `min(fit * zoom * dpr, 2.0 sheets / 3.0 else)`
-- Caps from `OfficeViewerLimits` (`maxMountedTiles=24`, `maxPaintPx=1024`,
-  `maxSheetPaintPx=768`, `maxSheetExtentPoints=24000`).
+- Paint scale = `min(fit * zoom * dpr, cap)` where the cap is hard-coded in
+  `view.dart` as **2.0 px/pt for sheets and 3.0 px/pt for everything else**.
+- `OfficeViewerLimits.maxMountedTiles=24` and `maxSheetExtentPoints=24000` are
+  applied (`computeMountedTileRegions`, `clampSheetExtent`).
+  `OfficeViewerLimits.maxPaintPx=1024` and `maxSheetPaintPx=768` are declared
+  but **not applied anywhere** today; do not rely on them.
 
 ## `DocumentSource` / `OpenOptions`
 

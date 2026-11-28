@@ -3,10 +3,16 @@
 Spike location: `tool/dart_engine_spike/` (throwaway; not published).
 Tests: `flutter test` with Flutter 3.47.9 / Dart 3.13.7 — all three proofs green.
 
+> **Status (2026-11-28):** the background-isolate parse decision below is
+> **planned, not implemented**. Today parsing, style resolution and layout all
+> run on the UI isolate (no `Isolate.run`/`compute` anywhere in `lib/`). Moving
+> parse to a worker isolate is roadmap work (W4, see `docs/roadmap-0.1.md`).
+> Measurement and tile painting staying on the UI isolate matches the code.
+
 ## 1. Threading / text measurement
 
-**Decision:** Parse and style resolution run in a **background isolate** (`Isolate.run`
-or a long-lived worker). **Text measurement** (`ParagraphBuilder` / `TextPainter`)
+**Decision (planned, not implemented):** Parse and style resolution run in a
+**background isolate** (`Isolate.run` or a long-lived worker). **Text measurement** (`ParagraphBuilder` / `TextPainter`)
 and **tile painting** (`PictureRecorder` → `toImage`) stay on the **UI / root
 isolate**, time-sliced when layout is heavy.
 
@@ -40,7 +46,7 @@ sourced) with entries in `THIRD_PARTY_LICENSES.md`.
 
 | Topic | Choice |
 |-------|--------|
-| Parse/XML | Background isolate |
+| Parse/XML | Background isolate (planned, not implemented; runs on the UI isolate today) |
 | Measure + paint | UI isolate |
 | Tile path | DisplayList → PictureRecorder → premul RGBA |
 | Fonts | Asset + FontLoader + substitution table |

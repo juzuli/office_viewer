@@ -29,17 +29,17 @@ class DisplayListPainter {
         case DrawParagraphOp(:final offset, :final paragraph):
           canvas.drawParagraph(paragraph, offset);
         case DrawTextRawOp(
-            :final text,
-            :final box,
-            :final fontFamily,
-            :final fontSizePt,
-            :final bold,
-            :final italic,
-            :final color,
-            :final align,
-            :final maxLines,
-            :final underline,
-          ):
+          :final text,
+          :final box,
+          :final fontFamily,
+          :final fontSizePt,
+          :final bold,
+          :final italic,
+          :final color,
+          :final align,
+          :final maxLines,
+          :final underline,
+        ):
           final paragraph = _buildParagraph(
             text: text,
             fontFamily: fontFamily,
@@ -57,7 +57,12 @@ class DisplayListPainter {
           final paint = Paint()..color = Color.fromRGBO(255, 255, 255, opacity);
           canvas.drawImageRect(
             image,
-            Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+            Rect.fromLTWH(
+              0,
+              0,
+              image.width.toDouble(),
+              image.height.toDouble(),
+            ),
             rect,
             paint,
           );
@@ -98,28 +103,30 @@ class DisplayListPainter {
     bool underline = false,
   }) {
     final family = FontRegistry.instance.familyFor(fontFamily);
-    final builder = ParagraphBuilder(
-      ParagraphStyle(
-        textAlign: align,
-        maxLines: maxLines,
-        fontFamily: family,
-        fontSize: fontSize,
-        fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-        fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-      ),
-    )
-      ..pushStyle(
-        TextStyle(
-          color: color,
-          fontFamily: family,
-          fontSize: fontSize,
-          fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-          fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-          decoration:
-              underline ? TextDecoration.underline : TextDecoration.none,
-        ),
-      )
-      ..addText(text);
+    final builder =
+        ParagraphBuilder(
+            ParagraphStyle(
+              textAlign: align,
+              maxLines: maxLines,
+              fontFamily: family,
+              fontSize: fontSize,
+              fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+              fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+            ),
+          )
+          ..pushStyle(
+            TextStyle(
+              color: color,
+              fontFamily: family,
+              fontSize: fontSize,
+              fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+              fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+              decoration: underline
+                  ? TextDecoration.underline
+                  : TextDecoration.none,
+            ),
+          )
+          ..addText(text);
 
     final paragraph = builder.build()
       ..layout(ParagraphConstraints(width: maxWidth));

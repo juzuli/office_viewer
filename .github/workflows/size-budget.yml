@@ -1,0 +1,43 @@
+name: Size budget
+
+# Warn-only until the one-package release: measures the blank-app vs
+# example_app size delta and prints it. Never fails the build on size.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'packages/**'
+      - 'example_app/**'
+      - 'tool/size/**'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: macos-14
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned Flutter version
+        id: fvm
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.fvm.outputs.version }}
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Measure
+        run: tool/size/measure.sh | tee size-report.txt
+      - name: Budget check (warning only)
+        run: |
+          echo "::warning::Size budget (<= 3 MB added Android arm64 download, <= 4 MB added iOS) is not enforced until the one-package release. See size-report.txt and docs/size.md."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: size-report
+          path: size-report.txt

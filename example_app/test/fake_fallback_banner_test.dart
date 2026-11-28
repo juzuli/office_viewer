@@ -13,7 +13,9 @@ void main() {
     OfficeEngineRegistry.instance.clear();
   });
 
-  testWidgets('example shows Leafpane chrome and opens a sample', (tester) async {
+  testWidgets('example shows Leafpane chrome and opens a sample', (
+    tester,
+  ) async {
     await tester.pumpWidget(const OfficeViewerExampleApp());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

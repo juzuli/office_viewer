@@ -34,8 +34,7 @@ class RectD {
 
   Rect toRect() => Rect.fromLTRB(left, top, right, bottom);
 
-  static RectD fromRect(Rect r) =>
-      RectD(r.left, r.top, r.right, r.bottom);
+  static RectD fromRect(Rect r) => RectD(r.left, r.top, r.right, r.bottom);
 
   static RectD fromLTWH(double l, double t, double w, double h) =>
       RectD(l, t, l + w, t + h);

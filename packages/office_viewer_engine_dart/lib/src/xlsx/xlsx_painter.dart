@@ -138,18 +138,19 @@ class XlsxPainter {
       final inner = rect.deflate(pad);
 
       final align = _textAlign(xf.hAlign);
-      final styled = ParagraphBuilder(
-        ParagraphStyle(
-          fontFamily: family,
-          fontSize: font.sizePt,
-          fontWeight: font.bold ? FontWeight.bold : FontWeight.normal,
-          fontStyle: font.italic ? FontStyle.italic : FontStyle.normal,
-          textAlign: align,
-          maxLines: xf.wrapText ? null : 1,
-        ),
-      )
-        ..pushStyle(TextStyle(color: textColor))
-        ..addText(display.text);
+      final styled =
+          ParagraphBuilder(
+              ParagraphStyle(
+                fontFamily: family,
+                fontSize: font.sizePt,
+                fontWeight: font.bold ? FontWeight.bold : FontWeight.normal,
+                fontStyle: font.italic ? FontStyle.italic : FontStyle.normal,
+                textAlign: align,
+                maxLines: xf.wrapText ? null : 1,
+              ),
+            )
+            ..pushStyle(TextStyle(color: textColor))
+            ..addText(display.text);
       final paragraph = styled.build()
         ..layout(ParagraphConstraints(width: inner.width));
 
@@ -191,10 +192,22 @@ class XlsxPainter {
         ops.add(
           PushTransformOp(
             Float64List.fromList([
-              1, 0, 0, 0,
-              0, 1, 0, 0,
-              0, 0, 1, 0,
-              x, y, 0, 1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              x,
+              y,
+              0,
+              1,
             ]),
           ),
         );

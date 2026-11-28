@@ -123,12 +123,7 @@ class DocTableBorders {
 }
 
 class DocCellBorders {
-  const DocCellBorders({
-    this.top,
-    this.left,
-    this.bottom,
-    this.right,
-  });
+  const DocCellBorders({this.top, this.left, this.bottom, this.right});
 
   final DocBorder? top;
   final DocBorder? left;
@@ -185,11 +180,9 @@ class DocSection {
   final String? firstHeaderRelId;
   final String? firstFooterRelId;
 
-  double get contentWidthPt =>
-      pageWidthPt - contentLeftPt - contentRightPt;
+  double get contentWidthPt => pageWidthPt - contentLeftPt - contentRightPt;
 
-  double get contentHeightPt =>
-      pageHeightPt - contentTopPt - contentBottomPt;
+  double get contentHeightPt => pageHeightPt - contentTopPt - contentBottomPt;
 }
 
 class DocHeaderFooter {
@@ -199,10 +192,7 @@ class DocHeaderFooter {
 }
 
 class DocFootnote {
-  const DocFootnote({
-    required this.id,
-    required this.blocks,
-  });
+  const DocFootnote({required this.id, required this.blocks});
 
   final String id;
   final List<DocBodyBlock> blocks;

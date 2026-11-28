@@ -21,9 +21,9 @@ class OfficeViewOptions {
     this.maxZoom = 5.0,
     this.pagePadding = 12.0,
     this.showPartLabels = false,
-  })  : assert(minZoom > 0),
-        assert(maxZoom >= minZoom),
-        assert(pagePadding >= 0);
+  }) : assert(minZoom > 0),
+       assert(maxZoom >= minZoom),
+       assert(pagePadding >= 0);
 
   /// When false, vertical/horizontal scrolling is locked (content is not
   /// draggable). Programmatic [OfficeDocumentController.goToPart] still works.
@@ -63,8 +63,7 @@ class OfficeViewOptions {
     return OfficeViewOptions(
       panEnabled: panEnabled ?? this.panEnabled,
       zoomEnabled: zoomEnabled ?? this.zoomEnabled,
-      doubleTapZoomEnabled:
-          doubleTapZoomEnabled ?? this.doubleTapZoomEnabled,
+      doubleTapZoomEnabled: doubleTapZoomEnabled ?? this.doubleTapZoomEnabled,
       minZoom: minZoom ?? this.minZoom,
       maxZoom: maxZoom ?? this.maxZoom,
       pagePadding: pagePadding ?? this.pagePadding,
@@ -85,12 +84,12 @@ class OfficeViewOptions {
 
   @override
   int get hashCode => Object.hash(
-        panEnabled,
-        zoomEnabled,
-        doubleTapZoomEnabled,
-        minZoom,
-        maxZoom,
-        pagePadding,
-        showPartLabels,
-      );
+    panEnabled,
+    zoomEnabled,
+    doubleTapZoomEnabled,
+    minZoom,
+    maxZoom,
+    pagePadding,
+    showPartLabels,
+  );
 }

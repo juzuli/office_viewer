@@ -21,11 +21,7 @@ class PptxDocument {
 }
 
 class PptxThemeParts {
-  PptxThemeParts({
-    this.themeXml,
-    this.colorSchemeXml,
-    this.fontSchemeXml,
-  });
+  PptxThemeParts({this.themeXml, this.colorSchemeXml, this.fontSchemeXml});
 
   final String? themeXml;
   final String? colorSchemeXml;
@@ -61,7 +57,11 @@ class PptxSlide {
 }
 
 sealed class PptxShapeNode {
-  const PptxShapeNode({required this.transform, this.placeholderType, this.placeholderIdx});
+  const PptxShapeNode({
+    required this.transform,
+    this.placeholderType,
+    this.placeholderIdx,
+  });
 
   final ShapeTransform transform;
   final String? placeholderType;
@@ -126,10 +126,13 @@ class PptxTable extends PptxShapeNode {
 
   final List<double> columnWidthsPt;
   final List<PptxTableRow> rows;
+
   /// From `a:tblPr/@firstRow` — style header row.
   final bool firstRow;
+
   /// From `a:tblPr/@bandRow` — zebra-stripe body rows.
   final bool bandRow;
+
   /// Built-in / custom table style GUID when present.
   final String? styleId;
 }
@@ -150,6 +153,7 @@ class PptxTableCell {
 
   final String text;
   final ComputedRunStyle style;
+
   /// Explicit `a:tcPr/a:solidFill` when present.
   final Color? fill;
 }
@@ -174,6 +178,7 @@ class PptxTextBody {
   });
 
   final List<PptxParagraph> paragraphs;
+
   /// Defaults from `a:lstStyle/a:lvl1pPr` when present (layout placeholders).
   final ComputedRunStyle? listStyleRun;
   final TextAlign? listStyleAlign;
@@ -189,17 +194,16 @@ class PptxParagraph {
 
   final List<PptxTextRun> runs;
   final ComputedParaStyle style;
+
   /// Optional bullet glyph inherited from master body style.
   final String? bullet;
+
   /// OOXML `a:pPr/@lvl` (0-based nesting level).
   final int level;
 }
 
 class PptxTextRun {
-  PptxTextRun({
-    required this.text,
-    this.style = const ComputedRunStyle(),
-  });
+  PptxTextRun({required this.text, this.style = const ComputedRunStyle()});
 
   final String text;
   final ComputedRunStyle style;

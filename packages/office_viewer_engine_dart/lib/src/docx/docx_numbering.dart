@@ -33,20 +33,14 @@ class DocNumLevel {
 }
 
 class DocAbstractNum {
-  const DocAbstractNum({
-    required this.abstractNumId,
-    required this.levels,
-  });
+  const DocAbstractNum({required this.abstractNumId, required this.levels});
 
   final int abstractNumId;
   final Map<int, DocNumLevel> levels;
 }
 
 class DocNumInstance {
-  const DocNumInstance({
-    required this.numId,
-    required this.abstractNumId,
-  });
+  const DocNumInstance({required this.numId, required this.abstractNumId});
 
   final int numId;
   final int abstractNumId;
@@ -83,8 +77,7 @@ class DocxNumbering {
             final fmtRaw = docxAttr(docxChild(lvlEl, 'numFmt'), 'val');
             final lvlText =
                 docxAttr(docxChild(lvlEl, 'lvlText'), 'val') ?? '%1.';
-            final start =
-                docxIntAttr(docxChild(lvlEl, 'start'), 'val') ?? 1;
+            final start = docxIntAttr(docxChild(lvlEl, 'start'), 'val') ?? 1;
             final lvlPPr = docxChild(lvlEl, 'pPr');
             final ind = lvlPPr != null ? docxChild(lvlPPr, 'ind') : null;
             levels[ilvl] = DocNumLevel(
@@ -96,14 +89,10 @@ class DocxNumbering {
               indentHangingTwip: docxIntAttr(ind, 'hanging'),
             );
           }
-          abstractNums[id] = DocAbstractNum(
-            abstractNumId: id,
-            levels: levels,
-          );
+          abstractNums[id] = DocAbstractNum(abstractNumId: id, levels: levels);
         } else if (el.name.local == 'num') {
           final numId = docxIntAttr(el, 'numId');
-          final abstractId =
-              docxIntAttr(docxChild(el, 'abstractNumId'), 'val');
+          final abstractId = docxIntAttr(docxChild(el, 'abstractNumId'), 'val');
           if (numId != null && abstractId != null) {
             nums[numId] = DocNumInstance(
               numId: numId,

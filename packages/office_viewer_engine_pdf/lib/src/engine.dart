@@ -34,7 +34,8 @@ class PdfOfficeEngine implements OfficeEngine {
           final len = await f.length();
           if (len > options.maxBytes) {
             throw ResourceLimitError(
-                'File exceeds maxBytes ($len > ${options.maxBytes})');
+              'File exceeds maxBytes ($len > ${options.maxBytes})',
+            );
           }
           doc = await PdfDocument.openFile(
             path,
@@ -44,7 +45,8 @@ class PdfOfficeEngine implements OfficeEngine {
         case BytesSource(:final bytes, :final fileName):
           if (bytes.length > options.maxBytes) {
             throw ResourceLimitError(
-                'Bytes exceed maxBytes (${bytes.length} > ${options.maxBytes})');
+              'Bytes exceed maxBytes (${bytes.length} > ${options.maxBytes})',
+            );
           }
           doc = await PdfDocument.openData(
             bytes,

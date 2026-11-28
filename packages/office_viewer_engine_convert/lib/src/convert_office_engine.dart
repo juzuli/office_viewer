@@ -10,10 +10,8 @@ import 'legacy_converter.dart';
 /// Converts legacy DOC/XLS/PPT to OOXML in a private temp workspace, then
 /// opens the result with [DartOfficeEngine]. Never overwrites the source file.
 class ConvertOfficeEngine implements OfficeEngine {
-  ConvertOfficeEngine({
-    OfficeEngine? ooxmlEngine,
-    this.converter,
-  }) : _ooxml = ooxmlEngine ?? DartOfficeEngine();
+  ConvertOfficeEngine({OfficeEngine? ooxmlEngine, this.converter})
+    : _ooxml = ooxmlEngine ?? DartOfficeEngine();
 
   final OfficeEngine _ooxml;
   final LegacyConverter? converter;
@@ -45,7 +43,7 @@ class ConvertOfficeEngine implements OfficeEngine {
     if (!OfficeOxideBindings.isAvailable) {
       final hint = Platform.isIOS
           ? ' Run packages/office_viewer_engine_convert/tool/build_ios_oxide.sh '
-              'and pod install so OfficeOxide.xcframework is linked.'
+                'and pod install so OfficeOxide.xcframework is linked.'
           : '';
       throw EngineUnavailableError(
         'Legacy .${format.name} convert library is not available on this device.$hint',
@@ -55,11 +53,7 @@ class ConvertOfficeEngine implements OfficeEngine {
     try {
       final bytes = await _readBytes(source, options);
       final c = converter ?? LegacyConverter();
-      final ooxml = await c.convert(
-        bytes,
-        format,
-        maxBytes: options.maxBytes,
-      );
+      final ooxml = await c.convert(bytes, format, maxBytes: options.maxBytes);
       final target = LegacyConverter.targetFormats[format]!;
       final mappedName = _mappedFileName(source.fileName, target);
 

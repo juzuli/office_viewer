@@ -21,7 +21,9 @@ class PptxLayout {
     Map<String, Image>? decodedImages,
     bool applyInheritance = true,
   }) {
-    final merged = applyInheritance ? const PptxInheritance().merge(slide) : slide;
+    final merged = applyInheritance
+        ? const PptxInheritance().merge(slide)
+        : slide;
     final ops = <DisplayOp>[];
     final size = merged.size;
 
@@ -118,10 +120,7 @@ class PptxLayout {
     final gw = group.childExtentW > 0 ? group.childExtentW : group.width;
     final gh = group.childExtentH > 0 ? group.childExtentH : group.height;
     if (gw <= 0 || gh <= 0) {
-      return child.copyWith(
-        x: group.x + child.x,
-        y: group.y + child.y,
-      );
+      return child.copyWith(x: group.x + child.x, y: group.y + child.y);
     }
     final sx = group.width / gw;
     final sy = group.height / gh;
@@ -161,11 +160,7 @@ class PptxLayout {
 
     final outline = shape.outline;
     if (outline != null && outline.fill != null && outline.widthPt > 0) {
-      ops.add(StrokePathOp(
-        path,
-        outline.fill!.color,
-        outline.widthPt,
-      ));
+      ops.add(StrokePathOp(path, outline.fill!.color, outline.widthPt));
     }
 
     final body = shape.textBody;
@@ -173,16 +168,20 @@ class PptxLayout {
       final contentParas = body.paragraphs
           .where((p) => p.runs.map((r) => r.text).join().trim().isNotEmpty)
           .toList();
-      final textWidth =
-          xfrm.width > 8 ? xfrm.width - 8 : xfrm.width.clamp(1.0, xfrm.width);
+      final textWidth = xfrm.width > 8
+          ? xfrm.width - 8
+          : xfrm.width.clamp(1.0, xfrm.width);
 
       // Pre-measure so wrapped / multi-line paras don't stamp over the next
       // bullet (legacy convert often emits long body lines).
-      final measured = <({String text, double indent, double height, PptxParagraph para})>[];
+      final measured =
+          <({String text, double indent, double height, PptxParagraph para})>[];
       for (final para in contentParas) {
         final raw = para.runs.map((r) => r.text).join();
         final bullet = para.bullet;
-        final text = (bullet != null && bullet.isNotEmpty) ? '$bullet  $raw' : raw;
+        final text = (bullet != null && bullet.isNotEmpty)
+            ? '$bullet  $raw'
+            : raw;
         final indent = para.style.indentLeftPt > 0
             ? para.style.indentLeftPt
             : (bullet != null ? 12.0 : 4.0);
@@ -208,23 +207,28 @@ class PptxLayout {
       for (final m in measured) {
         if (y >= xfrm.height) break;
         final runStyle = m.para.runs.first.style;
-        final boxH = m.height.clamp(1.0, (xfrm.height - y).clamp(1.0, xfrm.height));
+        final boxH = m.height.clamp(
+          1.0,
+          (xfrm.height - y).clamp(1.0, xfrm.height),
+        );
         final box = Rect.fromLTWH(
           m.indent,
           y,
           (textWidth - m.indent).clamp(1.0, textWidth),
           boxH,
         );
-        ops.add(DrawTextRawOp(
-          text: m.text,
-          box: box,
-          fontFamily: FontRegistry.instance.familyFor(runStyle.fontFamily),
-          fontSizePt: runStyle.fontSizePt,
-          bold: runStyle.bold,
-          italic: runStyle.italic,
-          color: runStyle.color,
-          align: m.para.style.alignment,
-        ));
+        ops.add(
+          DrawTextRawOp(
+            text: m.text,
+            box: box,
+            fontFamily: FontRegistry.instance.familyFor(runStyle.fontFamily),
+            fontSizePt: runStyle.fontSizePt,
+            bold: runStyle.bold,
+            italic: runStyle.italic,
+            color: runStyle.color,
+            align: m.para.style.alignment,
+          ),
+        );
         y += m.height;
       }
       ops.add(const PopClipOp());
@@ -242,27 +246,30 @@ class PptxLayout {
   }) {
     final family = FontRegistry.instance.familyFor(style.fontFamily);
     final fontSize = style.fontSizePt <= 0 ? 18.0 : style.fontSizePt;
-    final builder = ParagraphBuilder(
-      ParagraphStyle(
-        textAlign: align,
-        fontFamily: family,
-        fontSize: fontSize,
-        fontWeight: style.bold ? FontWeight.w700 : FontWeight.w400,
-        fontStyle: style.italic ? FontStyle.italic : FontStyle.normal,
-      ),
-    )
-      ..pushStyle(
-        TextStyle(
-          color: style.color,
-          fontFamily: family,
-          fontSize: fontSize,
-          fontWeight: style.bold ? FontWeight.w700 : FontWeight.w400,
-          fontStyle: style.italic ? FontStyle.italic : FontStyle.normal,
-        ),
-      )
-      ..addText(text.isEmpty ? ' ' : text);
+    final builder =
+        ParagraphBuilder(
+            ParagraphStyle(
+              textAlign: align,
+              fontFamily: family,
+              fontSize: fontSize,
+              fontWeight: style.bold ? FontWeight.w700 : FontWeight.w400,
+              fontStyle: style.italic ? FontStyle.italic : FontStyle.normal,
+            ),
+          )
+          ..pushStyle(
+            TextStyle(
+              color: style.color,
+              fontFamily: family,
+              fontSize: fontSize,
+              fontWeight: style.bold ? FontWeight.w700 : FontWeight.w400,
+              fontStyle: style.italic ? FontStyle.italic : FontStyle.normal,
+            ),
+          )
+          ..addText(text.isEmpty ? ' ' : text);
     final paragraph = builder.build()
-      ..layout(ParagraphConstraints(width: maxWidth.clamp(1.0, double.infinity)));
+      ..layout(
+        ParagraphConstraints(width: maxWidth.clamp(1.0, double.infinity)),
+      );
     // Small gap between paragraphs; never less than ~1.15 line.
     final minH = fontSize * 1.15;
     return paragraph.height < minH ? minH : paragraph.height + fontSize * 0.15;
@@ -297,8 +304,7 @@ class PptxLayout {
             : (xfrm.width / (colCount == 0 ? 1 : colCount)),
     ];
     final rawRows = <double>[
-      for (final row in table.rows)
-        row.heightPt > 0 ? row.heightPt : 24.0,
+      for (final row in table.rows) row.heightPt > 0 ? row.heightPt : 24.0,
     ];
     final sumW = rawCols.fold<double>(0, (a, b) => a + b);
     final sumH = rawRows.fold<double>(0, (a, b) => a + b);
@@ -315,38 +321,37 @@ class PptxLayout {
       final rowH = rowHs[r];
       final isHeader = table.firstRow && r == 0;
       final bodyIndex = table.firstRow ? r - 1 : r;
-      final isBand = table.bandRow &&
-          !isHeader &&
-          bodyIndex >= 0 &&
-          bodyIndex.isEven;
+      final isBand =
+          table.bandRow && !isHeader && bodyIndex >= 0 && bodyIndex.isEven;
       var x = 0.0;
       for (var c = 0; c < row.cells.length; c++) {
         final cell = row.cells[c];
         final colW = c < colWs.length ? colWs[c] : 0.0;
         final cellRect = Rect.fromLTWH(x, y, colW, rowH);
-        final fill = cell.fill ??
+        final fill =
+            cell.fill ??
             (isHeader
                 ? headerFill
                 : isBand
-                    ? bandFill
-                    : plainFill);
+                ? bandFill
+                : plainFill);
         ops.add(FillRectOp(cellRect, fill));
         ops.add(StrokePathOp(Path()..addRect(cellRect), grid, 0.75));
         if (cell.text.trim().isNotEmpty) {
           final style = cell.style;
-          final textColor = isHeader
-              ? const Color(0xFFFFFFFF)
-              : style.color;
-          ops.add(DrawTextRawOp(
-            text: cell.text,
-            box: Rect.fromLTWH(x + 4, y + 4, colW - 8, rowH - 6),
-            fontFamily: FontRegistry.instance.familyFor(style.fontFamily),
-            fontSizePt: style.fontSizePt > 0 ? style.fontSizePt : 12,
-            bold: isHeader || style.bold,
-            italic: style.italic,
-            color: textColor,
-            align: TextAlign.left,
-          ));
+          final textColor = isHeader ? const Color(0xFFFFFFFF) : style.color;
+          ops.add(
+            DrawTextRawOp(
+              text: cell.text,
+              box: Rect.fromLTWH(x + 4, y + 4, colW - 8, rowH - 6),
+              fontFamily: FontRegistry.instance.familyFor(style.fontFamily),
+              fontSizePt: style.fontSizePt > 0 ? style.fontSizePt : 12,
+              bold: isHeader || style.bold,
+              italic: style.italic,
+              color: textColor,
+              align: TextAlign.left,
+            ),
+          );
         }
         x += colW;
       }
@@ -413,10 +418,10 @@ class PptxLayout {
 
 extension on PptxPicture {
   PptxPicture copyTransform(ShapeTransform t) => PptxPicture(
-        transform: t,
-        imagePartPath: imagePartPath,
-        imageBytes: imageBytes,
-        placeholderType: placeholderType,
-        placeholderIdx: placeholderIdx,
-      );
+    transform: t,
+    imagePartPath: imagePartPath,
+    imageBytes: imageBytes,
+    placeholderType: placeholderType,
+    placeholderIdx: placeholderIdx,
+  );
 }

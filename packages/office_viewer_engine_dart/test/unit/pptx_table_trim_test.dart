@@ -45,12 +45,7 @@ void main() {
 
   test('table paint scales to graphicFrame size', () {
     final table = PptxTable(
-      transform: const ShapeTransform(
-        x: 0,
-        y: 0,
-        width: 200,
-        height: 100,
-      ),
+      transform: const ShapeTransform(x: 0, y: 0, width: 200, height: 100),
       columnWidthsPt: const [400, 400],
       rows: [
         PptxTableRow(
@@ -81,19 +76,17 @@ void main() {
       colorScheme: ThemeColorScheme.defaults,
       fontScheme: ThemeFontScheme.defaults,
     );
-    final dl = const PptxLayout().layout(
-      slide,
-      theme,
-      applyInheritance: false,
-    );
+    final dl = const PptxLayout().layout(slide, theme, applyInheritance: false);
     final fills = dl.ops.whereType<FillRectOp>().where((op) {
       return op.rect.width < 900;
     }).toList();
     expect(fills, isNotEmpty);
-    final maxRight =
-        fills.map((f) => f.rect.right).reduce((a, b) => a > b ? a : b);
-    final maxBottom =
-        fills.map((f) => f.rect.bottom).reduce((a, b) => a > b ? a : b);
+    final maxRight = fills
+        .map((f) => f.rect.right)
+        .reduce((a, b) => a > b ? a : b);
+    final maxBottom = fills
+        .map((f) => f.rect.bottom)
+        .reduce((a, b) => a > b ? a : b);
     expect(maxRight, closeTo(200, 0.5));
     expect(maxBottom, closeTo(100, 0.5));
   });

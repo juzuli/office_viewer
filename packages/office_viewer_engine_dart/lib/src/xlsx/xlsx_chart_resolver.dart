@@ -63,9 +63,7 @@ class XlsxChartRangeResolver implements ChartRangeResolver {
     }
     if (cell.type == 's') {
       final idx = int.tryParse(cell.rawValue ?? '');
-      if (idx != null &&
-          idx >= 0 &&
-          idx < workbook.sharedStrings.length) {
+      if (idx != null && idx >= 0 && idx < workbook.sharedStrings.length) {
         return workbook.sharedStrings[idx];
       }
     }

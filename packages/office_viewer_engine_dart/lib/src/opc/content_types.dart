@@ -5,8 +5,8 @@ class ContentTypes {
   ContentTypes({
     required Map<String, String> defaults,
     required Map<String, String> overrides,
-  })  : defaults = Map.unmodifiable(defaults),
-        overrides = Map.unmodifiable(overrides);
+  }) : defaults = Map.unmodifiable(defaults),
+       overrides = Map.unmodifiable(overrides);
 
   final Map<String, String> defaults;
   final Map<String, String> overrides;

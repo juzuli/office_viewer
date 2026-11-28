@@ -201,8 +201,7 @@ class DocxParser {
   String _findMainDocumentPart(PackageReader package) {
     for (final name in package.partNames) {
       final ct = package.contentTypes.contentTypeForPart(name);
-      if (ct != null &&
-          ct.contains('wordprocessingml.document.main+xml')) {
+      if (ct != null && ct.contains('wordprocessingml.document.main+xml')) {
         return name;
       }
     }
@@ -238,13 +237,13 @@ class DocxParser {
   }
 
   DocSection _defaultSection() => const DocSection.withMargins(
-        pageWidthPt: 612,
-        pageHeightPt: 792,
-        contentLeftPt: 72,
-        contentTopPt: 72,
-        contentRightPt: 72,
-        contentBottomPt: 72,
-      );
+    pageWidthPt: 612,
+    pageHeightPt: 792,
+    contentLeftPt: 72,
+    contentTopPt: 72,
+    contentRightPt: 72,
+    contentBottomPt: 72,
+  );
 
   DocSection _parseSectPr(XmlElement sectPr, DocSection fallback) {
     var w = fallback.pageWidthPt;
@@ -327,14 +326,7 @@ class DocxParser {
               );
             } else if (local == 'tbl') {
               blocks.add(
-                _parseTable(
-                  child,
-                  sheet,
-                  media,
-                  warnings,
-                  package,
-                  partPath,
-                ),
+                _parseTable(child, sheet, media, warnings, package, partPath),
               );
             }
           }
@@ -369,14 +361,7 @@ class DocxParser {
         for (final child in fn.childElements) {
           if (child.name.local == 'p') {
             blocks.add(
-              _parseParagraph(
-                child,
-                sheet,
-                media,
-                warnings,
-                package,
-                path,
-              ),
+              _parseParagraph(child, sheet, media, warnings, package, path),
             );
           }
         }
@@ -477,16 +462,11 @@ class DocxParser {
         final kind = brType == 'page'
             ? DocBreakKind.page
             : brType == 'column'
-                ? DocBreakKind.column
-                : DocBreakKind.line;
+            ? DocBreakKind.column
+            : DocBreakKind.line;
         out.add(DocRun(brKind: kind, style: style));
       } else if (local == 'drawing') {
-        final chart = _parseChartDrawing(
-          child,
-          warnings,
-          package,
-          partPath,
-        );
+        final chart = _parseChartDrawing(child, warnings, package, partPath);
         if (chart != null) {
           out.add(DocRun(chart: chart, style: style));
         } else {
@@ -611,7 +591,10 @@ class DocxParser {
     );
   }
 
-  DocTableBorders _mergeTableBorders(DocTableBorders base, DocTableBorders over) {
+  DocTableBorders _mergeTableBorders(
+    DocTableBorders base,
+    DocTableBorders over,
+  ) {
     return DocTableBorders(
       top: over.top ?? base.top,
       left: over.left ?? base.left,
@@ -908,10 +891,8 @@ class DocxParser {
         if (ind != null &&
             block.paraStyle.indentLeftPt == 0 &&
             block.paraStyle.indentFirstPt == 0) {
-          final leftPt =
-              ind.left != null ? twipToPt(ind.left!) : 0.0;
-          final hangPt =
-              ind.hanging != null ? twipToPt(ind.hanging!) : 0.0;
+          final leftPt = ind.left != null ? twipToPt(ind.left!) : 0.0;
+          final hangPt = ind.hanging != null ? twipToPt(ind.hanging!) : 0.0;
           final ps = block.paraStyle;
           block.paraStyle = ComputedParaStyle(
             alignment: ps.alignment,

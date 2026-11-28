@@ -4,8 +4,11 @@ import 'package:office_viewer_engine_dart/src/xlsx/number_format.dart';
 void main() {
   test('General and numeric formats', () {
     expect(
-      NumberFormat.format(value: 42, formatCode: 'General', date1904: false)
-          .text,
+      NumberFormat.format(
+        value: 42,
+        formatCode: 'General',
+        date1904: false,
+      ).text,
       '42',
     );
     expect(
@@ -31,8 +34,11 @@ void main() {
 
   test('text format passthrough', () {
     expect(
-      NumberFormat.format(value: 'hello', formatCode: '@', date1904: false)
-          .text,
+      NumberFormat.format(
+        value: 'hello',
+        formatCode: '@',
+        date1904: false,
+      ).text,
       'hello',
     );
   });

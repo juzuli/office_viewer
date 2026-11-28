@@ -75,7 +75,8 @@ class XlsxParser {
       if (workbook != null) {
         for (final child in workbook.childElements) {
           if (child.name.local == 'workbookPr') {
-            date1904 = child.getAttribute('date1904') == '1' ||
+            date1904 =
+                child.getAttribute('date1904') == '1' ||
                 child.getAttribute('date1904') == 'true';
           }
           if (child.name.local == 'sheets') {
@@ -96,7 +97,9 @@ class XlsxParser {
                 continue;
               }
               final part = _resolveTarget(workbookPath, rel.target);
-              sheetEntries.add(_SheetEntry(index: idx, name: name, partPath: part));
+              sheetEntries.add(
+                _SheetEntry(index: idx, name: name, partPath: part),
+              );
               idx++;
             }
           }
@@ -139,7 +142,10 @@ class XlsxParser {
     for (final rel in wbRels.items) {
       if (rel.type == _sharedStringsRel) {
         final path = _resolveTarget(workbookPath, rel.target);
-        sharedStrings = _parseSharedStrings(package.readPartUtf8(path), warnings);
+        sharedStrings = _parseSharedStrings(
+          package.readPartUtf8(path),
+          warnings,
+        );
         break;
       }
     }
@@ -147,12 +153,7 @@ class XlsxParser {
     final limits = package.limits;
     final sheets = <XlsxSheet>[];
     for (final entry in sheetEntries) {
-      final sheet = _parseSheet(
-        package,
-        entry,
-        limits,
-        warnings,
-      );
+      final sheet = _parseSheet(package, entry, limits, warnings);
       if (sheet != null) sheets.add(sheet);
     }
 
@@ -170,7 +171,10 @@ class XlsxParser {
     );
   }
 
-  static XlsxStylesheet _applyThemeFonts(XlsxStylesheet styles, ThemeFontScheme fonts) {
+  static XlsxStylesheet _applyThemeFonts(
+    XlsxStylesheet styles,
+    ThemeFontScheme fonts,
+  ) {
     if (styles.fonts.isEmpty) return styles;
     final updated = [
       for (final f in styles.fonts)
@@ -261,15 +265,20 @@ class XlsxParser {
         for (final col in colsEl.childElements) {
           if (col.name.local != 'col') continue;
           final min = (int.tryParse(col.getAttribute('min') ?? '') ?? 1) - 1;
-          final max = (int.tryParse(col.getAttribute('max') ?? '') ?? min + 1) - 1;
-          final width = double.tryParse(col.getAttribute('width') ?? '') ?? defaultColWidth;
-          colWidths.add(XlsxColumnWidth(
-            minCol: min,
-            maxCol: max,
-            width: width,
-            hidden: col.getAttribute('hidden') == '1',
-            customWidth: col.getAttribute('customWidth') == '1',
-          ));
+          final max =
+              (int.tryParse(col.getAttribute('max') ?? '') ?? min + 1) - 1;
+          final width =
+              double.tryParse(col.getAttribute('width') ?? '') ??
+              defaultColWidth;
+          colWidths.add(
+            XlsxColumnWidth(
+              minCol: min,
+              maxCol: max,
+              width: width,
+              hidden: col.getAttribute('hidden') == '1',
+              customWidth: col.getAttribute('customWidth') == '1',
+            ),
+          );
         }
       }
 
@@ -282,12 +291,14 @@ class XlsxParser {
           }
           final range = CellRange.parseRef(mc.getAttribute('ref'));
           if (range == null) continue;
-          merges.add(MergeRange(
-            minCol: range.minCol,
-            minRow: range.minRow,
-            maxCol: range.maxCol,
-            maxRow: range.maxRow,
-          ));
+          merges.add(
+            MergeRange(
+              minCol: range.minCol,
+              minRow: range.minRow,
+              maxCol: range.maxCol,
+              maxRow: range.maxRow,
+            ),
+          );
         }
       }
 
@@ -299,12 +310,14 @@ class XlsxParser {
 
           final ht = double.tryParse(row.getAttribute('ht') ?? '');
           if (ht != null) {
-            rowHeights.add(XlsxRowHeight(
-              row: rowIdx,
-              heightPt: ht,
-              hidden: row.getAttribute('hidden') == '1',
-              customHeight: row.getAttribute('customHeight') == '1',
-            ));
+            rowHeights.add(
+              XlsxRowHeight(
+                row: rowIdx,
+                heightPt: ht,
+                hidden: row.getAttribute('hidden') == '1',
+                customHeight: row.getAttribute('customHeight') == '1',
+              ),
+            );
           }
 
           for (final c in row.childElements) {
@@ -374,19 +387,13 @@ class XlsxParser {
           if (truncated) break;
         }
       }
-
     } catch (e) {
       warnings.add('Sheet ${entry.name} parse failed: $e');
     }
 
     final charts = drawingRid == null
         ? const <XlsxFloatingChart>[]
-        : _parseSheetCharts(
-            package,
-            entry.partPath,
-            drawingRid,
-            warnings,
-          );
+        : _parseSheetCharts(package, entry.partPath, drawingRid, warnings);
 
     return XlsxSheet(
       index: entry.index,
@@ -488,11 +495,9 @@ class XlsxParser {
             case 'row':
               toRow = int.tryParse(n.innerText.trim());
             case 'colOff':
-              toColOff =
-                  (double.tryParse(n.innerText.trim()) ?? 0) / _emuPerPt;
+              toColOff = (double.tryParse(n.innerText.trim()) ?? 0) / _emuPerPt;
             case 'rowOff':
-              toRowOff =
-                  (double.tryParse(n.innerText.trim()) ?? 0) / _emuPerPt;
+              toRowOff = (double.tryParse(n.innerText.trim()) ?? 0) / _emuPerPt;
           }
         }
       }

@@ -109,12 +109,12 @@ class DisplayList {
   final Size size;
 
   static DisplayList blankWhite(Size size) => DisplayList(
-        size: size,
-        ops: [
-          FillRectOp(
-            Rect.fromLTWH(0, 0, size.width, size.height),
-            const Color(0xFFFFFFFF),
-          ),
-        ],
-      );
+    size: size,
+    ops: [
+      FillRectOp(
+        Rect.fromLTWH(0, 0, size.width, size.height),
+        const Color(0xFFFFFFFF),
+      ),
+    ],
+  );
 }

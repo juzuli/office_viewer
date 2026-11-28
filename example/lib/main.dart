@@ -73,10 +73,7 @@ class _ViewerExamplePageState extends State<ViewerExamplePage> {
   Future<void> _open() async {
     final data = await rootBundle.load('assets/${_sample.asset}');
     await _controller.load(
-      DocumentSource.bytes(
-        data.buffer.asUint8List(),
-        fileName: _sample.asset,
-      ),
+      DocumentSource.bytes(data.buffer.asUint8List(), fileName: _sample.asset),
     );
   }
 
@@ -111,17 +108,17 @@ class _ViewerExamplePageState extends State<ViewerExamplePage> {
       ),
       body: switch (_controller.state) {
         OfficeLoadState.idle || OfficeLoadState.loading => const Center(
-            child: CircularProgressIndicator(),
-          ),
+          child: CircularProgressIndicator(),
+        ),
         OfficeLoadState.failed => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                _controller.error?.message ?? 'Could not open file',
-                textAlign: TextAlign.center,
-              ),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              _controller.error?.message ?? 'Could not open file',
+              textAlign: TextAlign.center,
             ),
           ),
+        ),
         OfficeLoadState.ready => OfficeDocumentView(controller: _controller),
       },
     );

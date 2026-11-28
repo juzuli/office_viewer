@@ -8,10 +8,8 @@ import 'bindings.dart';
 
 /// Converts legacy OLE Office bytes to OOXML bytes (view-only; never mutates source).
 class LegacyConverter {
-  LegacyConverter({
-    OfficeOxideBindings? bindings,
-    this.tempRoot,
-  }) : _bindings = bindings ?? OfficeOxideBindings.instance;
+  LegacyConverter({OfficeOxideBindings? bindings, this.tempRoot})
+    : _bindings = bindings ?? OfficeOxideBindings.instance;
 
   final OfficeOxideBindings _bindings;
   final Directory? tempRoot;
@@ -23,7 +21,8 @@ class LegacyConverter {
     OfficeFormat.ppt: OfficeFormat.pptx,
   };
 
-  static bool supports(OfficeFormat format) => targetFormats.containsKey(format);
+  static bool supports(OfficeFormat format) =>
+      targetFormats.containsKey(format);
 
   /// Convert [bytes] of [legacyFormat] to OOXML bytes.
   ///

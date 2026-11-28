@@ -35,13 +35,17 @@ void main() {
       xml,
       size: const Size(320, 220),
     );
-    final texts =
-        painted.ops.whereType<DrawTextRawOp>().map((t) => t.text).toList();
+    final texts = painted.ops
+        .whereType<DrawTextRawOp>()
+        .map((t) => t.text)
+        .toList();
     expect(texts.contains('A'), isTrue);
     expect(texts.contains('B'), isTrue);
     expect(texts.contains('C'), isTrue);
     // Data labels in category order after idx sorting.
-    final labels = texts.where((t) => t == '10' || t == '20' || t == '30').toList();
+    final labels = texts
+        .where((t) => t == '10' || t == '20' || t == '30')
+        .toList();
     expect(labels, ['10', '20', '30']);
   });
 
@@ -107,8 +111,10 @@ void main() {
       xml,
       size: const Size(300, 220),
     );
-    final texts =
-        painted.ops.whereType<DrawTextRawOp>().map((t) => t.text).toSet();
+    final texts = painted.ops
+        .whereType<DrawTextRawOp>()
+        .map((t) => t.text)
+        .toSet();
     expect(texts.any((t) => t.startsWith('-')), isTrue);
     expect(texts.contains('-8') || texts.contains('10'), isTrue);
   });

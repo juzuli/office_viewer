@@ -17,19 +17,19 @@ Uint8List _zip(Map<String, String> parts) {
 }
 
 Uint8List minimalDocx() => _zip({
-      '[Content_Types].xml': '''
+  '[Content_Types].xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 </Types>''',
-      '_rels/.rels': '''
+  '_rels/.rels': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>''',
-      'word/document.xml': '''
+  'word/document.xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
@@ -40,10 +40,10 @@ Uint8List minimalDocx() => _zip({
     </w:sectPr>
   </w:body>
 </w:document>''',
-    });
+});
 
 Uint8List minimalPptx() => _zip({
-      '[Content_Types].xml': '''
+  '[Content_Types].xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -51,12 +51,12 @@ Uint8List minimalPptx() => _zip({
   <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
   <Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
 </Types>''',
-      '_rels/.rels': '''
+  '_rels/.rels': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>
 </Relationships>''',
-      'ppt/presentation.xml': '''
+  'ppt/presentation.xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -66,12 +66,12 @@ Uint8List minimalPptx() => _zip({
     <p:sldId id="256" r:id="rId1"/>
   </p:sldIdLst>
 </p:presentation>''',
-      'ppt/_rels/presentation.xml.rels': '''
+  'ppt/_rels/presentation.xml.rels': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>
 </Relationships>''',
-      'ppt/slides/slide1.xml': '''
+  'ppt/slides/slide1.xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
  xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -95,10 +95,10 @@ Uint8List minimalPptx() => _zip({
     </p:spTree>
   </p:cSld>
 </p:sld>''',
-    });
+});
 
 Uint8List minimalXlsx() => _zip({
-      '[Content_Types].xml': '''
+  '[Content_Types].xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -108,12 +108,12 @@ Uint8List minimalXlsx() => _zip({
   <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>''',
-      '_rels/.rels': '''
+  '_rels/.rels': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>''',
-      'xl/workbook.xml': '''
+  'xl/workbook.xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
@@ -121,19 +121,19 @@ Uint8List minimalXlsx() => _zip({
     <sheet name="Sheet1" sheetId="1" r:id="rId1"/>
   </sheets>
 </workbook>''',
-      'xl/_rels/workbook.xml.rels': '''
+  'xl/_rels/workbook.xml.rels': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>''',
-      'xl/sharedStrings.xml': '''
+  'xl/sharedStrings.xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1">
   <si><t>Hello XLSX</t></si>
 </sst>''',
-      'xl/styles.xml': '''
+  'xl/styles.xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
@@ -141,7 +141,7 @@ Uint8List minimalXlsx() => _zip({
   <borders count="1"><border/></borders>
   <cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs>
 </styleSheet>''',
-      'xl/worksheets/sheet1.xml': '''
+  'xl/worksheets/sheet1.xml': '''
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <dimension ref="A1"/>
@@ -151,7 +151,7 @@ Uint8List minimalXlsx() => _zip({
     </row>
   </sheetData>
 </worksheet>''',
-    });
+});
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -191,7 +191,16 @@ void main() {
   });
 
   test('legacy OLE bytes → UnsupportedFormatError', () async {
-    final ole = Uint8List.fromList([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+    final ole = Uint8List.fromList([
+      0xD0,
+      0xCF,
+      0x11,
+      0xE0,
+      0xA1,
+      0xB1,
+      0x1A,
+      0xE1,
+    ]);
     final engine = DartOfficeEngine();
     expect(
       () => engine.open(DocumentSource.bytes(ole, fileName: 'a.doc')),

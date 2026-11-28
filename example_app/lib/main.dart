@@ -118,24 +118,24 @@ class _ViewerPageState extends State<ViewerPage> {
   }
 
   String _fileNameFor(_SampleDoc doc) => switch (doc) {
-        _SampleDoc.docx => 'sample.docx',
-        _SampleDoc.largeSheet => 'large_sheet.xlsx',
-        _SampleDoc.deck => 'sample_deck.pptx',
-        _SampleDoc.pdf => 'sample.pdf',
-        _SampleDoc.doc => 'sample.doc',
-        _SampleDoc.xls => 'sample.xls',
-        _SampleDoc.ppt => 'sample.ppt',
-      };
+    _SampleDoc.docx => 'sample.docx',
+    _SampleDoc.largeSheet => 'large_sheet.xlsx',
+    _SampleDoc.deck => 'sample_deck.pptx',
+    _SampleDoc.pdf => 'sample.pdf',
+    _SampleDoc.doc => 'sample.doc',
+    _SampleDoc.xls => 'sample.xls',
+    _SampleDoc.ppt => 'sample.ppt',
+  };
 
   String _labelFor(_SampleDoc doc) => switch (doc) {
-        _SampleDoc.docx => 'Word',
-        _SampleDoc.largeSheet => 'Excel',
-        _SampleDoc.deck => 'PowerPoint',
-        _SampleDoc.pdf => 'PDF',
-        _SampleDoc.doc => 'DOC',
-        _SampleDoc.xls => 'XLS',
-        _SampleDoc.ppt => 'PPT',
-      };
+    _SampleDoc.docx => 'Word',
+    _SampleDoc.largeSheet => 'Excel',
+    _SampleDoc.deck => 'PowerPoint',
+    _SampleDoc.pdf => 'PDF',
+    _SampleDoc.doc => 'DOC',
+    _SampleDoc.xls => 'XLS',
+    _SampleDoc.ppt => 'PPT',
+  };
 
   String _assetFor(_SampleDoc doc) => 'assets/${_fileNameFor(doc)}';
 
@@ -260,8 +260,7 @@ class _ViewerPageState extends State<ViewerPage> {
                   IconButton(
                     tooltip: 'Zoom out',
                     onPressed: _controller.state == OfficeLoadState.ready
-                        ? () =>
-                            _controller.setZoom(_controller.tileZoom - 0.25)
+                        ? () => _controller.setZoom(_controller.tileZoom - 0.25)
                         : null,
                     icon: const Icon(Icons.zoom_out),
                   ),
@@ -276,8 +275,7 @@ class _ViewerPageState extends State<ViewerPage> {
                   IconButton(
                     tooltip: 'Zoom in',
                     onPressed: _controller.state == OfficeLoadState.ready
-                        ? () =>
-                            _controller.setZoom(_controller.tileZoom + 0.25)
+                        ? () => _controller.setZoom(_controller.tileZoom + 0.25)
                         : null,
                     icon: const Icon(Icons.zoom_in),
                   ),
@@ -303,8 +301,10 @@ class _ViewerPageState extends State<ViewerPage> {
             Material(
               color: LeafpaneColors.surfaceRaised,
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Row(
                   children: [
                     if (_busy) ...[
@@ -350,8 +350,10 @@ class _ViewerPageState extends State<ViewerPage> {
             color: LeafpaneColors.surfaceCard,
             child: SafeArea(
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 child: Row(
                   children: [
                     Text(
@@ -363,8 +365,10 @@ class _ViewerPageState extends State<ViewerPage> {
                     const Spacer(),
                     DropdownButtonHideUnderline(
                       child: DropdownButton<int>(
-                        value: _controller.currentPart
-                            .clamp(0, parts.length - 1),
+                        value: _controller.currentPart.clamp(
+                          0,
+                          parts.length - 1,
+                        ),
                         items: [
                           for (final p in parts)
                             DropdownMenuItem(
@@ -494,10 +498,7 @@ class _PasswordUnlockDialogState extends State<_PasswordUnlockDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Not now'),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('View file'),
-        ),
+        FilledButton(onPressed: _submit, child: const Text('View file')),
       ],
     );
   }

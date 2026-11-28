@@ -8,7 +8,10 @@ class ThemeColorResolver {
 
   final ThemeColorScheme scheme;
 
-  Color resolveColorElement(Map<String, String> attrs, List<XmlColorChild> children) {
+  Color resolveColorElement(
+    Map<String, String> attrs,
+    List<XmlColorChild> children,
+  ) {
     // Word theme colors: prefer themeColor (+ themeShade/themeTint) over the
     // cached sRGB `val` so shaded accents match the active theme.
     final themeColor = attrs['themeColor'];
@@ -26,7 +29,10 @@ class ThemeColorResolver {
         return _applyModifiers(_fromSrgb(val), children);
       }
       if (_schemeNames.contains(val) || _wordThemeNames.contains(val)) {
-        return _applyThemeAttrs(scheme.resolveScheme(_mapThemeColorName(val)), attrs);
+        return _applyThemeAttrs(
+          scheme.resolveScheme(_mapThemeColorName(val)),
+          attrs,
+        );
       }
       if (_prstNames.contains(val)) {
         return _applyModifiers(_prstColor(val), children);
@@ -138,7 +144,8 @@ class ThemeColorResolver {
     }
   }
 
-  static double _luminance(double r, double g, double b) => 0.299 * r + 0.587 * g + 0.114 * b;
+  static double _luminance(double r, double g, double b) =>
+      0.299 * r + 0.587 * g + 0.114 * b;
 
   static int _parseModifierValue(String? raw) {
     if (raw == null) return 100000;
@@ -154,10 +161,22 @@ class ThemeColorResolver {
   }
 
   static const _schemeNames = {
-    'dk1', 'lt1', 'dk2', 'lt2',
-    'tx1', 'tx2', 'bg1', 'bg2',
-    'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6',
-    'hlink', 'folHlink',
+    'dk1',
+    'lt1',
+    'dk2',
+    'lt2',
+    'tx1',
+    'tx2',
+    'bg1',
+    'bg2',
+    'accent1',
+    'accent2',
+    'accent3',
+    'accent4',
+    'accent5',
+    'accent6',
+    'hlink',
+    'folHlink',
   };
 
   static const _wordThemeNames = {
