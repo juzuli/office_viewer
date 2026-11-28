@@ -76,6 +76,7 @@ class XlsxTilePainter {
         var k = math.max(index.rowStart[ri], first - 8);
         for (; k < end && index.cellCols[k] <= c1; k++) {
           final col = index.cellCols[k];
+          if (index.colWidth(col) <= 0) continue; // hidden column
           visit(k, row, col, col < c0);
         }
       }

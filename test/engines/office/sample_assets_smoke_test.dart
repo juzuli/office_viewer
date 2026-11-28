@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/office/office_internals.dart';
 
+import 'helpers/tile_pixels.dart';
+
 /// Opens the example_app bundled samples through [OfficeSuiteEngine].
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -37,8 +39,8 @@ void main() {
         scale: 1,
       ),
     );
-    expect((tile as PixelTile).pixels.length, tile.width * tile.height * 4);
-    // Not a solid failure — blank white is ok for sparse docs, but size must match.
+    expect(tile, isA<ImageTile>());
+    expect((await pixelsOf(tile)).length, tile.width * tile.height * 4);
     expect(tile.width, greaterThan(0));
     await handle.close();
   }

@@ -76,8 +76,10 @@ void main() {
       colorScheme: ThemeColorScheme.defaults,
       fontScheme: ThemeFontScheme.defaults,
     );
-    final dl = const PptxLayout().layout(slide, theme, applyInheritance: false);
-    final fills = dl.ops.whereType<FillRectOp>().where((op) {
+    final dl = const PptxLayout()
+        .layout(slide, theme, applyInheritance: false)
+        .display;
+    final fills = dl.flat.whereType<FillRectOp>().where((op) {
       return op.rect.width < 900;
     }).toList();
     expect(fills, isNotEmpty);

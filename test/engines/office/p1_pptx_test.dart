@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/office/office_internals.dart';
+import 'package:office_viewer/src/engines/office/office_handle.dart';
+import 'package:office_viewer/src/engines/office/pipeline/open_pipeline.dart';
 import 'package:office_viewer/src/engines/office/ooxml/pptx/pptx_inheritance.dart';
 
 import 'helpers/display_list_util.dart';
@@ -17,7 +19,7 @@ Future<DisplayList> _firstList(Uint8List bytes) async {
     DocumentSource.bytes(bytes, fileName: 'a.pptx'),
   );
   addTearDown(handle.close);
-  return (handle as dynamic).displayLists.first as DisplayList;
+  return (handle as PptxHandle).slides.first.display;
 }
 
 void expectRect(Rect actual, Rect expected, {double tol = 0.01}) {
@@ -224,12 +226,13 @@ void main() {
         pptxSld(pptxRect(x: 0, y: 0, w: _emuPt * 10, h: _emuPt * 10)),
         pptxSld(pptxRect(x: 0, y: 0, w: _emuPt * 10, h: _emuPt * 10)),
       ]);
+      // The worker pipeline runs inline here so the counter is visible.
       final before = PptxInheritance.mergeCalls;
-      final handle = await OfficeSuiteEngine().open(
-        DocumentSource.bytes(bytes, fileName: 'a.pptx'),
+      final outcome = await runOpenPipeline(
+        jobForBytes(bytes, fileName: 'a.pptx'),
       );
+      expect(outcome, isA<OpenSuccess>());
       expect(PptxInheritance.mergeCalls - before, 3);
-      await handle.close();
     });
   });
 

@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/src/engines/office/ooxml/drawing/charts/chart_painter.dart';
-import 'package:office_viewer/src/engines/office/model/display_list.dart';
+import 'helpers/display_list_util.dart';
 
 void main() {
   test('honors sparse pt idx order for categories and values', () {
@@ -35,10 +35,7 @@ void main() {
       xml,
       size: const Size(320, 220),
     );
-    final texts = painted.ops
-        .whereType<DrawTextRawOp>()
-        .map((t) => t.text)
-        .toList();
+    final texts = placedTexts(painted).map((t) => t.text).toList();
     expect(texts.contains('A'), isTrue);
     expect(texts.contains('B'), isTrue);
     expect(texts.contains('C'), isTrue);
@@ -76,12 +73,11 @@ void main() {
 ''';
     const size = Size(400, 240);
     final painted = const ChartPainter().paintCachedChart(xml, size: size);
-    final legend = painted.ops
-        .whereType<DrawTextRawOp>()
-        .where((t) => t.text == 'Revenue')
-        .toList();
+    final legend = placedTexts(
+      painted,
+    ).where((t) => t.text == 'Revenue').toList();
     expect(legend, isNotEmpty);
-    expect(legend.first.box.left, greaterThan(size.width * 0.55));
+    expect(legend.first.rect.left, greaterThan(size.width * 0.55));
   });
 
   test('negative values produce tick labels below zero', () {
@@ -111,10 +107,7 @@ void main() {
       xml,
       size: const Size(300, 220),
     );
-    final texts = painted.ops
-        .whereType<DrawTextRawOp>()
-        .map((t) => t.text)
-        .toSet();
+    final texts = placedTexts(painted).map((t) => t.text).toSet();
     expect(texts.any((t) => t.startsWith('-')), isTrue);
     expect(texts.contains('-8') || texts.contains('10'), isTrue);
   });

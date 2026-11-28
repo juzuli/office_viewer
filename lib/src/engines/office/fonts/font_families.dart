@@ -4,16 +4,23 @@
 /// The bundled files are subsetted derivatives of Liberation, Carlito and
 /// Caladea. Their OFL Reserved Font Names ("Liberation", "Arimo", "Tinos",
 /// "Cousine", "Carlito") may not be kept by a modified version, so the
-/// families are renamed (`tool/fonts/build_fonts.py`).
+/// families are renamed (`tool/fonts/build_fonts.py`); the Calibri-metric
+/// family is "OV Humanist Metric" because "Carlito" is itself reserved.
 abstract final class BundledFonts {
   static const String sans = 'OV Sans';
   static const String serif = 'OV Serif';
   static const String mono = 'OV Mono';
-  static const String carlito = 'OV Carlito Metric';
+  static const String calibriMetric = 'OV Humanist Metric';
   static const String caladea = 'OV Caladea Metric';
 
   /// Every bundled family.
-  static const List<String> families = [sans, serif, mono, carlito, caladea];
+  static const List<String> families = [
+    sans,
+    serif,
+    mono,
+    calibriMetric,
+    caladea,
+  ];
 
   /// Asset files of [family] in the order regular, bold, italic, bold italic.
   static List<String> assetsOf(String family) {
@@ -21,7 +28,7 @@ abstract final class BundledFonts {
       sans => 'OVSans',
       serif => 'OVSerif',
       mono => 'OVMono',
-      carlito => 'OVCarlitoMetric',
+      calibriMetric => 'OVHumanistMetric',
       caladea => 'OVCaladeaMetric',
       _ => throw ArgumentError('Not a bundled family: $family'),
     };
@@ -55,14 +62,20 @@ abstract final class BundledFonts {
     'cousine': mono,
     'consolas': mono,
     'lucida console': mono,
-    'calibri': carlito,
-    'calibri light': carlito,
-    'carlito': carlito,
+    'calibri': calibriMetric,
+    'calibri light': calibriMetric,
+    'carlito': calibriMetric,
     'cambria': caladea,
     'caladea': caladea,
   };
 
-  static const Set<String> _bundled = {sans, serif, mono, carlito, caladea};
+  static const Set<String> _bundled = {
+    sans,
+    serif,
+    mono,
+    calibriMetric,
+    caladea,
+  };
 
   /// The bundled family that stands in for the Office typeface [name].
   ///
@@ -83,7 +96,7 @@ abstract final class BundledFonts {
         key.contains('code')) {
       return mono;
     }
-    if (key.contains('calibri')) return carlito;
+    if (key.contains('calibri')) return calibriMetric;
     if (key.contains('cambria')) return caladea;
     if (key.contains('sans') || key.contains('gothic')) return sans;
     if (key.contains('serif') ||

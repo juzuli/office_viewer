@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/src/engines/office/office_internals.dart';
 import 'package:office_viewer/src/engines/office/ooxml/docx/docx_model.dart';
 
+import 'helpers/display_list_util.dart';
 import 'helpers/ooxml_zip.dart';
 
 DocxDocument _parse(Uint8List bytes) =>
@@ -13,11 +14,8 @@ DocxDocument _parse(Uint8List bytes) =>
 List<DisplayList> _layout(Uint8List bytes) =>
     const DocxLayout().layout(_parse(bytes));
 
-List<DrawTextRawOp> _texts(DisplayList list) =>
-    list.ops.whereType<DrawTextRawOp>().toList();
-
-DrawTextRawOp _textContaining(DisplayList list, String needle) =>
-    _texts(list).firstWhere((t) => t.text.contains(needle));
+PlacedText _textContaining(DisplayList list, String needle) =>
+    textContaining(list, needle);
 
 const _png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
 
@@ -80,7 +78,8 @@ void main() {
       final page = _layout(bytes).first;
       final op = _textContaining(page, 'Centered');
       expect(op.align, TextAlign.center);
-      expect(op.box.left, 72 + 36);
+      // The indent is applied by the text block inside the content box.
+      expect(op.rect.left + op.op.block.paras.first.style.indentLeftPt, 72 + 36);
     });
   });
 
@@ -175,7 +174,7 @@ void main() {
       final img = p.runs.map((r) => r.image).whereType<DocImage>().single;
       expect(img.widthPt, 100);
       expect(img.heightPt, 50);
-      expect(img.bytes, isNotNull);
+      expect(img.imagePath, 'word/media/image1.png');
     });
 
     test('falls back to mc:Fallback when Choice has no supported drawing', () {
@@ -193,12 +192,12 @@ void main() {
       final p = doc.body.first as DocParagraph;
       final imgs = p.runs.map((r) => r.image).whereType<DocImage>().toList();
       expect(imgs, hasLength(1));
-      expect(imgs.single.bytes, isNotNull);
+      expect(imgs.single.imagePath, 'word/media/image1.png');
     });
   });
 
   group('DOCX fonts', () {
-    test('Calibri maps to Carlito and Cambria to Caladea', () {
+    test('Calibri and Cambria map to the metric-compatible bundled families', () {
       final doc = _parse(
         docxOf(
           body:
@@ -209,10 +208,10 @@ void main() {
         ),
       );
       final runs = (doc.body.first as DocParagraph).runs;
-      expect(runs[0].style.fontFamily, 'Carlito');
-      expect(runs[1].style.fontFamily, 'Caladea');
-      expect(runs[2].style.fontFamily, 'Liberation Sans');
-      expect(runs[3].style.fontFamily, 'Liberation Serif');
+      expect(runs[0].style.fontFamily, BundledFonts.calibriMetric);
+      expect(runs[1].style.fontFamily, BundledFonts.caladea);
+      expect(runs[2].style.fontFamily, BundledFonts.sans);
+      expect(runs[3].style.fontFamily, BundledFonts.serif);
     });
   });
 }

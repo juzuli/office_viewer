@@ -3,40 +3,28 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
-import 'package:office_viewer/src/engines/office/office_internals.dart';
 import 'package:office_viewer/src/engines/office/office_handle.dart';
+import 'package:office_viewer/src/engines/office/office_internals.dart';
+
+import 'helpers/tile_pixels.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final samplesDir = Directory('${Directory.current.path}/example_app/assets');
 
-  Future<OfficeSuiteHandle> open(String name) async {
+  Future<OfficeDocumentHandle> open(String name) async {
     final bytes = await File('${samplesDir.path}/$name').readAsBytes();
-    return await OfficeSuiteEngine().open(
+    return OfficeSuiteEngine().open(
       DocumentSource.bytes(bytes, fileName: name),
-    ) as OfficeSuiteHandle;
-  }
-
-  int nonWhite(RenderedTile tile) {
-    var n = 0;
-    final rgba = (tile as PixelTile).pixels;
-    for (var i = 0; i + 3 < rgba.length; i += 4) {
-      if (rgba[i] != 255 || rgba[i + 1] != 255 || rgba[i + 2] != 255) n++;
-    }
-    return n;
-  }
-
-  test('sample.docx has contentful display list and non-white tile', () async {
-    final h = await open('sample.docx');
-    expect(h.parts.length, greaterThanOrEqualTo(1));
-    final dl = h.displayLists.first;
-    final textOps = dl.ops.whereType<DrawTextRawOp>().length;
-    // ignore: avoid_print
-    print(
-      'docx pages=${h.parts.length} ops=${dl.ops.length} textOps=$textOps '
-      'size=${h.parts.first.size}',
     );
+  }
+
+  test('sample.docx has contentful page and non-white tile', () async {
+    final h = await open('sample.docx') as DocxHandle;
+    expect(h.parts.length, greaterThanOrEqualTo(1));
+    final dl = h.paginator.pages.first.display;
+    final textOps = dl.flat.whereType<TextOp>().length;
     expect(dl.ops.length, greaterThan(1));
     expect(textOps, greaterThan(0));
     final tile = await h.renderTile(
@@ -46,20 +34,15 @@ void main() {
         scale: 1,
       ),
     );
-    expect(nonWhite(tile), greaterThan(0));
+    expect(await nonWhitePixels(tile), greaterThan(0));
+    tile.dispose();
     await h.close();
   });
 
   test('large_sheet.xlsx has cells painted', () async {
-    final h = await open('large_sheet.xlsx');
+    final h = await open('large_sheet.xlsx') as XlsxHandle;
     expect(h.parts.first.kind, PartKind.sheet);
-    final dl = h.displayLists.first;
-    // ignore: avoid_print
-    print(
-      'xlsx parts=${h.parts.length} ops=${dl.ops.length} '
-      'size=${h.parts.first.size}',
-    );
-    expect(dl.ops.length, greaterThan(1));
+    expect(h.sheets.first.sheet.cellCount, greaterThan(0));
     final tile = await h.renderTile(
       const TileRequest(
         partIndex: 0,
@@ -67,22 +50,17 @@ void main() {
         scale: 1,
       ),
     );
-    expect(nonWhite(tile), greaterThan(0));
+    expect(await nonWhitePixels(tile), greaterThan(0));
+    tile.dispose();
     await h.close();
   });
 
   test('sample_deck.pptx has shapes/text on slide 1', () async {
-    final h = await open('sample_deck.pptx');
+    final h = await open('sample_deck.pptx') as PptxHandle;
     expect(h.parts.first.kind, PartKind.slide);
-    final dl = h.displayLists.first;
-    final textOps = dl.ops.whereType<DrawTextRawOp>().length;
-    // ignore: avoid_print
-    print(
-      'pptx slides=${h.parts.length} ops=${dl.ops.length} textOps=$textOps '
-      'size=${h.parts.first.size}',
-    );
+    final dl = h.slides.first.display;
     expect(h.parts.length, greaterThanOrEqualTo(1));
-    expect(dl.ops.length, greaterThan(1));
+    expect(dl.flat.whereType<TextOp>(), isNotEmpty);
     // Title sits mid-slide after layout inheritance; sample that band.
     final tile = await h.renderTile(
       const TileRequest(
@@ -91,7 +69,8 @@ void main() {
         scale: 1,
       ),
     );
-    expect(nonWhite(tile), greaterThan(0));
+    expect(await nonWhitePixels(tile), greaterThan(0));
+    tile.dispose();
     await h.close();
   });
 }

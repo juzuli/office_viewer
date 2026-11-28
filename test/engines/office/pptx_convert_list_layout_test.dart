@@ -8,6 +8,7 @@ import 'package:office_viewer/src/engines/office/ooxml/pptx/pptx_ir.dart';
 import 'package:office_viewer/src/engines/office/ooxml/pptx/pptx_layout.dart';
 import 'package:office_viewer/src/engines/office/ooxml/pptx/pptx_parser.dart';
 import 'package:office_viewer/src/engines/office/ooxml/theme/theme.dart';
+import 'helpers/display_list_util.dart';
 
 /// Regression for Office Oxide convert PPTX: CR-joined multilevel body text and
 /// literal `*` paragraphs must not overlap or become `•  *`.
@@ -64,15 +65,12 @@ void main() {
             ? ThemeFontScheme.defaults
             : ThemeFontScheme.parse(themeXml),
       );
-      final dl = const PptxLayout().layout(
-        slide,
-        theme,
-        applyInheritance: false,
-      );
-      final texts = dl.ops
-          .whereType<DrawTextRawOp>()
-          .map((t) => t.text)
-          .toList();
+      final dl = const PptxLayout()
+          .layout(slide, theme, applyInheritance: false)
+          .display;
+      final texts = placedTexts(
+        dl,
+      ).expand((t) => t.op.block.paras).map((p) => p.text).toList();
 
       expect(texts.any((t) => t.contains('\r')), isFalse);
       expect(texts.any((t) => t.startsWith('•  *')), isFalse);
@@ -82,12 +80,12 @@ void main() {
       );
 
       // Visual lines must not share the same Y (overlap regression).
-      final boxes = dl.ops.whereType<DrawTextRawOp>().toList();
+      final boxes = placedTexts(dl);
       for (var i = 1; i < boxes.length; i++) {
-        if (boxes[i].box.top == boxes[i - 1].box.top &&
-            boxes[i].box.left == boxes[i - 1].box.left) {
+        if (boxes[i].rect.top == boxes[i - 1].rect.top &&
+            boxes[i].rect.left == boxes[i - 1].rect.left) {
           fail(
-            'overlapping text at y=${boxes[i].box.top}: '
+            'overlapping text at y=${boxes[i].rect.top}: '
             '"${boxes[i - 1].text}" / "${boxes[i].text}"',
           );
         }

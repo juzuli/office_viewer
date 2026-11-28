@@ -21,8 +21,8 @@ void main() {
       colorScheme: ThemeColorScheme.parse(doc.theme.themeXml!),
       fontScheme: ThemeFontScheme.parse(doc.theme.themeXml!),
     );
-    final dl = const PptxLayout().layout(doc.slides[3], theme);
-    final fills = dl.ops.whereType<FillRectOp>().map((f) => f.color).toSet();
+    final dl = const PptxLayout().layout(doc.slides[3], theme).display;
+    final fills = dl.flat.whereType<FillRectOp>().map((f) => f.color).toSet();
     // header accent + band tint + white (+ slide bg)
     expect(fills.length, greaterThanOrEqualTo(3));
     expect(fills.contains(theme.colorScheme.accent1), isTrue);

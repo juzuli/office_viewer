@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/src/engines/office/ooxml/xlsx/cell_ref.dart';
 import 'package:office_viewer/src/engines/office/ooxml/xlsx/xlsx_layout.dart';
 import 'package:office_viewer/src/engines/office/ooxml/xlsx/xlsx_models.dart';
+import 'package:office_viewer/src/engines/office/ooxml/xlsx/xlsx_sheet_index.dart';
+import 'package:office_viewer/src/engines/office/ooxml/xlsx/xlsx_styles.dart';
 
 XlsxSheet _sheet(CellRange used) => XlsxSheet(
   index: 0,
@@ -12,6 +14,14 @@ XlsxSheet _sheet(CellRange used) => XlsxSheet(
   merges: const [],
   columnWidths: const [],
   rowHeights: const [],
+);
+
+XlsxWorkbook _workbook(XlsxSheet s) => XlsxWorkbook(
+  sheets: [s],
+  styles: XlsxStylesheet.empty,
+  sharedStrings: const [],
+  date1904: false,
+  warnings: const [],
 );
 
 void main() {
@@ -25,9 +35,9 @@ void main() {
     expect(paint.colCount, greaterThanOrEqualTo(XlsxLayout.minPaintCols + 1));
     expect(paint.rowCount, greaterThanOrEqualTo(XlsxLayout.minPaintRows + 1));
 
-    final layout = XlsxLayout.layoutSheet(sheet);
-    expect(layout.size.width, greaterThan(400));
-    expect(layout.size.height, greaterThan(300));
+    final index = XlsxSheetIndex.build(sheet, _workbook(sheet));
+    expect(index.size.width, greaterThan(400));
+    expect(index.size.height, greaterThan(300));
   });
 
   test('larger usedRange is not shrunk by the min floor', () {

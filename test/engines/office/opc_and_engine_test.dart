@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/office/office_internals.dart';
 
+import 'helpers/tile_pixels.dart';
+
 Uint8List _zip(Map<String, String> parts) {
   final archive = Archive();
   for (final e in parts.entries) {
@@ -185,7 +187,8 @@ void main() {
       );
       expect(tile.width, greaterThan(0));
       expect(tile.height, greaterThan(0));
-      expect((tile as PixelTile).pixels.length, tile.width * tile.height * 4);
+      expect(tile, isA<ImageTile>());
+      expect((await pixelsOf(tile)).length, tile.width * tile.height * 4);
       await handle.close();
     }
   });

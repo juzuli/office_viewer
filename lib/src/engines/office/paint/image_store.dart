@@ -128,10 +128,10 @@ class ImageStore {
       return ImageLease._(cached, this);
     }
     final key = '$path@$want';
-    final entry = await (_inFlight[key] ??= _decode(
-      path,
-      want,
-    ).whenComplete(() => _inFlight.remove(key)));
+    final pending = _inFlight[key] ??= _decode(path, want).whenComplete(() {
+      _inFlight.remove(key);
+    });
+    final entry = await pending;
     if (entry.image == null) {
       return ImageLease._(entry..pins = 1, this);
     }
@@ -197,7 +197,12 @@ class ImageStore {
         image.dispose();
         return _Entry(null, 0, 0);
       }
-      final entry = _Entry(image, image.width * image.height * 4, w);
+      // A full-resolution decode satisfies every later request.
+      final entry = _Entry(
+        image,
+        image.width * image.height * 4,
+        w >= srcW ? 1 << 30 : w,
+      );
       _store(path, entry);
       return entry;
     } catch (_) {

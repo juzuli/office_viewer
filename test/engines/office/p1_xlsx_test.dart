@@ -2,19 +2,20 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:office_viewer/office_viewer.dart' show PixelTile, RenderedTile;
-import 'package:office_viewer/src/engines/office/office_internals.dart';
+import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/office/fonts/font_registry.dart';
-import 'package:office_viewer/src/engines/office/paint/tile_renderer.dart';
+import 'package:office_viewer/src/engines/office/handles/xlsx_handle.dart';
+import 'package:office_viewer/src/engines/office/office_internals.dart';
 
 import 'helpers/ooxml_zip.dart';
+import 'helpers/tile_pixels.dart';
 
 XlsxWorkbook _parse(Uint8List bytes) =>
     const XlsxParser().parse(PackageReader.open(bytes));
 
-DisplayList _paint(Uint8List bytes) {
+XlsxSheetIndex _index(Uint8List bytes) {
   final wb = _parse(bytes);
-  return XlsxPainter().paint(wb.sheets.first, wb.styles, wb);
+  return XlsxSheetIndex.build(wb.sheets.first, wb);
 }
 
 const _styles =
@@ -34,29 +35,46 @@ const _styles =
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0"/>'
     '</cellXfs></styleSheet>';
 
-List<DrawParagraphOp> _paragraphs(DisplayList l) =>
-    l.ops.whereType<DrawParagraphOp>().toList();
-
-/// Page-space x extent `(left, right)` of the glyphs of a paragraph op.
-(double, double) _glyphSpan(DrawParagraphOp op) {
-  final boxes = op.paragraph.getBoxesForRange(0, 3);
-  final left = boxes.map((b) => b.left).reduce((a, b) => a < b ? a : b);
-  final right = boxes.map((b) => b.right).reduce((a, b) => a > b ? a : b);
-  return (op.offset.dx + left, op.offset.dx + right);
+Future<XlsxHandle> _open(Uint8List bytes) async {
+  final h = await OfficeSuiteEngine().open(
+    DocumentSource.bytes(bytes, fileName: 'a.xlsx'),
+  );
+  return h as XlsxHandle;
 }
 
-/// Total ink (0 = white page) in a tile; sub-pixel decoration lines count.
-int _inkAmount(RenderedTile t) {
+/// Ink (0 = white) of a tile: sub-pixel decoration lines count.
+Future<int> _ink(RenderedTile t) async {
   var sum = 0;
-  final pixels = (t as PixelTile).pixels;
+  final pixels = await pixelsOf(t);
   for (var i = 0; i < pixels.length; i += 4) {
     sum += 255 - pixels[i];
   }
   return sum ~/ 255;
 }
 
-Future<int> _ink(int styleIndex) async {
-  final list = _paint(
+/// Horizontal ink extent `(left, right)` in points of the pixel row band
+/// `[y0, y1)` of a tile rendered at [scale].
+Future<(double, double)> _inkSpan(
+  RenderedTile t,
+  double scale,
+  int y0,
+  int y1,
+) async {
+  final px = await pixelsOf(t);
+  var left = t.width, right = -1;
+  for (var y = y0; y < y1; y++) {
+    for (var x = 0; x < t.width; x++) {
+      if (px[(y * t.width + x) * 4] < 160) {
+        if (x < left) left = x;
+        if (x > right) right = x;
+      }
+    }
+  }
+  return (left / scale, (right + 1) / scale);
+}
+
+Future<int> _styleInk(int styleIndex) async {
+  final h = await _open(
     xlsxOf(
       stylesXml: _styles,
       sharedStrings: ['Hello'],
@@ -66,12 +84,17 @@ Future<int> _ink(int styleIndex) async {
       ),
     ),
   );
-  final tile = await TileRenderer().render(
-    list,
-    const ui.Rect.fromLTWH(0, 0, 100, 16),
-    3,
+  final tile = await h.renderTile(
+    const TileRequest(
+      partIndex: 0,
+      region: ui.Rect.fromLTWH(0, 0, 100, 16),
+      scale: 3,
+    ),
   );
-  return _inkAmount(tile);
+  final ink = await _ink(tile);
+  tile.dispose();
+  await h.close();
+  return ink;
 }
 
 void main() {
@@ -80,8 +103,8 @@ void main() {
   setUpAll(() => FontRegistry.instance.ensureRegistered());
 
   group('XLSX alignment', () {
-    test('left / centre / right alignment is applied exactly once', () {
-      final list = _paint(
+    test('left / centre / right alignment is applied exactly once', () async {
+      final h = await _open(
         xlsxOf(
           stylesXml: _styles,
           sharedStrings: ['Lft', 'Mid', 'End'],
@@ -94,14 +117,24 @@ void main() {
         ),
       );
       final colW = XlsxLayout.excelColWidthToPoints(30);
-      final paras = _paragraphs(list);
-      expect(paras, hasLength(3));
-      final (leftL, _) = _glyphSpan(paras[0]);
-      final (midL, midR) = _glyphSpan(paras[1]);
-      final (_, endR) = _glyphSpan(paras[2]);
-      expect(leftL, closeTo(2, 0.5));
-      expect((midL + midR) / 2, closeTo(colW / 2, 0.5));
-      expect(endR, closeTo(colW - 2, 0.5));
+      const scale = 4.0;
+      final tile = await h.renderTile(
+        TileRequest(
+          partIndex: 0,
+          region: ui.Rect.fromLTWH(0, 0, colW, 45),
+          scale: scale,
+        ),
+      );
+      // Rows are 15 pt tall; text sits in the lower part of each row, the
+      // gridline between rows is lighter than the ink threshold.
+      final (leftL, _) = await _inkSpan(tile, scale, 2 * 4, 14 * 4);
+      final (midL, midR) = await _inkSpan(tile, scale, 17 * 4, 29 * 4);
+      final (_, endR) = await _inkSpan(tile, scale, 32 * 4, 44 * 4);
+      expect(leftL, closeTo(2, 1.0));
+      expect((midL + midR) / 2, closeTo(colW / 2, 1.0));
+      expect(endR, closeTo(colW - 2, 1.0));
+      tile.dispose();
+      await h.close();
     });
   });
 
@@ -119,18 +152,26 @@ void main() {
     test('hidden row/col get zero extent', () {
       final sheet = _parse(bytes).sheets.first;
       expect(sheet.rowHeights.single.hidden, isTrue);
-      final layout = XlsxLayout.layoutSheet(sheet);
-      expect(layout.rowHeights[1], 0);
-      expect(layout.rowHeights[0], greaterThan(0));
-      expect(layout.rowTops[2], layout.rowTops[1]);
-      expect(layout.colWidths[1], 0);
-      expect(layout.colLefts[2], layout.colLefts[1]);
+      final index = _index(bytes);
+      expect(index.rowHeight(1), 0);
+      expect(index.rowHeight(0), greaterThan(0));
+      expect(index.rowTop(2), index.rowTop(1));
+      expect(index.colWidth(1), 0);
+      expect(index.colLeft(2), index.colLeft(1));
     });
 
-    test('cells in hidden rows/cols are not painted', () {
-      final list = _paint(bytes);
+    test('cells in hidden rows/cols are not painted', () async {
+      final h = await _open(bytes);
+      await h.renderTile(
+        const TileRequest(
+          partIndex: 0,
+          region: ui.Rect.fromLTWH(0, 0, 200, 100),
+          scale: 1,
+        ),
+      );
       // Only A1 and A3 remain visible.
-      expect(_paragraphs(list), hasLength(2));
+      expect(h.painterFor(0).lastPaintedCells, 2);
+      await h.close();
     });
   });
 
@@ -151,9 +192,9 @@ void main() {
       final range = XlsxLayout.paintRangeFor(sheet);
       expect(range.colCount, lessThan(100));
       expect(range.rowCount, lessThan(200));
-      final list = XlsxPainter().paint(sheet, wb.styles, wb);
-      expect(list.size.width, lessThan(5000));
-      expect(list.size.height, lessThan(5000));
+      final index = XlsxSheetIndex.build(sheet, wb);
+      expect(index.size.width, lessThan(5000));
+      expect(index.size.height, lessThan(5000));
     });
 
     test('merges extend the populated range', () {
@@ -192,9 +233,9 @@ void main() {
 
   group('XLSX underline / strike', () {
     test('are painted', () async {
-      final plain = await _ink(0);
-      final underlined = await _ink(3);
-      final struck = await _ink(4);
+      final plain = await _styleInk(0);
+      final underlined = await _styleInk(3);
+      final struck = await _styleInk(4);
       expect(plain, greaterThan(0));
       expect(underlined, greaterThan(plain + 8));
       expect(struck, greaterThan(plain + 8));

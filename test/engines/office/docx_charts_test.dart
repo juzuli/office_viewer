@@ -7,6 +7,7 @@ import 'package:office_viewer/src/engines/office/ooxml/docx/docx_model.dart';
 import 'package:office_viewer/src/engines/office/ooxml/docx/docx_parser.dart';
 import 'package:office_viewer/src/engines/office/ooxml/drawing/charts/chart_painter.dart';
 import 'package:office_viewer/src/engines/office/model/display_list.dart';
+import 'helpers/display_list_util.dart';
 import 'package:office_viewer/src/engines/office/ooxml/opc/package_reader.dart';
 
 void main() {
@@ -39,14 +40,12 @@ void main() {
     expect(chart.widthPt, greaterThan(100));
     expect(chart.heightPt, greaterThan(80));
 
-    final painted = const ChartPainter().paintCachedChart(
-      chart.chartXml,
-      size: Size(chart.widthPt, chart.heightPt),
+    final size = Size(chart.widthPt, chart.heightPt);
+    final painted = DisplayList(
+      ops: const ChartPainter().paint(chart.model, size),
+      size: size,
     );
-    final texts = painted.ops
-        .whereType<DrawTextRawOp>()
-        .map((t) => t.text)
-        .toSet();
+    final texts = placedTexts(painted).map((t) => t.text).toSet();
 
     expect(texts.contains('Revenue vs. Cost'), isTrue);
     expect(texts.contains('Month'), isTrue);
@@ -56,16 +55,16 @@ void main() {
     expect(texts.any((t) => t.contains('no cached')), isFalse);
 
     // Axis titles force right-side legend: labels sit to the right of the plot.
-    final legendOps = painted.ops.whereType<DrawTextRawOp>().where(
-      (t) => t.text == 'Revenue' || t.text == 'Cost',
-    );
+    final legendOps = placedTexts(
+      painted,
+    ).where((t) => t.text == 'Revenue' || t.text == 'Cost');
     expect(legendOps, isNotEmpty);
-    expect(legendOps.every((t) => t.box.left > chart.widthPt * 0.55), isTrue);
+    expect(legendOps.every((t) => t.rect.left > chart.widthPt * 0.55), isTrue);
 
     final pages = const DocxLayout().layout(doc);
     expect(pages, isNotEmpty);
     final pageTexts = pages
-        .expand((p) => p.ops.whereType<DrawTextRawOp>())
+        .expand(placedTexts)
         .map((t) => t.text)
         .toSet();
     expect(pageTexts.contains('Month'), isTrue);

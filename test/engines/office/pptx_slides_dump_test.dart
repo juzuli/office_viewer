@@ -53,12 +53,10 @@ void main() {
           print('  other ${n.runtimeType}');
         }
       }
-      final dl = const PptxLayout().layout(
-        slide,
-        theme,
-        applyInheritance: false,
-      );
-      final texts = dl.ops.whereType<DrawTextRawOp>().length;
+      final dl = const PptxLayout()
+          .layout(slide, theme, applyInheritance: false)
+          .display;
+      final texts = dl.flat.whereType<TextOp>().length;
       print('  displayList ops=${dl.ops.length} textOps=$texts');
     }
   });

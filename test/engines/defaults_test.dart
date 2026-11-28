@@ -128,7 +128,7 @@ void main() {
   group('end to end through the default registry', () {
     final reg = OfficeEngineRegistry.withDefaults();
 
-    test('a pptx opens by content, renders a PixelTile and closes', () async {
+    test('a pptx opens by content, renders an ImageTile and closes', () async {
       final h = await reg.open(
         const DocumentSource.file('test/fixtures/office/sample_deck.pptx'),
       );
@@ -145,9 +145,8 @@ void main() {
           scale: 1,
         ),
       );
-      expect(tile, isA<PixelTile>());
+      expect(tile, isA<ImageTile>());
       expect(tile.byteSize, 100 * 100 * 4);
-      expect((tile as PixelTile).format, TilePixelFormat.rgba8888);
       tile.dispose();
       await h.close();
       expect(h.isClosed, isTrue);
