@@ -2,6 +2,7 @@
 // cancellation, priority ordering, error mapping and the password flows. The
 // real backends are covered by example_app/integration_test/pdf_backend_test.dart.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
@@ -10,10 +11,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/pdf/backend/pdf_backend.dart';
 import 'package:office_viewer/src/engines/pdf/pdf_engine.dart';
+import 'package:office_viewer/src/engines/pdf/pdf_handle.dart';
 import 'package:office_viewer/src/engines/pdf/pdf_structure.dart';
 import 'package:office_viewer/src/engines/pdf/render_scheduler.dart';
 
 import 'fake_pdf_backend.dart';
+import 'fake_pdf_structure.dart';
 
 const _plain = 'test/fixtures/pdf/quartz_single_a4.pdf';
 const _file = DocumentSource.file(_plain);
@@ -35,6 +38,14 @@ TileRequest _req({
 bool _isTransparent(RenderedTile t) =>
     t is PixelTile && t.width == 1 && t.height == 1;
 
+/// Waits (real time) until [condition] holds.
+Future<void> _until(bool Function() condition) async {
+  for (var i = 0; i < 200 && !condition(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+  expect(condition(), isTrue);
+}
+
 /// Lets queued microtasks and zero-duration timers run.
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
@@ -46,7 +57,7 @@ void main() {
     backend = FakePdfBackend(
       pageSizes: const [Size(612, 792), Size(792, 612), Size(100, 200)],
     );
-    engine = PdfEngine(backend: backend);
+    engine = PdfEngine(backend: backend, structure: PdfStructureProvider.none);
   });
 
   group('engine', () {
@@ -131,7 +142,7 @@ void main() {
     test('an open cancelled while the backend works closes the doc', () async {
       final source = CancellationSource();
       final slow = _SlowOpenBackend(backend, source);
-      final e = PdfEngine(backend: slow);
+      final e = PdfEngine(backend: slow, structure: PdfStructureProvider.none);
       await expectLater(
         e.open(_file, options: OpenOptions(cancel: source.token)),
         throwsA(isA<OperationCancelledException>()),
@@ -269,7 +280,7 @@ void main() {
     });
   });
 
-  group('passwords (no native support: Android < 11)', () {
+  group('passwords (no native support, no Dart layer)', () {
     setUp(() {
       backend
         ..supportsNativePassword = false
@@ -295,99 +306,476 @@ void main() {
         throwsA(isA<EncryptionUnsupportedError>()),
       );
     });
-
-    test('the structure seam decrypts and the plain PDF is rendered', () async {
-      final provider = _DecryptingProvider(
-        expected: 'open-sesame',
-        plain: Uint8List.fromList('%PDF-1.7 plain'.codeUnits),
-      );
-      final e = PdfEngine(backend: backend, structure: provider);
-      final h = await e.open(
-        _file,
-        options: const OpenOptions(password: 'open-sesame'),
-      );
-      addTearDown(h.close);
-      expect(provider.decryptCalls, 1);
-      expect(backend.opens, hasLength(2));
-      expect(backend.opens.last.bytes, provider.plain.length);
-      expect(backend.opens.last.password, isNull);
-      expect(provider.openedWithPlain, isTrue);
-      final tile = await h.renderTile(_req());
-      expect(tile.width, 256);
-    });
-
-    test('no password: the empty one is tried (owner-only files)', () async {
-      final provider = _DecryptingProvider(
-        expected: '',
-        plain: Uint8List.fromList('%PDF-1.7 plain'.codeUnits),
-      );
-      final e = PdfEngine(backend: backend, structure: provider);
-      final h = await e.open(_file);
-      addTearDown(h.close);
-      expect(provider.passwords, ['']);
-      expect(h.parts, isNotEmpty);
-    });
-
-    test('no password: a user password still means a prompt', () async {
-      final provider = _DecryptingProvider(
-        expected: 'open-sesame',
-        plain: Uint8List(1),
-      );
-      final e = PdfEngine(backend: backend, structure: provider);
-      await expectLater(
-        e.open(_file),
-        throwsA(
-          isA<PasswordRequiredError>().having(
-            (e) => e is IncorrectPasswordError,
-            'incorrect',
-            isFalse,
-          ),
-        ),
-      );
-      expect(provider.passwords, ['']);
-    });
-
-    test('the Dart verifier\'s wrong-password error is surfaced', () async {
-      final provider = _DecryptingProvider(
-        expected: 'other',
-        plain: Uint8List(1),
-      );
-      final e = PdfEngine(backend: backend, structure: provider);
-      await expectLater(
-        e.open(_file, options: const OpenOptions(password: 'open-sesame')),
-        throwsA(isA<IncorrectPasswordError>()),
-      );
-    });
   });
 
-  group('structure seam', () {
-    test('a structure adds capabilities, labels and text', () async {
-      final structure = _FakeStructure();
-      final e = PdfEngine(backend: backend, structure: _Provider(structure));
-      final h = await e.open(_file);
-      expect(h.capabilities, containsAll([OfficeCapability.text]));
+  group('structure seam: open flow', () {
+    PdfEngine engineWith(FakePdfStructureProvider p) =>
+        PdfEngine(backend: backend, structure: p);
+
+    test('capabilities, labels, text, links and outline', () async {
+      final structure = FakePdfStructure();
+      final provider = FakePdfStructureProvider(structure: structure);
+      final h = await engineWith(provider).open(_file);
+      expect(
+        h.capabilities,
+        containsAll([
+          OfficeCapability.text,
+          OfficeCapability.links,
+          OfficeCapability.outline,
+          OfficeCapability.cancellation,
+          OfficeCapability.renderPriority,
+        ]),
+      );
       expect(h.parts.map((p) => p.label), ['i', 'ii', 'iii']);
       expect((await h.loadText(1))?.text, 'page 1');
+      expect(await h.loadLinks(0), hasLength(2));
+      expect((await h.loadOutline()).single.title, 'a');
       await h.close();
       expect(structure.disposed, isTrue);
     });
 
-    test('a structure that throws leaves the document render-only', () async {
-      final e = PdfEngine(backend: backend, structure: const _Provider(null));
-      final h = await e.open(_file);
+    test('a parse that fails leaves the document render-only', () async {
+      final provider = FakePdfStructureProvider(error: StateError('bad'));
+      final h = await engineWith(provider).open(_file);
       addTearDown(h.close);
-      expect(h.capabilities, isNot(contains(OfficeCapability.text)));
+      expect(h.capabilities, {
+        OfficeCapability.cancellation,
+        OfficeCapability.renderPriority,
+      });
+      expect(h.parts.every((p) => p.label == null), isTrue);
+      expect(await h.loadText(0), isNull);
+      expect(provider.session!.discards, 0);
     });
 
-    test('a structure with the wrong page count is ignored', () async {
-      final e = PdfEngine(
-        backend: backend,
-        structure: _Provider(_FakeStructure(labels: ['a'])),
+    test('a corrupt Dart parse still opens render-only', () async {
+      final provider = FakePdfStructureProvider(
+        error: const CorruptDocumentError('no xref'),
       );
-      final h = await e.open(_file);
+      final h = await engineWith(provider).open(_file);
+      addTearDown(h.close);
+      expect(h.capabilities, isNot(contains(OfficeCapability.text)));
+      expect(h.parts, hasLength(3));
+    });
+
+    test('native and Dart open at the same time when not encrypted', () async {
+      final gate = Completer<void>();
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(),
+        gate: gate.future,
+      );
+      final opening = engineWith(provider).open(_file);
+      await _until(() => backend.opens.isNotEmpty);
+      expect(backend.opens, hasLength(1)); // native is already open
+      gate.complete();
+      final h = await opening;
+      addTearDown(h.close);
+      expect(backend.opens, hasLength(1));
+    });
+
+    test('an encrypted-looking file waits for the Dart verdict', () async {
+      final gate = Completer<void>();
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(),
+        looksEncrypted: true,
+        gate: gate.future,
+      );
+      final opening = engineWith(provider).open(_file);
+      // Real file I/O precedes the parse: give it time to get that far.
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(backend.opens, isEmpty);
+      gate.complete();
+      final h = await opening;
+      addTearDown(h.close);
+      expect(backend.opens, hasLength(1));
+    });
+
+    test('the Dart password errors come before any native open', () async {
+      for (final error in <Object>[
+        const PasswordRequiredError(),
+        const IncorrectPasswordError(),
+        const EncryptionUnsupportedError('pubsec'),
+      ]) {
+        backend.opens.clear();
+        final provider = FakePdfStructureProvider(
+          error: error,
+          looksEncrypted: true,
+        );
+        await expectLater(
+          engineWith(provider).open(_file),
+          throwsA(isA<OfficeError>().having((e) => e, 'error', same(error))),
+        );
+        expect(backend.opens, isEmpty);
+        expect(provider.session!.discards, 1);
+      }
+    });
+
+    test('a late Dart password error closes the speculative open', () async {
+      // The probe said "plain" but the parse found encryption.
+      final provider = FakePdfStructureProvider(
+        error: const IncorrectPasswordError(),
+      );
+      await expectLater(
+        engineWith(provider).open(_file),
+        throwsA(isA<IncorrectPasswordError>()),
+      );
+      expect(backend.openDocs, isEmpty);
+      expect(backend.closedDocs, hasLength(1));
+    });
+
+    test('the password is handed to the Dart layer and the backend', () async {
+      backend.userPassword = 'open-sesame';
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(encrypted: true),
+        looksEncrypted: true,
+      );
+      final h = await engineWith(provider)
+          .open(_file, options: const OpenOptions(password: 'open-sesame'));
+      addTearDown(h.close);
+      expect(provider.passwordSeen, 'open-sesame');
+      expect(backend.opens.single.password, 'open-sesame');
+      expect(provider.structure!.disposed, isFalse);
+      expect((provider.structure as FakePdfStructure).rewrites, 0);
+    });
+
+    test('canCopyText is exposed on the handle', () async {
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(copyAllowed: false),
+      );
+      final h = await engineWith(provider).open(_file) as PdfDocumentHandle;
+      addTearDown(h.close);
+      expect(h.canCopyText, isFalse);
+      expect(h.hasStructure, isTrue);
+      // Text is still there (search, highlight): only copying is restricted.
+      expect(await h.loadText(0), isNotNull);
+
+      final plain = await engine.open(_file) as PdfDocumentHandle;
+      addTearDown(plain.close);
+      expect(plain.canCopyText, isTrue);
+      expect(plain.hasStructure, isFalse);
+    });
+
+    test('trimMemory reaches the structure', () async {
+      final structure = FakePdfStructure();
+      final h = await engineWith(FakePdfStructureProvider(structure: structure))
+          .open(_file);
+      addTearDown(h.close);
+      h.trimMemory();
+      expect(structure.trims, 1);
+    });
+
+    test('resolveNamedTarget goes through the structure', () async {
+      final h = await engineWith(
+        FakePdfStructureProvider(structure: FakePdfStructure()),
+      ).open(_file);
+      addTearDown(h.close);
+      expect(await h.resolveNamedTarget('x'), const PartTarget(2));
+      expect(await h.resolveNamedTarget('y'), isNull); // page 77 is not there
+    });
+  });
+
+  group('structure seam: Dart vs native pages', () {
+    PdfEngine engineWith(FakePdfStructureProvider p) =>
+        PdfEngine(backend: backend, structure: p);
+
+    test('fewer Dart pages: features only for the matched pages', () async {
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(
+          sizes: const [Size(612, 792)],
+          pageLabels: const ['a'],
+        ),
+      );
+      final h = await engineWith(provider).open(_file);
+      addTearDown(h.close);
+      expect(h.parts, hasLength(3)); // the renderer's count rules
+      expect(h.parts.map((p) => p.label), ['a', null, null]);
+      expect(h.capabilities, contains(OfficeCapability.text));
+      expect(await h.loadText(0), isNotNull);
+      expect(await h.loadText(1), isNull);
+      expect(await h.loadLinks(2), isEmpty);
+      expect(await h.loadLinks(0), isNotEmpty);
+    });
+
+    test('more Dart pages: the extra ones are ignored', () async {
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(
+          sizes: const [
+            Size(612, 792),
+            Size(792, 612),
+            Size(100, 200),
+            Size(10, 10),
+          ],
+          pageLabels: const ['a', 'b', 'c', 'd'],
+        ),
+      );
+      final h = await engineWith(provider).open(_file);
       addTearDown(h.close);
       expect(h.parts, hasLength(3));
-      expect(h.parts.every((p) => p.label == null), isTrue);
+      expect(h.parts.map((p) => p.label), ['a', 'b', 'c']);
+      expect(await h.loadText(2), isNotNull);
+    });
+
+    test('a page of a different size is switched off', () async {
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(
+          sizes: const [Size(612, 792), Size(612, 792), Size(100.4, 199.6)],
+        ),
+      );
+      final h = await engineWith(provider).open(_file);
+      addTearDown(h.close);
+      expect(h.parts.map((p) => p.label), ['i', null, 'iii']);
+      expect(await h.loadText(1), isNull);
+      // Android reports whole points: a rounding step is not a mismatch.
+      expect(await h.loadText(2), isNotNull);
+    });
+
+    test('native sizes stay authoritative for the parts', () async {
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(
+          sizes: const [Size(612.2, 791.8), Size(792, 612), Size(100, 200)],
+        ),
+      );
+      final h = await engineWith(provider).open(_file);
+      addTearDown(h.close);
+      expect(h.parts.first.size, const Size(612, 792));
+    });
+
+    test('targets beyond the renderer pages are dropped', () async {
+      final provider = FakePdfStructureProvider(structure: FakePdfStructure());
+      final h = await engineWith(provider).open(_file);
+      addTearDown(h.close);
+      // Page 1's link points at page 99: gone; the URI link stays.
+      final links = await h.loadLinks(1);
+      expect(links, hasLength(1));
+      expect(links.single.target, isA<UriTarget>());
+      final outline = await h.loadOutline();
+      expect(outline.single.target, const PartTarget(0));
+      expect(outline.single.children.single.target, isNull);
+    });
+  });
+
+  group('structure seam: decrypt and rewrite', () {
+    setUp(() {
+      backend
+        ..supportsNativePassword = false
+        ..userPassword = 'open-sesame';
+    });
+
+    PdfEngine engineWith(FakePdfStructureProvider p) =>
+        PdfEngine(backend: backend, structure: p);
+    FakePdfStructureProvider provider(FakePdfStructure s) =>
+        FakePdfStructureProvider(structure: s);
+
+    test('an encrypted file is opened from the rewrite', () async {
+      final structure = FakePdfStructure(encrypted: true);
+      final provider = FakePdfStructureProvider(
+        structure: structure,
+        looksEncrypted: true,
+      );
+      final h = await engineWith(provider)
+          .open(_file, options: const OpenOptions(password: 'open-sesame'));
+      addTearDown(h.close);
+      expect(structure.rewrites, 1);
+      expect(backend.opens, hasLength(1)); // never tried natively
+      expect(backend.opens.single.bytes, '%PDF-1.7 plain'.length);
+      expect(backend.opens.single.password, isNull);
+      expect((await h.renderTile(_req())).width, 256);
+    });
+
+    test('owner-only: no password and no prompt', () async {
+      final structure = FakePdfStructure(encrypted: true);
+      final h = await engineWith(
+        FakePdfStructureProvider(structure: structure, looksEncrypted: true),
+      ).open(_file);
+      addTearDown(h.close);
+      expect(structure.rewrites, 1);
+      expect(h.parts, hasLength(3));
+    });
+
+    test('a failed rewrite says the PDF cannot be unlocked here', () async {
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(
+          encrypted: true,
+          rewriteError: const CorruptDocumentError('odd encryption dict'),
+        ),
+        looksEncrypted: true,
+      );
+      await expectLater(
+        engineWith(provider)
+            .open(_file, options: const OpenOptions(password: 'open-sesame')),
+        throwsA(
+          isA<PasswordRequiredError>()
+              .having((e) => e is IncorrectPasswordError, 'incorrect', isFalse)
+              .having(
+                (e) => e.message,
+                'message',
+                contains("can't be unlocked on this Android version"),
+              ),
+        ),
+      );
+      expect(backend.openDocs, isEmpty);
+    });
+
+    test('a not-encrypted file opens as is, with no rewrite', () async {
+      backend.userPassword = null;
+      final structure = FakePdfStructure();
+      final h = await engineWith(FakePdfStructureProvider(structure: structure))
+          .open(_file);
+      addTearDown(h.close);
+      expect(structure.rewrites, 0);
+      expect(backend.opens.single.path, _plain);
+    });
+
+    test('no native open before the Dart verdict on an old renderer', () async {
+      // A constructor that fails on a damaged file corrupts PDFium on these
+      // devices, so even a plain-looking file waits for the parse.
+      backend.userPassword = null;
+      final gate = Completer<void>();
+      final provider = FakePdfStructureProvider(
+        structure: FakePdfStructure(),
+        gate: gate.future,
+      );
+      final opening = engineWith(provider).open(_file);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(backend.opens, isEmpty);
+      gate.complete();
+      final h = await opening;
+      addTearDown(h.close);
+      expect(backend.opens, hasLength(1));
+      expect(backend.opens.single.path, _plain);
+    });
+
+    test('the probe said plain but it is encrypted: rewrite', () async {
+      final structure = FakePdfStructure(encrypted: true);
+      final h = await engineWith(provider(structure))
+          .open(_file, options: const OpenOptions(password: 'open-sesame'));
+      addTearDown(h.close);
+      expect(structure.rewrites, 1);
+      expect(backend.opens, hasLength(1));
+      expect(backend.openDocs, hasLength(1));
+    });
+
+    test('a repaired file goes to the rewrite first', () async {
+      backend.userPassword = null;
+      final structure = FakePdfStructure(repaired: true);
+      final h = await engineWith(provider(structure)).open(_file);
+      addTearDown(h.close);
+      expect(structure.rewrites, 1);
+      expect(backend.opens, hasLength(1));
+      expect(backend.opens.single.path, isNull); // never the original
+    });
+
+    test('no rescue after a failed native open', () async {
+      backend.userPassword = null;
+      backend.openError = const PdfBackendException(
+        PdfBackendErrorCode.corrupt,
+        'bad',
+      );
+      final structure = FakePdfStructure();
+      await expectLater(
+        engineWith(provider(structure)).open(_file),
+        throwsA(isA<CorruptDocumentError>()),
+      );
+      expect(structure.rewrites, 0);
+      expect(backend.opens, hasLength(1));
+    });
+
+    test('an unpacked file the OS accepts is not rewritten', () async {
+      backend.userPassword = null;
+      final structure = FakePdfStructure();
+      final h = await engineWith(provider(structure)).open(_file);
+      addTearDown(h.close);
+      expect(structure.rewrites, 0);
+    });
+  });
+
+  group('structure seam: native passwords and rescue', () {
+    PdfEngine engineWith(FakePdfStructureProvider p) =>
+        PdfEngine(backend: backend, structure: p);
+
+    test('the OS rejects a password the Dart layer accepted', () async {
+      backend.userPassword = 'other'; // the fake's native check differs
+      final structure = FakePdfStructure(encrypted: true);
+      final h = await engineWith(
+        FakePdfStructureProvider(structure: structure, looksEncrypted: true),
+      ).open(_file, options: const OpenOptions(password: 'open-sesame'));
+      addTearDown(h.close);
+      expect(structure.rewrites, 1);
+      expect(backend.opens, hasLength(2));
+      expect(backend.opens.first.password, 'open-sesame');
+      expect(backend.opens.last.bytes, isNotNull);
+    });
+
+    test('a file the OS calls corrupt is opened from a rewrite', () async {
+      backend.openFilter = (bytes, path, password) => path == null
+          ? null
+          : const PdfBackendException(PdfBackendErrorCode.corrupt, 'xref');
+      final structure = FakePdfStructure();
+      final h = await engineWith(FakePdfStructureProvider(structure: structure))
+          .open(_file);
+      addTearDown(h.close);
+      expect(structure.rewrites, 1);
+      expect(h.parts, hasLength(3));
+    });
+
+    test('a failed rescue reports the original native error', () async {
+      backend.openError = const PdfBackendException(
+        PdfBackendErrorCode.corrupt,
+        'xref',
+      );
+      final structure = FakePdfStructure(
+        rewriteError: const CorruptDocumentError('no'),
+      );
+      await expectLater(
+        engineWith(FakePdfStructureProvider(structure: structure)).open(_file),
+        throwsA(
+          isA<CorruptDocumentError>().having(
+            (e) => e.cause,
+            'cause',
+            isA<PdfBackendException>(),
+          ),
+        ),
+      );
+    });
+
+    test('other native failures are not rescued', () async {
+      backend.openError = const PdfBackendException(
+        PdfBackendErrorCode.limit,
+        'big',
+      );
+      final structure = FakePdfStructure();
+      await expectLater(
+        engineWith(FakePdfStructureProvider(structure: structure)).open(_file),
+        throwsA(isA<ResourceLimitError>()),
+      );
+      expect(structure.rewrites, 0);
+    });
+
+    test('a cancelled open discards the session and the document', () async {
+      final source = CancellationSource();
+      final provider = FakePdfStructureProvider(structure: FakePdfStructure());
+      final e = PdfEngine(
+        backend: _SlowOpenBackend(backend, source),
+        structure: provider,
+      );
+      await expectLater(
+        e.open(_file, options: OpenOptions(cancel: source.token)),
+        throwsA(isA<OperationCancelledException>()),
+      );
+      expect(backend.openDocs, isEmpty);
+      expect(provider.session!.discards, greaterThanOrEqualTo(1));
+    });
+
+    test('a failed open discards the session', () async {
+      backend.openError = const PdfBackendException(
+        PdfBackendErrorCode.limit,
+        'big',
+      );
+      final provider = FakePdfStructureProvider(structure: FakePdfStructure());
+      await expectLater(
+        engineWith(provider).open(_file),
+        throwsA(isA<ResourceLimitError>()),
+      );
+      expect(provider.session!.discards, 1);
     });
   });
 
@@ -696,81 +1084,4 @@ class _SlowOpenBackend implements PdfRenderBackend {
   Future<void> closeDocument(int docId) => inner.closeDocument(docId);
   @override
   Future<void> trimMemory() => inner.trimMemory();
-}
-
-class _DecryptingProvider extends PdfStructureProvider {
-  _DecryptingProvider({required this.expected, required this.plain});
-  final String expected;
-  final Uint8List plain;
-  int decryptCalls = 0;
-  final List<String> passwords = [];
-  bool openedWithPlain = false;
-
-  @override
-  Future<Uint8List?> decryptToPlainPdf(
-    DocumentSource source,
-    String password, {
-    CancellationToken cancel = CancellationToken.none,
-  }) async {
-    decryptCalls++;
-    passwords.add(password);
-    if (password != expected) throw const IncorrectPasswordError();
-    return plain;
-  }
-
-  @override
-  Future<PdfStructure?> open(
-    DocumentSource source,
-    List<PartInfo> nativeParts, {
-    String? password,
-    Uint8List? plainBytes,
-    OpenOptions options = const OpenOptions(),
-  }) async {
-    openedWithPlain = plainBytes != null;
-    return null;
-  }
-}
-
-class _Provider extends PdfStructureProvider {
-  const _Provider(this.structure);
-  final PdfStructure? structure;
-
-  @override
-  Future<PdfStructure?> open(
-    DocumentSource source,
-    List<PartInfo> nativeParts, {
-    String? password,
-    Uint8List? plainBytes,
-    OpenOptions options = const OpenOptions(),
-  }) async {
-    if (structure == null) throw StateError('parse failed');
-    return structure;
-  }
-}
-
-class _FakeStructure extends PdfStructure {
-  _FakeStructure({this.labels = const ['i', 'ii', 'iii']});
-  final List<String> labels;
-  bool disposed = false;
-
-  @override
-  Set<OfficeCapability> get capabilities => const {OfficeCapability.text};
-
-  @override
-  List<PartInfo> refineParts(List<PartInfo> nativeParts) => [
-    for (var i = 0; i < labels.length; i++)
-      PartInfo(
-        index: i,
-        kind: PartKind.page,
-        size: nativeParts[i].size,
-        label: labels[i],
-      ),
-  ];
-
-  @override
-  Future<PartText?> loadText(int part, {CancellationToken? cancel}) async =>
-      PartText(partIndex: part, text: 'page $part', fragments: const []);
-
-  @override
-  Future<void> dispose() async => disposed = true;
 }

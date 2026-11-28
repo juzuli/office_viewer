@@ -32,6 +32,16 @@ class FakePdfBackend implements PdfRenderBackend {
   /// Thrown by every open when set.
   PdfBackendException? openError;
 
+  /// Decides per open (after [openError]): return the exception to throw, or
+  /// null to let the open go on. Lets a test model "the OS rejects the
+  /// original bytes but takes a rewrite".
+  PdfBackendException? Function(
+    Uint8List? bytes,
+    String? path,
+    String? password,
+  )?
+  openFilter;
+
   int _nextDocId = 1;
   final Set<int> openDocs = {};
   final List<RecordedRender> renders = [];
@@ -67,6 +77,8 @@ class FakePdfBackend implements PdfRenderBackend {
     opens.add((password: password, bytes: bytes?.length, path: path));
     final err = openError;
     if (err != null) throw err;
+    final filtered = openFilter?.call(bytes, path, password);
+    if (filtered != null) throw filtered;
     final pw = userPassword;
     if (pw != null && bytes?.first != 0x25 /* decrypted fake: '%' */ ) {
       if (!supportsNativePassword || password == null) {

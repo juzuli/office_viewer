@@ -103,3 +103,45 @@ document overlap only the bitmap copy and channel work, not the rasterising.
 
 macOS and iOS share the Swift backend; iOS was not built or run (see the P4a
 report: Xcode here lacks the iOS 18.2 platform).
+
+## PDF Dart layer: open and text (P4c)
+
+Measured by `example_app/integration_test/pdf_dartpdf_test.dart` ("timing",
+`PDFDART timing` lines), median of 5 opens from bytes after a warm-up, **debug
+(JIT) builds**, so the Dart numbers are pessimistic. *Native only* is the engine
+with `PdfStructureProvider.none`; *with Dart* is the default engine: the parse
+runs in its own isolate while the backend opens, and `open` returns when both
+are done. *First text* is the first `loadText(0)` after the open (a message to
+the worker isolate and back, including the parse of the page and the copy of
+its `PartText`); *mid page* is `loadText(pages / 2)`.
+
+| Platform | File (pages) | Open, native only | Open, with Dart | First text | Mid-page text |
+|---|---|---:|---:|---:|---:|
+| macOS (host) | `sample.pdf` (4) | 0.5 ms | 1.1 ms | 0.8 ms | 2.3 ms |
+| | `chrome_multipage.pdf` (24) | 0.4 ms | 0.9 ms | 2.5 ms | 1.2 ms |
+| | `chrome_long_60p.pdf` (60) | 0.7 ms | 1.5 ms | 1.4 ms | 1.3 ms |
+| | `enc_aesv3_r6_objstm.pdf` (1, AES-256 R6) | 1.8 ms | 13.5 ms | 0.4 ms | 0.1 ms |
+| Android 7.0, API 24 emulator | `sample.pdf` | 24.5 ms | 25.3 ms | 1.1 ms | 3.1 ms |
+| | `chrome_multipage.pdf` | 21.5 ms | 21.7 ms | 3.8 ms | 2.1 ms |
+| | `chrome_long_60p.pdf` | 25.5 ms | 26.2 ms | 2.4 ms | 1.4 ms |
+| | `enc_aesv3_r6_objstm.pdf` (decrypt-rewrite) | not possible | 51.0 ms | 0.9 ms | 0.6 ms |
+| Android 16, API 37 emulator | `sample.pdf` | 27.1 ms | 25.2 ms | 3.6 ms | 6.5 ms |
+| | `chrome_multipage.pdf` | 12.5 ms | 18.4 ms | 5.4 ms | 4.9 ms |
+| | `chrome_long_60p.pdf` | 21.7 ms | 42.0 ms | 13.0 ms | 7.5 ms |
+| | `enc_aesv3_r6_objstm.pdf` (native password) | 18.2 ms | 123.6 ms | 8.4 ms | 4.4 ms |
+
+For unencrypted files the native open starts at once (the worker's early
+`/Encrypt` probe says "plain"), so the Dart parse costs little or nothing on
+top of it on the emulators. The extra open time for the AES-256 file is the
+password verifier (the R6 hardened hash, which runs before the native open by
+design); on API 24 the number includes the whole decrypt-and-rewrite. Per-page
+text takes 1 to 13 ms including the isolate round trip. **Not yet measured on a
+physical phone or in a release build.**
+
+Decrypt-and-rewrite fidelity (SSIM, native renderer on both sides, first two
+pages at up to 2x): every encrypted fixture rewritten by the Dart layer renders
+at SSIM 1.00000 against the same file opened with its password natively on
+macOS (22 page comparisons) and on the API 37 emulator (21; the native open
+refuses `enc_aesv2_identity_stm.pdf`, which only the rewrite opens), and every
+plain fixture rewritten renders at 1.00000 against its original on API 24, API
+37 and macOS (12 files, up to 3 pages). Target was 0.99.

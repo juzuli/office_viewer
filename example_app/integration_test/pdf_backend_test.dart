@@ -20,6 +20,7 @@ import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/src/engines/pdf/backend/native_backend.dart';
 import 'package:office_viewer/src/engines/pdf/backend/pdf_backend.dart';
 import 'package:office_viewer/src/engines/pdf/pdf_engine.dart';
+import 'package:office_viewer/src/engines/pdf/pdf_structure.dart';
 
 const _corpus = 'assets/pdf_corpus';
 
@@ -197,7 +198,12 @@ void main() {
       utf8.decode(await _asset('expected_structure.json')),
     ) as Map<String, dynamic>;
     _backend = NativePdfBackend();
-    _engine = PdfEngine(backend: _backend);
+    // Backend only: no Dart layer, so every PDF is render-only here. The
+    // structure layer is covered by pdf_dartpdf_test.dart.
+    _engine = PdfEngine(
+      backend: _backend,
+      structure: PdfStructureProvider.none,
+    );
     _caps = await _backend.capabilities();
     _tmp = await Directory.systemTemp.createTemp('pdf_backend_test');
     debugPrint(
@@ -721,8 +727,8 @@ void main() {
     test('owner-only opens without a prompt', () async {
       if (!_caps.supportsNativePassword) {
         // Without OS password support the probe cannot tell owner-only from
-        // user-password files; the Dart layer (P4c) opens them silently via
-        // decryptToPlainPdf('').
+        // user-password files; the Dart layer opens them silently by
+        // decrypt-and-rewrite (pdf_dartpdf_test.dart).
         await expectLater(
           _openCorpus('pdfkit_encrypted_owner_only.pdf'),
           throwsA(isA<PasswordRequiredError>()),
@@ -751,8 +757,9 @@ void main() {
 
     test('native password matrix (where the OS supports passwords)', () async {
       if (!_caps.supportsNativePassword) {
-        // API < 30 (or 30-34 without SDK extension 13): the Dart layer will
-        // decrypt and rewrite (P4c); until then a typed error.
+        // API < 30 (or 30-34 without SDK extension 13): without the Dart
+        // layer (it decrypts and rewrites, see pdf_dartpdf_test.dart) a typed
+        // error.
         await expectLater(
           _openCorpus('pdfkit_encrypted_user.pdf', password: 'open-sesame'),
           throwsA(isA<EncryptionUnsupportedError>()),

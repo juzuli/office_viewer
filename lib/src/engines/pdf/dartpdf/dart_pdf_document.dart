@@ -182,6 +182,22 @@ final class DartPdfDocument {
     );
   }
 
+  /// Resolves the named destination [name] (the `/Dests` name tree or the
+  /// legacy catalog dictionary) to a position, or null when it is unknown or
+  /// does not point at a page of this document.
+  PartTarget? resolveNamed(String name) => _guard<PartTarget?>(() {
+    final v = _destinations.lookup(name);
+    if (v == null) return null;
+    final t = _destinations.resolveDest(v);
+    return t is PartTarget ? t : null;
+  }, null);
+
+  /// Drops the text and link caches (memory pressure).
+  void trimCaches() {
+    _textCache.clear();
+    _linkCache.clear();
+  }
+
   /// The text of page [index] with per-character boxes (part points).
   /// Pages without text (scans) give an empty [PartText]. Cached (small LRU).
   PartText text(int index) {
