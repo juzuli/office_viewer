@@ -1,0 +1,101 @@
+{
+  "width": 600,
+  "entries": {
+    "legacy_sample_doc": {
+      "format": "doc",
+      "reference": "quicklook",
+      "ssim": 0.3427,
+      "mad": 0.0042
+    },
+    "office_legacy_sample_doc": {
+      "format": "doc",
+      "reference": "quicklook",
+      "ssim": 0.3427,
+      "mad": 0.0042
+    },
+    "office_sample_chart_docx": {
+      "format": "docx",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "odf_sample_odt": {
+      "format": "odt",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_typography_docx": {
+      "format": "docx",
+      "reference": "quicklook",
+      "ssim": 0.0295,
+      "mad": 0.059
+    },
+    "fidelity_typography_doc": {
+      "format": "doc",
+      "reference": "quicklook",
+      "ssim": 0.0612,
+      "mad": 0.0568
+    },
+    "fidelity_typography_odt": {
+      "format": "odt",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_rtl_docx": {
+      "format": "docx",
+      "reference": "quicklook",
+      "ssim": 0.06,
+      "mad": 0.0333
+    },
+    "fidelity_rtl_doc": {
+      "format": "doc",
+      "reference": "quicklook",
+      "ssim": 0.0,
+      "mad": 0.0335
+    },
+    "fidelity_rtl_odt": {
+      "format": "odt",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "fidelity_tables_doc": {
+      "format": "doc",
+      "reference": "quicklook",
+      "ssim": 0.0603,
+      "mad": 0.019
+    },
+    "fidelity_tables_odt": {
+      "format": "odt",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    },
+    "office_large_sheet_xlsx": {
+      "format": "xlsx",
+      "reference": "quicklook",
+      "ssim": 0.3383,
+      "mad": 0.0833
+    },
+    "legacy_sample_xls": {
+      "format": "xls",
+      "reference": "quicklook",
+      "ssim": 0.4383,
+      "mad": 0.0633
+    },
+    "office_sample_deck_pptx": {
+      "format": "pptx",
+      "reference": "quicklook",
+      "ssim": 0.1756,
+      "mad": 0.0162
+    },
+    "legacy_sample_ppt": {
+      "format": "ppt",
+      "reference": "self",
+      "ssim": 1.0,
+      "mad": 0.0
+    }
+  }
+}

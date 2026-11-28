@@ -46,7 +46,7 @@ jobs:
       - run: flutter pub get
       - name: Format (lib/ test/)
         if: matrix.dir == '.'
-        run: dart format --output=none --set-exit-if-changed lib test tool/check_docs.dart
+        run: dart format --output=none --set-exit-if-changed lib test tool/check_docs.dart tool/fidelity
       - run: flutter analyze
       - name: Docs drift check
         if: matrix.dir == '.'
@@ -77,6 +77,8 @@ jobs:
           flutter test --tags golden
       - name: Perf budgets (UI-isolate timeline)
         run: flutter test --tags perf --run-skipped
+      - name: Fidelity scoreboard (SSIM ratchet, docs/fidelity.md)
+        run: flutter test --tags fidelity --run-skipped
       - name: Office Oxide oracle (dev only)
         working-directory: tool/oracle/office_oxide
         run: |

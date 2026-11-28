@@ -1,0 +1,61 @@
+# Fidelity corpus: one row per file whose page/slide/sheet 1 is scored.
+#   path       repo-relative file
+#   format     docx | doc | odt | xlsx | xls | ods | pptx | ppt | odp
+#   reference  quicklook  a frozen macOS Quick Look snapshot (tool/fidelity/refs/quicklook)
+#              self       a frozen render of this engine (tool/fidelity/refs/self): a
+#                         regression ratchet, for formats or features Quick Look cannot
+#                         render. Refresh with `tool/fidelity/fidelity.sh refresh <name>`.
+# Optional `name` overrides the generated key (path without test/fixtures/, with / and .
+# replaced by _).
+#
+# Documents (P9a)
+- path: test/fixtures/legacy/sample.doc
+  format: doc
+  reference: quicklook
+- path: test/fixtures/office/legacy_sample.doc
+  format: doc
+  reference: quicklook
+- path: test/fixtures/office/sample_chart.docx
+  format: docx
+  reference: self # Quick Look hangs on this chart document
+- path: test/fixtures/odf/sample.odt
+  format: odt
+  reference: self # Quick Look renders ODT as an unpaged dark web view
+- path: test/fixtures/fidelity/typography.docx
+  format: docx
+  reference: quicklook
+- path: test/fixtures/fidelity/typography.doc
+  format: doc
+  reference: quicklook
+- path: test/fixtures/fidelity/typography.odt
+  format: odt
+  reference: self
+- path: test/fixtures/fidelity/rtl.docx
+  format: docx
+  reference: quicklook
+- path: test/fixtures/fidelity/rtl.doc
+  format: doc
+  reference: quicklook
+- path: test/fixtures/fidelity/rtl.odt
+  format: odt
+  reference: self
+- path: test/fixtures/fidelity/tables.doc
+  format: doc
+  reference: quicklook
+- path: test/fixtures/fidelity/tables.odt
+  format: odt
+  reference: self
+#
+# Spreadsheets and presentations (P9b / P9c add their rows here)
+- path: test/fixtures/office/large_sheet.xlsx
+  format: xlsx
+  reference: quicklook
+- path: test/fixtures/legacy/sample.xls
+  format: xls
+  reference: quicklook
+- path: test/fixtures/office/sample_deck.pptx
+  format: pptx
+  reference: quicklook
+- path: test/fixtures/legacy/sample.ppt
+  format: ppt
+  reference: self # Quick Look has no PPT renderer here
