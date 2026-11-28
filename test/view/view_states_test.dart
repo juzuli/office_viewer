@@ -190,52 +190,56 @@ void main() {
   });
 
   group('tile rendering', () {
-    testWidgets('PixelTile (rgba) is uploaded and painted', (tester) async {
+    ui.Image firstTile(OfficeDocumentController c) {
+      final tiles = c.renderCaches.tiles;
+      final key = tiles.keys.firstWhere((k) => !k.isBase);
+      return tiles.peek(key)!;
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('PixelTile (rgba) is uploaded and cached', (tester) async {
       final c = _controller(_TileKindEngine(_Kind.rgba));
       await _show(tester, c);
       await _load(tester, c);
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump();
-      final raw = tester.widget<RawImage>(find.byType(RawImage).first);
-      expect(raw.image, isNotNull);
-      expect(raw.image!.width, 2);
+      await settle(tester);
+      expect(firstTile(c).width, 2);
     });
 
-    testWidgets('PixelTile (bgra with row padding) is uploaded and painted', (
+    testWidgets('PixelTile (bgra with row padding) is uploaded and cached', (
       tester,
     ) async {
       final c = _controller(_TileKindEngine(_Kind.bgra));
       await _show(tester, c);
       await _load(tester, c);
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump();
-      final raw = tester.widget<RawImage>(find.byType(RawImage).first);
-      expect(raw.image, isNotNull);
+      await settle(tester);
+      final image = firstTile(c);
       final bytes = await tester.runAsync(
-        () => raw.image!.toByteData(format: ui.ImageByteFormat.rawRgba),
+        () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
       );
       // First pixel was written as BGRA (0, 0, 255) = red.
       expect(bytes!.buffer.asUint8List().sublist(0, 4), [255, 0, 0, 255]);
     });
 
-    testWidgets('ImageTile is used as is and disposed with the view', (
-      tester,
-    ) async {
+    testWidgets('ImageTile is used as is; the caches outlive the view and are '
+        'disposed with the controller', (tester) async {
       final c = _controller(_TileKindEngine(_Kind.image));
       await _show(tester, c);
       await _load(tester, c);
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump();
-      final image = tester.widget<RawImage>(find.byType(RawImage).first).image;
-      expect(image, isNotNull);
-      expect(image!.debugDisposed, isFalse);
+      await settle(tester);
+      final image = firstTile(c);
+      expect(image.debugDisposed, isFalse);
+      // A view remount keeps the cached pixels (controller-owned caches).
       await tester.pumpWidget(const SizedBox());
+      expect(image.debugDisposed, isFalse);
+      c.dispose();
       expect(image.debugDisposed, isTrue);
     });
 

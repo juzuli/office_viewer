@@ -51,8 +51,7 @@ void main() {
 
   test('OfficeViewerLimits no longer exposes lokLoadOptions', () {
     // Remaining viewer caps (compile fails if renamed away).
-    expect(OfficeViewerLimits.maxMountedTiles, greaterThan(0));
-    expect(OfficeViewerLimits.maxPaintPx, greaterThan(0));
+    expect(OfficeViewerLimits.maxSheetExtentPoints, greaterThan(0));
     expect(OfficeViewerLimits.defaultMaxBytes, greaterThan(0));
   });
 

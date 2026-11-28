@@ -153,13 +153,11 @@ class _ViewerPageState extends State<ViewerPage> {
             labelFor: _labelFor,
           ),
           Expanded(
-            child: ColoredBox(
-              color: LeafpaneColors.canvas,
-              child: OfficeDocumentView(
-                controller: _controller,
-                errorBuilder: (context, error, retry) =>
-                    _ErrorCard(error: error, onRetry: retry),
-              ),
+            child: OfficeDocumentView(
+              controller: _controller,
+              backgroundColor: LeafpaneColors.canvas,
+              errorBuilder: (context, error, retry) =>
+                  _ErrorCard(error: error, onRetry: retry),
             ),
           ),
         ],

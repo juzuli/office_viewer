@@ -255,17 +255,13 @@ void main() {
       await _pump();
       engine.gates[0].complete(_Handle());
       await load;
-      c.setTileZoom(2);
-      c.previewTileZoom(3);
+      c.setZoom(const ZoomLevel.percent(200));
       c.dispose();
 
-      expect(() => c.setTileZoom(1.5), returnsNormally);
-      expect(() => c.previewTileZoom(2.5), returnsNormally);
-      expect(c.commitZoomPreview, returnsNormally);
-      expect(() => c.previewTileZoom(3), returnsNormally);
-      expect(c.cancelZoomPreview, returnsNormally);
+      expect(() => c.setZoom(const ZoomLevel.percent(150)), returnsNormally);
+      expect(() => c.viewportZoomChanged(c.zoom), returnsNormally);
+      expect(() => c.viewportPartChanged(0), returnsNormally);
       expect(() => c.goToPart(1), returnsNormally);
-      expect(() => c.syncPartFromScroll(1), returnsNormally);
       expect(() => c.setZoom(ZoomLevel.fitPage), returnsNormally);
       expect(c.zoomIn, returnsNormally);
       expect(c.zoomOut, returnsNormally);
@@ -273,7 +269,9 @@ void main() {
       expect(c.clearSelection, returnsNormally);
       expect(c.unload, returnsNormally);
       expect(
-        () => c.setViewOptions(const OfficeViewOptions(minZoom: 2)),
+        () => c.setViewOptions(
+          const OfficeViewOptions(minZoom: ZoomLevel.percent(200)),
+        ),
         returnsNormally,
       );
       await expectLater(c.reload(), completes);

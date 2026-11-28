@@ -14,8 +14,9 @@ import '../errors.dart';
 import '../registry.dart';
 import '../source.dart';
 import '../support/lru.dart';
-import '../view_options.dart';
+import '../view/view_options.dart';
 import 'load_status.dart';
+import 'render_caches.dart';
 import 'search_controller.dart';
 import 'selection.dart';
 import 'view_state.dart';
@@ -44,29 +45,33 @@ class OfficeDocumentController extends ChangeNotifier {
     OfficeEngineRegistry? registry,
     OfficeViewOptions viewOptions = const OfficeViewOptions(),
     List<double> zoomSteps = defaultZoomSteps,
-    this.pointsToLogicalPixels = defaultPointsToLogicalPixels,
+    double pointsToLogicalPixels = defaultPointsToLogicalPixels,
   }) : assert(zoomSteps.length > 1),
        assert(pointsToLogicalPixels > 0),
        _registry = registry ?? OfficeEngineRegistry.instance,
        _zoomSteps = List.unmodifiable(List<double>.of(zoomSteps)..sort()),
+       _pointsToLogicalPixels = pointsToLogicalPixels,
        // ignore: prefer_initializing_formals
        _viewOptions = viewOptions {
     search = OfficeSearchController.internal(this);
     _zoomNotifier = ValueNotifier(_computeZoom());
   }
 
-  /// Defaults used when [OfficeViewOptions] is not customized.
-  static const double defaultMinZoom = 1.0;
-  static const double defaultMaxZoom = 5.0;
-
   final OfficeEngineRegistry _registry;
   final List<double> _zoomSteps;
+  final double _pointsToLogicalPixels;
 
-  /// Logical pixels per point at 100% zoom (96/72 by default).
-  final double pointsToLogicalPixels;
+  /// Logical pixels per point at 100% zoom (96/72 by default; the
+  /// [OfficeViewOptions.pointsToLogicalPixels] option overrides it).
+  double get pointsToLogicalPixels =>
+      _viewOptions.pointsToLogicalPixels ?? _pointsToLogicalPixels;
 
   /// The zoom percentages [zoomIn] and [zoomOut] step through.
-  List<double> get zoomSteps => _zoomSteps;
+  List<double> get zoomSteps {
+    final custom = _viewOptions.zoomSteps;
+    if (custom == null || custom.length < 2) return _zoomSteps;
+    return List.unmodifiable(List<double>.of(custom)..sort());
+  }
 
   /// Search over the open document.
   late final OfficeSearchController search;
@@ -96,13 +101,18 @@ class OfficeDocumentController extends ChangeNotifier {
   // --- view plumbing ------------------------------------------------------------
   OfficeViewportBinding? _binding;
   (int, Rect?)? _pendingReveal;
-  bool _partSyncFromScroll = false;
   OfficeViewOptions _viewOptions;
+  RenderCaches? _caches;
+  Offset? _pendingPosition;
 
   // --- zoom -----------------------------------------------------------------------
+  // What was asked for, or the last level the view reported. Null until a
+  // document asks for one: the view then picks its per-kind default.
+  ZoomLevel? _requestedLevel;
   ZoomLevel _level = ZoomLevel.fitWidth;
-  double _tileZoom = 1.0;
-  double? _tileZoomPreview;
+  // The zoom as reported by the attached view, null while it has not laid the
+  // document out.
+  OfficeZoom? _boundZoom;
 
   // --- content caches (per handle) ----------------------------------------------
   ByteBudgetLru<int, PartText>? _textCache;
@@ -171,10 +181,9 @@ class OfficeDocumentController extends ChangeNotifier {
     }
     _queuedPart = null;
     if (index == _currentPart) return;
-    _setCurrentPart(index, fromScroll: false);
-    _tileZoomPreview = null;
-    _refreshZoom();
+    _setCurrentPart(index);
     _notify();
+    _binding?.goToPart(index);
   }
 
   void nextPart() => goToPart(_currentPart + 1);
@@ -253,6 +262,7 @@ class OfficeDocumentController extends ChangeNotifier {
       attempts: options.password != null ? 1 : 0,
       initialPart: initialPart ?? restore?.part,
       initialZoom: initialZoom ?? restore?.zoom,
+      initialPosition: restore?.position,
     );
   }
 
@@ -269,6 +279,7 @@ class OfficeDocumentController extends ChangeNotifier {
       attempts: s.attempts + 1,
       initialPart: _pendingPart,
       initialZoom: _pendingZoom,
+      initialPosition: _pendingPosition,
     );
   }
 
@@ -294,6 +305,7 @@ class OfficeDocumentController extends ChangeNotifier {
       attempts: 0,
       initialPart: state.part,
       initialZoom: state.zoom,
+      initialPosition: state.position,
     );
   }
 
@@ -307,9 +319,10 @@ class OfficeDocumentController extends ChangeNotifier {
     _pendingPart = null;
     _queuedPart = null;
     _pendingZoom = null;
+    _pendingPosition = null;
     _currentPart = 0;
     _currentPartNotifier.valueOrSkip(this, 0);
-    _applyZoomLevel(ZoomLevel.fitWidth);
+    _resetZoom();
     _setStatus(const LoadIdle());
     _notify();
   }
@@ -320,6 +333,7 @@ class OfficeDocumentController extends ChangeNotifier {
     required int attempts,
     int? initialPart,
     ZoomLevel? initialZoom,
+    Offset? initialPosition,
   }) async {
     if (_disposed) return;
     final seq = ++_loadSeq;
@@ -332,10 +346,11 @@ class OfficeDocumentController extends ChangeNotifier {
     // A goToPart() made before this document opened is kept for it.
     _pendingPart = initialPart ?? _pendingPart;
     _pendingZoom = initialZoom;
+    _pendingPosition = initialPosition;
     _queuedPart = null;
     _currentPart = 0;
     _currentPartNotifier.valueOrSkip(this, 0);
-    _applyZoomLevel(ZoomLevel.fitWidth);
+    _resetZoom();
     _setStatus(const LoadLoading());
     _notify();
 
@@ -410,28 +425,31 @@ class OfficeDocumentController extends ChangeNotifier {
     _currentPartNotifier.valueOrSkip(this, target);
     _setStatus(LoadReady(opened));
 
+    // The view applies the requested zoom when it lays the document out.
     final zoom = _pendingZoom;
     _pendingZoom = null;
-    if (zoom != null && zoom != ZoomLevel.fitWidth) {
-      setZoom(zoom);
-    } else {
-      _refreshZoom();
-    }
+    _requestedLevel = zoom;
+    if (zoom != null) _applyHeadlessLevel(zoom);
+    _refreshZoom();
   }
 
   void _onPartsUpdate(PartsUpdate update) {
     if (_disposed) return;
+    final known = _parts.value.length;
+    _caches?.evictParts(update.changed.where((i) => i < known));
     _parts.valueOrSkip(this, update.parts);
     final queued = _queuedPart;
     if (queued != null) {
+      int? target;
       if (queued < update.parts.length) {
-        _queuedPart = null;
-        _setCurrentPart(queued, fromScroll: false);
-      } else if (update.isFinal) {
-        _queuedPart = null;
-        if (update.parts.isNotEmpty) {
-          _setCurrentPart(update.parts.length - 1, fromScroll: false);
-        }
+        target = queued;
+      } else if (update.isFinal && update.parts.isNotEmpty) {
+        target = update.parts.length - 1;
+      }
+      if (queued < update.parts.length || update.isFinal) _queuedPart = null;
+      if (target != null && target != _currentPart) {
+        _setCurrentPart(target);
+        _binding?.goToPart(target);
       }
     }
     _refreshZoom();
@@ -450,6 +468,7 @@ class OfficeDocumentController extends ChangeNotifier {
     _linkCache.clear();
     _outlineCache = null;
     search.clear();
+    _caches?.resetForNewDocument();
     _selection.valueOrSkip(this, null);
     _parts.valueOrSkip(this, const []);
     if (previous != null) _closeDetached(previous);
@@ -466,102 +485,120 @@ class OfficeDocumentController extends ChangeNotifier {
 
   /// Where the reader is, as persistable data. Pass it back as `restore:` to
   /// [load] to resume.
-  OfficeViewState get viewState =>
-      OfficeViewState(part: _currentPart, zoom: _levelForState);
-
-  ZoomLevel get _levelForState => _tileZoomPreview != null
-      ? ZoomLevel.percent(_computeZoom().percent)
-      : _level;
+  OfficeViewState get viewState => OfficeViewState(
+    part: _currentPart,
+    zoom: zoom.level,
+    position: _binding?.viewPosition ?? _pendingPosition,
+  );
 
   // ===========================================================================
   // Zoom
   // ===========================================================================
 
   /// The current zoom: level, scale, true percentage and whether zooming
-  /// further is possible.
+  /// further is possible. Driven by the view while one is laid out.
   ValueListenable<OfficeZoom> get zoomListenable => _zoomNotifier;
 
   OfficeZoom get zoom => _zoomNotifier.value;
 
   /// Zooms to [level]. [focalPoint] (viewport coordinates) is the point that
-  /// should stay put; it is honoured by the viewport introduced in P2b.
+  /// stays put; the default is the viewport centre. Requests beyond the zoom
+  /// range of [OfficeViewOptions] are clamped.
   void setZoom(ZoomLevel level, {Offset? focalPoint}) {
-    _tileZoomPreview = null;
-    _applyZoomLevel(level);
+    _requestedLevel = level;
+    final binding = _binding;
+    if (binding != null && _boundZoom != null) {
+      binding.setZoom(level, focalPoint: focalPoint);
+      return;
+    }
+    _applyHeadlessLevel(level);
     _refreshZoom();
     _notify();
   }
 
   /// Steps up the [zoomSteps] ladder.
   void zoomIn({Offset? focalPoint}) {
-    final current = zoom.percent;
-    for (final step in _zoomSteps) {
+    final steps = zoomSteps;
+    final current = _ladderPercent;
+    for (final step in steps) {
       if (step > current + 0.5) {
         setZoom(ZoomLevel.percent(step), focalPoint: focalPoint);
         return;
       }
     }
-    setZoom(ZoomLevel.percent(_zoomSteps.last), focalPoint: focalPoint);
+    setZoom(ZoomLevel.percent(steps.last), focalPoint: focalPoint);
   }
 
   /// Steps down the [zoomSteps] ladder.
   void zoomOut({Offset? focalPoint}) {
-    final current = zoom.percent;
-    for (final step in _zoomSteps.reversed) {
+    final steps = zoomSteps;
+    final current = _ladderPercent;
+    for (final step in steps.reversed) {
       if (step < current - 0.5) {
         setZoom(ZoomLevel.percent(step), focalPoint: focalPoint);
         return;
       }
     }
-    setZoom(ZoomLevel.percent(_zoomSteps.first), focalPoint: focalPoint);
+    setZoom(ZoomLevel.percent(steps.first), focalPoint: focalPoint);
   }
+
+  // While an animated zoom is running the requested level is the target, so
+  // repeated taps keep climbing the ladder.
+  double get _ladderPercent => switch (_level) {
+    ZoomPercent(:final percent) => percent,
+    _ => zoom.percent,
+  };
 
   void fitWidth() => setZoom(ZoomLevel.fitWidth);
   void fitPage() => setZoom(ZoomLevel.fitPage);
   void actualSize() => setZoom(const ZoomLevel.percent(100));
 
-  double get _fitWidthScale =>
-      _binding?.fitWidthScale(_currentPart) ?? pointsToLogicalPixels;
+  double _scaleOf(ZoomLevel level) => switch (level) {
+    ZoomPercent(:final percent) => percent / 100 * pointsToLogicalPixels,
+    // Without a view there is no viewport to fit: a fit reads as 100%.
+    _ => pointsToLogicalPixels,
+  };
 
-  double _tileZoomFor(ZoomLevel level) {
-    final fitScale = _fitWidthScale;
-    final raw = switch (level) {
-      ZoomFitWidth() => 1.0,
-      ZoomFitPage() =>
-        (_binding?.fitPageScale(_currentPart) ?? fitScale) / fitScale,
-      ZoomPercent(:final percent) =>
-        percent / 100 * pointsToLogicalPixels / fitScale,
-    };
-    return raw.clamp(_viewOptions.minZoom, _viewOptions.maxZoom).toDouble();
-  }
-
-  void _applyZoomLevel(ZoomLevel level) {
-    final tileZoom = _tileZoomFor(level);
-    _tileZoom = tileZoom;
+  void _applyHeadlessLevel(ZoomLevel level) {
+    final lo = _scaleOf(_viewOptions.minZoom);
+    final hi = _scaleOf(_viewOptions.maxZoom);
+    final min = lo < hi ? lo : hi;
+    final max = lo < hi ? hi : lo;
+    final scale = _scaleOf(level).clamp(min, max).toDouble();
     // A request clamped by the zoom range is no longer what was asked for.
     _level = switch (level) {
       ZoomPercent(:final percent)
-          when (tileZoom * _fitWidthScale / pointsToLogicalPixels * 100 -
-                      percent)
-                  .abs() >
-              0.5 =>
-        ZoomLevel.percent(
-          tileZoom * _fitWidthScale / pointsToLogicalPixels * 100,
-        ),
+          when (scale / pointsToLogicalPixels * 100 - percent).abs() > 0.5 =>
+        ZoomLevel.percent(scale / pointsToLogicalPixels * 100),
       _ => level,
     };
+    _headlessScale = scale;
+  }
+
+  double _headlessScale = defaultPointsToLogicalPixels;
+
+  void _resetZoom() {
+    _requestedLevel = null;
+    _boundZoom = null;
+    _boundLevel = null;
+    _boundScale = null;
+    _applyHeadlessLevel(ZoomLevel.fitWidth);
   }
 
   OfficeZoom _computeZoom() {
-    final tileZoom = _tileZoomPreview ?? _tileZoom;
-    final scale = tileZoom * _fitWidthScale;
-    final percent = scale / pointsToLogicalPixels * 100;
+    final bound = _boundZoom;
+    if (bound != null && _binding != null) return bound;
+    final scale = _headlessScale;
+    final lo = _scaleOf(_viewOptions.minZoom);
+    final hi = _scaleOf(_viewOptions.maxZoom);
+    final min = lo < hi ? lo : hi;
+    final max = lo < hi ? hi : lo;
     return OfficeZoom(
-      level: _tileZoomPreview != null ? ZoomLevel.percent(percent) : _level,
+      level: _level,
       scale: scale,
-      percent: percent,
-      canZoomIn: tileZoom < _viewOptions.maxZoom - 1e-4,
-      canZoomOut: tileZoom > _viewOptions.minZoom + 1e-4,
+      percent: scale / pointsToLogicalPixels * 100,
+      canZoomIn: scale < max - 1e-4,
+      canZoomOut: scale > min + 1e-4,
     );
   }
 
@@ -670,28 +707,19 @@ class OfficeDocumentController extends ChangeNotifier {
   }
 
   // ===========================================================================
-  // View options (old view; moves to the view in P2b)
+  // View options
   // ===========================================================================
 
-  /// Current interaction / layout options (pan/zoom locks, zoom range, ...).
+  /// Current interaction / layout options (scroll modes, zoom range, locks).
   OfficeViewOptions get viewOptions => _viewOptions;
 
-  /// Minimum / maximum zoom as multiples of the fit-width scale.
-  double get minZoom => _viewOptions.minZoom;
-  double get maxZoom => _viewOptions.maxZoom;
-
-  /// Replace view options and notify listeners (the view rebuilds).
+  /// Replaces the view options and notifies listeners (the view re-reads
+  /// them).
   void setViewOptions(OfficeViewOptions options) {
     if (options == _viewOptions) return;
     _viewOptions = options;
-    // Keep zoom inside the new range.
-    final clamped = _tileZoom
-        .clamp(options.minZoom, options.maxZoom)
-        .toDouble();
-    if (clamped != _tileZoom) {
-      _tileZoom = clamped;
-      _tileZoomPreview = null;
-    }
+    _caches?.setBudget(options.effectiveTileCacheBytes);
+    if (_binding == null) _applyHeadlessLevel(_level);
     _refreshZoom();
     _notify();
   }
@@ -711,8 +739,14 @@ class OfficeDocumentController extends ChangeNotifier {
   void lockZoom([bool locked = true]) => setInteraction(zoomEnabled: !locked);
 
   // ===========================================================================
-  // View plumbing (@internal: used by the old view, replaced in P2b)
+  // View plumbing (@internal: used by the view)
   // ===========================================================================
+
+  /// The tile and base-image caches. Owned here so they survive the view
+  /// being remounted.
+  @internal
+  RenderCaches get renderCaches =>
+      _caches ??= RenderCaches(tileBytes: _viewOptions.effectiveTileCacheBytes);
 
   /// Attaches the view. Exactly one view may be attached.
   @internal
@@ -732,91 +766,60 @@ class OfficeDocumentController extends ChangeNotifier {
 
   @internal
   void detachViewport(OfficeViewportBinding binding) {
-    if (identical(_binding, binding)) _binding = null;
+    if (!identical(_binding, binding)) return;
+    // Remember where the reader was for the next view.
+    _pendingPosition = binding.viewPosition ?? _pendingPosition;
+    _binding = null;
+    _boundZoom = null;
+    _level = _boundLevel ?? _level;
+    _headlessScale = _boundScale ?? _headlessScale;
+    if (!_disposed) _refreshZoom();
   }
 
-  /// The view calls this after layout changes that move the fit scales.
-  @internal
-  void invalidateZoomMetrics() => _refreshZoom();
+  ZoomLevel? _boundLevel;
+  double? _boundScale;
 
-  /// True once after a scroll-driven part sync; clears when read.
+  /// The zoom the view should start the document at, or null when none was
+  /// asked for.
   @internal
-  bool takePartSyncFromScroll() {
-    if (!_partSyncFromScroll) return false;
-    _partSyncFromScroll = false;
-    return true;
+  ZoomLevel? get requestedZoom => _requestedLevel;
+
+  /// The position (part points) to restore on the first layout; consumed.
+  @internal
+  Offset? takePendingPosition() {
+    final p = _pendingPosition;
+    _pendingPosition = null;
+    return p;
   }
 
-  /// Zoom used to size and paint tiles, as a multiple of the fit-width scale.
-  /// Stable until a gesture commits.
+  /// The view calls this when the part at its reading line changes. The
+  /// view is already there, so it is not asked to scroll.
   @internal
-  double get tileZoom => _tileZoom;
+  void viewportPartChanged(int index) {
+    if (_disposed || index < 0 || index >= parts.length) return;
+    if (index == _currentPart) return;
+    _setCurrentPart(index);
+    _notify();
+  }
 
-  /// [tileZoom] including an in-progress pinch.
+  /// The view reports the zoom it shows (every frame of a pinch).
   @internal
-  double get displayTileZoom => _tileZoomPreview ?? _tileZoom;
-
-  @internal
-  bool get isZoomGestureActive => _tileZoomPreview != null;
-
-  /// Commits a tile zoom (a multiple of fit width), e.g. at pinch end.
-  @internal
-  void setTileZoom(double value) {
-    final next = value.clamp(minZoom, maxZoom).toDouble();
-    if (_tileZoomPreview == null && (next - _tileZoom).abs() < 0.0001) return;
-    _tileZoom = next;
-    _tileZoomPreview = null;
-    _level = (next - 1.0).abs() < 1e-4
-        ? ZoomLevel.fitWidth
-        : ZoomLevel.percent(
-            next * _fitWidthScale / pointsToLogicalPixels * 100,
-          );
+  void viewportZoomChanged(OfficeZoom zoom) {
+    if (_disposed) return;
+    _boundZoom = zoom;
+    _boundLevel = zoom.level;
+    _boundScale = zoom.scale;
+    _requestedLevel = zoom.level;
+    _level = zoom.level;
+    _headlessScale = zoom.scale;
+    final before = _zoomNotifier.value;
     _refreshZoom();
-    _notify();
+    if (before != _zoomNotifier.value) _notify();
   }
 
-  /// Live chrome update during pinch; does not rebuild tiles.
-  @internal
-  void previewTileZoom(double value) {
-    final next = value.clamp(minZoom, maxZoom).toDouble();
-    if (_tileZoomPreview != null && (next - _tileZoomPreview!).abs() < 0.0001) {
-      return;
-    }
-    _tileZoomPreview = next;
-    _refreshZoom();
-    _notify();
-  }
-
-  /// Apply [previewTileZoom] as the committed tile zoom, or discard if none.
-  @internal
-  void commitZoomPreview() {
-    final preview = _tileZoomPreview;
-    if (preview == null) return;
-    setTileZoom(preview);
-  }
-
-  @internal
-  void cancelZoomPreview() {
-    if (_tileZoomPreview == null) return;
-    _tileZoomPreview = null;
-    _refreshZoom();
-    _notify();
-  }
-
-  /// Update current part while the user scrolls the stack. The chrome
-  /// follows; the view does not re-scroll.
-  @internal
-  void syncPartFromScroll(int index) {
-    if (index < 0 || index >= parts.length || index == _currentPart) return;
-    _setCurrentPart(index, fromScroll: true);
-    _notify();
-  }
-
-  void _setCurrentPart(int index, {required bool fromScroll}) {
+  void _setCurrentPart(int index) {
     _currentPart = index;
-    _partSyncFromScroll = fromScroll;
     _currentPartNotifier.valueOrSkip(this, index);
-    _refreshZoom();
   }
 
   void _setStatus(OfficeLoadStatus status) => _status.valueOrSkip(this, status);
@@ -838,6 +841,7 @@ class OfficeDocumentController extends ChangeNotifier {
     _handle = null;
     if (h != null) _closeDetached(h);
     search.dispose();
+    _caches?.dispose();
     _status.dispose();
     _parts.dispose();
     _currentPartNotifier.dispose();

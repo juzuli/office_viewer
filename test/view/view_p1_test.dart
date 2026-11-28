@@ -1,5 +1,6 @@
-// P1 regression tests for OfficeDocumentView: large-page tile coverage,
-// clamped pinch, and failed-tile retry.
+// P1 regression tests of the view, ported to the viewport: big-page corners
+// and wide sheets are fully covered, a pinch clamped at the zoom limits does
+// not re-request tiles, and failed tiles are retried then given up on.
 
 import 'dart:typed_data';
 
@@ -8,51 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
 import 'package:office_viewer/testing.dart';
 
-const _viewport = Size(400, 600);
-
-Future<OfficeDocumentController> _pump(
-  WidgetTester tester,
-  OfficeEngine engine, {
-  OfficeViewOptions options = const OfficeViewOptions(),
-  String fileName = 'doc.pdf',
-}) async {
-  tester.view.physicalSize = _viewport;
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
-  final registry = OfficeEngineRegistry.instance
-    ..clear()
-    ..register(engine);
-  final controller = OfficeDocumentController(
-    registry: registry,
-    viewOptions: options,
-  );
-  addTearDown(() {
-    controller.dispose();
-    registry.clear();
-  });
-  await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(body: OfficeDocumentView(controller: controller)),
-    ),
-  );
-  await tester.runAsync(() => controller.load(DocumentSource.file(fileName)));
-  await tester.pump();
-  await tester.pump();
-  return controller;
-}
-
-/// Jumps every inner (non-PageView) scrollable to its far end.
-Future<void> _scrollToEnd(WidgetTester tester) async {
-  for (final e in find.byType(Scrollable).evaluate()) {
-    final state = (e as StatefulElement).state as ScrollableState;
-    if (state.widget.controller is PageController) continue;
-    final pos = state.position;
-    pos.jumpTo(pos.maxScrollExtent);
-  }
-  await tester.pump();
-  await tester.pump();
-}
+import 'view_harness.dart';
 
 int _pointerBase = 10;
 
@@ -74,8 +31,7 @@ Future<void> _pinch(WidgetTester tester, {required bool out}) async {
   await tester.pump();
   await a.up();
   await b.up();
-  await tester.pump();
-  await tester.pump();
+  await tester.pumpAndSettle();
 }
 
 class _FlakyEngine extends OfficeEngine {
@@ -125,79 +81,91 @@ class _FlakyHandle extends OfficeDocumentHandle {
 }
 
 void main() {
-  tearDown(() => OfficeEngineRegistry.instance.clear());
-
-  group('large non-culled pages paint every tile (P1-6)', () {
-    // A0 at 5x: 10 x 14 tiles, far over the 24-tile cap.
+  group('large pages paint every tile (P1-6)', () {
+    // A0 at 500%: far more tiles than any fixed window could mount.
     const a0 = Size(2384, 3370);
-    const lastTile = Rect.fromLTWH(2304, 3328, 80, 42);
+    const corner = Rect.fromLTWH(2376, 3360, 8, 10);
 
-    testWidgets('single-part page: bottom-right tile is requested', (
-      tester,
-    ) async {
-      final engine = FakeOfficeEngine(partCount: 1, partSize: a0);
-      final c = await _pump(tester, engine);
-      c.setTileZoom(5);
-      await tester.pump();
-      await tester.pump();
-      engine.clearRequestLog();
-      await _scrollToEnd(tester);
-      expect(
-        engine.requestLog.map((r) => r.region),
-        contains(lastTile),
-        reason: 'lower-right tile must be requested after scrolling there',
-      );
-      // And the mounted set stays bounded.
-      expect(find.byType(RawImage).evaluate().length, lessThanOrEqualTo(24));
-    });
+    for (final parts in [1, 2]) {
+      testWidgets('$parts-part pages: the bottom-right corner is rendered', (
+        tester,
+      ) async {
+        final engine = FakeOfficeEngine(partCount: parts, partSize: a0);
+        final h = await pumpView(tester, engine: engine);
+        h.controller.setZoom(const ZoomLevel.percent(500));
+        await tester.pumpAndSettle();
+        engine.clearRequestLog();
+        h.controller.reveal(0, corner);
+        await tester.pumpAndSettle();
+        await h.settle();
+        final regions = engine.requestLog
+            .where((r) => r.partIndex == 0)
+            .map((r) => r.region);
+        expect(
+          regions.any((r) => r.contains(const Offset(2383, 3369))),
+          isTrue,
+          reason: 'the lower-right tile must be requested after scrolling',
+        );
+        // Everything visible is drawn from its exact tile, and the cache
+        // stays small: only the visible window is mounted.
+        expect(h.layer.debugUncoveredSlots, 0);
+        expect(h.layer.debugExactSlots, h.layer.debugVisibleSlots);
+        expect(h.layer.debugVisibleSlots, lessThan(40));
+        expect(h.controller.renderCaches.tiles.length, lessThan(150));
+      });
+    }
 
-    testWidgets('multi-part pages: bottom-right tile is requested', (
-      tester,
-    ) async {
-      final engine = FakeOfficeEngine(partCount: 2, partSize: a0);
-      final c = await _pump(tester, engine);
-      c.setTileZoom(5);
-      await tester.pump();
-      await tester.pump();
-      engine.clearRequestLog();
-      await _scrollToEnd(tester);
-      expect(
-        engine.requestLog.where((r) => r.partIndex == 0).map((r) => r.region),
-        contains(lastTile),
+    testWidgets('a wide sheet is covered to its far right end', (tester) async {
+      const wide = Size(24000, 600);
+      final engine = FakeOfficeEngine(
+        partCount: 1,
+        kind: PartKind.sheet,
+        partSize: wide,
       );
-      expect(find.byType(RawImage).evaluate().length, lessThanOrEqualTo(24));
+      final h = await pumpView(tester, engine: engine, fileName: 'b.xlsx');
+      h.controller.reveal(0, const Rect.fromLTWH(23990, 300, 8, 8));
+      await tester.pumpAndSettle();
+      await h.settle();
+      expect(
+        engine.requestLog.any(
+          (r) => r.region.contains(const Offset(23999, 300)),
+        ),
+        isTrue,
+      );
+      expect(h.layer.debugUncoveredSlots, 0);
+      expect(h.layer.debugExactSlots, h.layer.debugVisibleSlots);
+      expect(h.layer.debugVisibleSlots, greaterThan(0));
     });
   });
 
   group('clamped pinch does not remount tiles (P1-8)', () {
     for (final multi in [false, true]) {
-      testWidgets('pinch-in at min zoom re-requests nothing '
+      testWidgets('pinch-in at the minimum zoom re-requests nothing '
           '(${multi ? 'multi' : 'single'}-part)', (tester) async {
-        final engine = FakeOfficeEngine(
-          partCount: multi ? 2 : 1,
-          partSize: const Size(612, 792),
-        );
-        final c = await _pump(tester, engine);
+        final engine = FakeOfficeEngine(partCount: multi ? 2 : 1);
+        final h = await pumpView(tester, engine: engine);
+        final fit = h.viewport.transform.scale;
 
         // Prove pinch gestures are recognised in this harness: a pinch-out
-        // commits a new zoom.
+        // zooms in.
         await _pinch(tester, out: true);
-        expect(c.tileZoom, greaterThan(1.0));
+        expect(h.viewport.transform.scale, greaterThan(fit * 1.5));
+        await h.settle();
 
-        // Back to min zoom (nothing scrolls there, so a pinch is not stolen).
-        c.setTileZoom(1.0);
-        await tester.pump();
-        await tester.pump();
+        // Back to the minimum (zoom out by a pinch beyond the limit).
+        h.controller.setZoom(ZoomLevel.fitPage);
+        await tester.pumpAndSettle();
+        await h.settle();
+        expect(h.viewport.transform.scale, closeTo(fit, 1e-9));
         engine.clearRequestLog();
         var notifications = 0;
-        c.addListener(() => notifications++);
+        h.controller.addListener(() => notifications++);
 
-        await _pinch(tester, out: false); // scale < 1, clamped at minZoom
+        await _pinch(tester, out: false); // scale < 1, clamped at the minimum
+        await h.settle();
         expect(notifications, greaterThan(0), reason: 'pinch was recognised');
-        expect(c.tileZoom, 1.0);
-        expect(c.isZoomGestureActive, isFalse);
+        expect(h.viewport.transform.scale, closeTo(fit, 1e-9));
         expect(engine.requestLog, isEmpty);
-        // Let the double-tap timers from the synthetic taps expire.
         await tester.pump(const Duration(seconds: 1));
       });
     }
@@ -208,27 +176,36 @@ void main() {
       tester,
     ) async {
       final engine = _FlakyEngine(failFirst: 1);
-      await _pump(tester, engine);
+      final h = await pumpView(
+        tester,
+        engine: engine,
+        fileName: 'a.pdf',
+        settle: false,
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
       expect(engine.calls.values, everyElement(1));
       await tester.pump(const Duration(milliseconds: 400));
+      await h.settle();
       expect(engine.calls.values, everyElement(2));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump();
-      await tester.pump();
-      final raw = tester.widget<RawImage>(find.byType(RawImage));
-      expect(raw.image, isNotNull);
+      expect(h.layer.debugExactSlots, h.layer.debugVisibleSlots);
+      expect(h.controller.renderCaches.tiles.length, greaterThan(0));
     });
 
-    testWidgets('a tile that keeps failing is retried once, then gives up', (
+    testWidgets('a tile that keeps failing backs off, then gives up', (
       tester,
     ) async {
       final engine = _FlakyEngine(failFirst: 100);
-      await _pump(tester, engine);
-      await tester.pump(const Duration(milliseconds: 400));
+      final h = await pumpView(tester, engine: engine, fileName: 'a.pdf');
       await tester.pump(const Duration(seconds: 5));
-      expect(engine.calls.values, everyElement(2));
+      await h.settle();
+      // Three attempts per tile (the base image succeeds with failFirst 100
+      // never: it fails the same way), then it is left alone.
+      expect(engine.calls.values, everyElement(3));
+      await tester.pump(const Duration(seconds: 20));
+      expect(engine.calls.values, everyElement(3));
       expect(tester.takeException(), isNull);
     });
   });
