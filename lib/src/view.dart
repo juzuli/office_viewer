@@ -4,9 +4,16 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import 'controller.dart';
-import 'engine.dart';
-import 'format.dart';
+import 'api/cancellation.dart';
+import 'api/handle.dart';
+import 'api/parts.dart';
+import 'api/tiles.dart';
+import 'controller/document_controller.dart';
+import 'controller/load_status.dart';
+import 'controller/viewport_binding.dart';
+import 'errors.dart';
+import 'view/widgets/default_states.dart';
+import 'view/widgets/password_prompt.dart';
 import 'viewer_limits.dart';
 
 /// Tile document viewer — production-style pan/zoom:
@@ -19,19 +26,30 @@ import 'viewer_limits.dart';
 /// * Pan / zoom **gesture locks** come from
 ///   [OfficeDocumentController.viewOptions] (or optional widget overrides).
 ///
+/// Loading, error and password states have defaults (a progress indicator, a
+/// message with a retry button, an inline password prompt); override them with
+/// the builders.
+///
 /// ```dart
 /// final controller = OfficeDocumentController();
 /// OfficeDocumentView(controller: controller);
 /// // host chrome:
-/// controller.lockZoom();
-/// controller.setZoom(1.5); // still works when zoom gestures are locked
+/// controller.zoomIn();
+/// controller.setZoom(ZoomLevel.fitWidth);
 /// ```
-class OfficeDocumentView extends StatelessWidget {
+///
+/// This is the P2a view. It is replaced by a single custom viewport in P2b;
+/// the widget's constructor is stable.
+class OfficeDocumentView extends StatefulWidget {
   const OfficeDocumentView({
     super.key,
     required this.controller,
     this.panEnabled,
     this.zoomEnabled,
+    this.idleBuilder,
+    this.loadingBuilder,
+    this.errorBuilder,
+    this.passwordBuilder,
   });
 
   final OfficeDocumentController controller;
@@ -42,51 +60,166 @@ class OfficeDocumentView extends StatelessWidget {
   /// Optional override for [OfficeViewOptions.zoomEnabled]. `null` → controller.
   final bool? zoomEnabled;
 
+  /// Shown while nothing is loaded. Default: nothing.
+  final WidgetBuilder? idleBuilder;
+
+  /// Shown while a document opens. Default: a centred progress indicator.
+  final WidgetBuilder? loadingBuilder;
+
+  /// Shown when loading failed. [retry] opens the document again. Default:
+  /// the error message with a "Try again" button.
+  final Widget Function(
+    BuildContext context,
+    OfficeError error,
+    VoidCallback retry,
+  )?
+  errorBuilder;
+
+  /// Shown when the document needs a password; call [unlock] with it. Default:
+  /// an inline password prompt that also handles wrong passwords.
+  final Widget Function(
+    BuildContext context,
+    LoadPasswordNeeded needed,
+    Future<void> Function(String password) unlock,
+  )?
+  passwordBuilder;
+
   static const double tilePoints = 256;
   static const double partGap = 12;
 
-  bool _panEnabled() => panEnabled ?? controller.viewOptions.panEnabled;
-  bool _zoomEnabled() => zoomEnabled ?? controller.viewOptions.zoomEnabled;
+  @override
+  State<OfficeDocumentView> createState() => _OfficeDocumentViewState();
+}
+
+class _OfficeDocumentViewState extends State<OfficeDocumentView>
+    implements OfficeViewportBinding {
+  Size _viewport = Size.zero;
+  Size _reported = Size.zero;
+
+  bool _panEnabled() =>
+      widget.panEnabled ?? widget.controller.viewOptions.panEnabled;
+  bool _zoomEnabled() =>
+      widget.zoomEnabled ?? widget.controller.viewOptions.zoomEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.attachViewport(this);
+  }
+
+  @override
+  void didUpdateWidget(covariant OfficeDocumentView old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.detachViewport(this);
+      widget.controller.attachViewport(this);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.detachViewport(this);
+    super.dispose();
+  }
+
+  // --- OfficeViewportBinding ------------------------------------------------
+  @override
+  double? fitWidthScale(int part) {
+    final parts = widget.controller.parts;
+    if (_viewport.isEmpty || part < 0 || part >= parts.length) return null;
+    final pad = widget.controller.viewOptions.pagePadding;
+    final canvasW = math.max(1.0, _viewport.width - 2 * pad);
+    return canvasW / parts[part].size.width;
+  }
+
+  @override
+  double? fitPageScale(int part) {
+    final fitW = fitWidthScale(part);
+    if (fitW == null) return null;
+    final size = widget.controller.parts[part].size;
+    final pad = widget.controller.viewOptions.pagePadding;
+    final canvasH = math.max(1.0, _viewport.height - 2 * pad);
+    return math.min(fitW, canvasH / size.height);
+  }
+
+  @override
+  void revealRect(int part, ui.Rect? rect) {
+    // The part switch already happened in the controller; scrolling to a rect
+    // inside a part arrives with the P2b viewport.
+  }
+
+  void _reportViewport(Size size) {
+    _viewport = size;
+    if (size == _reported) return;
+    _reported = size;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.controller.invalidateZoomMetrics();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        switch (controller.state) {
-          case OfficeLoadState.idle:
-            return const SizedBox.shrink();
-          case OfficeLoadState.loading:
-            return const Center(child: CircularProgressIndicator());
-          case OfficeLoadState.failed:
-            return Center(child: Text(controller.error?.message ?? 'Failed'));
-          case OfficeLoadState.ready:
-            final handle = controller.handle!;
-            // PDF pages, Writer page-rects, slides, and Excel sheets all use
-            // vertical snap paging when there is more than one part.
-            if (handle.parts.length > 1) {
-              return _ScrollablePartsDocument(
-                key: ValueKey('stack-${identityHashCode(handle)}'),
-                controller: controller,
-                handle: handle,
-                panEnabled: _panEnabled(),
-                zoomEnabled: _zoomEnabled(),
-              );
-            }
-            final idx = controller.currentPart.clamp(
-              0,
-              handle.parts.length - 1,
-            );
-            return _SinglePartDocument(
-              key: ValueKey('doc-${identityHashCode(handle)}-part-$idx'),
-              controller: controller,
-              handle: handle,
-              part: handle.parts[idx],
-              panEnabled: _panEnabled(),
-              zoomEnabled: _zoomEnabled(),
+        switch (controller.status) {
+          case LoadIdle():
+            return widget.idleBuilder?.call(context) ?? const SizedBox.shrink();
+          case LoadLoading():
+            return widget.loadingBuilder?.call(context) ??
+                const OfficeLoadingView();
+          case LoadFailed(:final error):
+            final retry = controller.reload;
+            return widget.errorBuilder?.call(context, error, retry) ??
+                OfficeErrorView(error: error, onRetry: retry);
+          case LoadPasswordNeeded needed:
+            return widget.passwordBuilder?.call(
+                  context,
+                  needed,
+                  controller.unlock,
+                ) ??
+                OfficePasswordPrompt(
+                  needed: needed,
+                  onUnlock: controller.unlock,
+                  onCancel: controller.cancelUnlock,
+                );
+          case LoadReady(:final handle):
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                _reportViewport(constraints.biggest);
+                return _buildDocument(controller, handle);
+              },
             );
         }
       },
+    );
+  }
+
+  Widget _buildDocument(
+    OfficeDocumentController controller,
+    OfficeDocumentHandle handle,
+  ) {
+    // PDF pages, Writer page-rects, slides, and Excel sheets all use
+    // vertical snap paging when there is more than one part.
+    if (controller.parts.length > 1) {
+      return _ScrollablePartsDocument(
+        key: ValueKey('stack-${identityHashCode(handle)}'),
+        controller: controller,
+        handle: handle,
+        panEnabled: _panEnabled(),
+        zoomEnabled: _zoomEnabled(),
+      );
+    }
+    if (controller.parts.isEmpty) return const SizedBox.shrink();
+    final idx = controller.currentPart.clamp(0, controller.parts.length - 1);
+    return _SinglePartDocument(
+      key: ValueKey('doc-${identityHashCode(handle)}-part-$idx'),
+      controller: controller,
+      handle: handle,
+      part: controller.parts[idx],
+      panEnabled: _panEnabled(),
+      zoomEnabled: _zoomEnabled(),
     );
   }
 }
@@ -115,7 +248,7 @@ mixin _PinchToZoomMixin<T extends StatefulWidget> on State<T> {
     if (d.pointerCount < 2 && (d.scale - 1.0).abs() < 0.001) return;
     gestureScale = d.scale;
     _focalLocal = d.localFocalPoint;
-    zoomController.previewZoom(zoomController.tileZoom * gestureScale);
+    zoomController.previewTileZoom(zoomController.tileZoom * gestureScale);
     setState(() {});
   }
 
@@ -142,7 +275,7 @@ mixin _PinchToZoomMixin<T extends StatefulWidget> on State<T> {
       return;
     }
     tileZoomEpoch++;
-    zoomController.setZoom(next);
+    zoomController.setTileZoom(next);
     setState(() {});
   }
 
@@ -158,7 +291,7 @@ mixin _PinchToZoomMixin<T extends StatefulWidget> on State<T> {
       return;
     }
     tileZoomEpoch++;
-    zoomController.setZoom(target);
+    zoomController.setTileZoom(target);
     setState(() {});
   }
 
@@ -242,7 +375,7 @@ class _ScrollablePartsDocumentState extends State<_ScrollablePartsDocument>
   void initState() {
     super.initState();
     final initial = widget.controller.currentPart
-        .clamp(0, math.max(0, widget.handle.parts.length - 1))
+        .clamp(0, math.max(0, widget.controller.parts.length - 1))
         .toInt();
     _lastSyncedPart = initial;
     _pageController = PageController(initialPage: initial);
@@ -286,7 +419,7 @@ class _ScrollablePartsDocumentState extends State<_ScrollablePartsDocument>
   }
 
   Future<void> _scrollToPart(int index, {required bool animate}) async {
-    final max = widget.handle.parts.length - 1;
+    final max = widget.controller.parts.length - 1;
     if (index < 0 || index > max) return;
     if (!_pageController.hasClients) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -331,7 +464,7 @@ class _ScrollablePartsDocumentState extends State<_ScrollablePartsDocument>
   @override
   Widget build(BuildContext context) {
     final tileZoom = widget.controller.tileZoom;
-    final parts = widget.handle.parts;
+    final parts = widget.controller.parts;
     final pad = widget.controller.viewOptions.pagePadding;
     final pan = widget.panEnabled;
 
@@ -1048,6 +1181,7 @@ class _TileViewState extends State<_TileView> {
   ui.Image? _image;
   int _loadGen = 0;
   Timer? _retryTimer;
+  CancellationSource? _cancel;
 
   @override
   void initState() {
@@ -1063,28 +1197,36 @@ class _TileViewState extends State<_TileView> {
 
   Future<void> _load({bool isRetry = false}) async {
     _retryTimer?.cancel();
+    _cancel?.cancel();
+    final cancel = CancellationSource();
+    _cancel = cancel;
     final gen = ++_loadGen;
+    RenderedTile? tile;
     try {
-      final tile = await widget.handle.renderTile(widget.request);
-      if (!mounted || gen != _loadGen) return;
-      final completer = Completer<ui.Image>();
-      ui.decodeImageFromPixels(
-        tile.rgba,
-        tile.width,
-        tile.height,
-        ui.PixelFormat.rgba8888,
-        completer.complete,
+      tile = await widget.handle.renderTile(
+        widget.request,
+        cancel: cancel.token,
       );
-      final image = await completer.future;
       if (!mounted || gen != _loadGen) {
-        image.dispose();
+        tile.dispose();
         return;
       }
-      setState(() {
-        _image?.dispose();
-        _image = image;
-      });
+      // Ownership of the tile is ours: PixelTiles upload through
+      // ImageDescriptor.raw (no per-pixel work), ImageTiles are used as is.
+      final ui.Image image;
+      switch (tile) {
+        case ImageTile(:final image):
+          // The tile's image becomes ours; do not dispose the tile.
+          return _show(image, gen);
+        case PixelTile pixels:
+          image = await pixels.toImage();
+          pixels.dispose();
+      }
+      _show(image, gen);
+    } on OperationCancelledException {
+      // Superseded by a newer request or the tile left the screen.
     } catch (e) {
+      tile?.dispose();
       if (!mounted || gen != _loadGen) return;
       if (isRetry) {
         debugPrint(
@@ -1098,10 +1240,22 @@ class _TileViewState extends State<_TileView> {
     }
   }
 
+  void _show(ui.Image image, int gen) {
+    if (!mounted || gen != _loadGen) {
+      image.dispose();
+      return;
+    }
+    setState(() {
+      _image?.dispose();
+      _image = image;
+    });
+  }
+
   @override
   void dispose() {
     _loadGen++;
     _retryTimer?.cancel();
+    _cancel?.cancel();
     _image?.dispose();
     super.dispose();
   }

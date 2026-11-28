@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Publish core + engines to pub.dev (or dry-run with --dry-run).
+# Publish office_viewer to pub.dev (or dry-run with --dry-run).
 #
-# Order: office_viewer -> office_viewer_engine_pdf -> office_viewer_engine_dart
-#        -> office_viewer_engine_convert
-# (engines depend on the published core; convert depends on dart).
+# office_viewer is one package: the former engine packages
+# (office_viewer_engine_pdf / _dart / _convert) were merged into it in 0.1.
 #
 # Usage:
-#   ./tool/publish.sh --dry-run   # validate every package
+#   ./tool/publish.sh --dry-run   # validate the package
 #   ./tool/publish.sh --force     # publish for real (maintainer only)
 #
 # Flutter discovery: $FLUTTER_PATH (a bin dir) if set, else the version pinned
@@ -29,28 +28,10 @@ command -v flutter >/dev/null || {
 }
 echo "==> Using $(command -v flutter)"
 
+echo "==> Checking docs"
+dart run tool/check_docs.dart
+
 echo "==> Publishing office_viewer from repo root"
 flutter pub publish "$@"
-
-# Root .pubignore lists "packages/", which also hides nested package files
-# during `pub publish`. Move it aside for the nested publishes only.
-IGNORE="$ROOT/.pubignore"
-BACKUP="$ROOT/.pubignore.publish_bak"
-if [[ -f "$BACKUP" ]]; then
-  echo "Found leftover $BACKUP; restore or delete it first." >&2
-  exit 1
-fi
-cleanup() {
-  if [[ -f "$BACKUP" ]]; then
-    mv "$BACKUP" "$IGNORE"
-  fi
-}
-trap cleanup EXIT
-[[ -f "$IGNORE" ]] && mv "$IGNORE" "$BACKUP"
-
-for pkg in office_viewer_engine_pdf office_viewer_engine_dart office_viewer_engine_convert; do
-  echo "==> Publishing $pkg (root .pubignore temporarily moved)"
-  (cd "$ROOT/packages/$pkg" && flutter pub publish "$@")
-done
 
 echo "==> Done"

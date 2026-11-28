@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Size baseline: a minimal blank Flutter app vs `example_app` (all engines).
+# Size baseline: a minimal blank Flutter app vs `example_app` (office_viewer).
 #
 #   tool/size/measure.sh [--skip-android] [--skip-ios] [--skip-blank]
 #
@@ -135,16 +135,15 @@ ios_component_estimate() {
   [[ $IOS_ESTIMATE_DONE -eq 1 ]] && return
   IOS_ESTIMATE_DONE=1
   log "    iOS component estimate (arm64 device slices; no full build):"
-  local flutter_fw oxide pdfium_zip
+  local flutter_fw pdfium_zip
   flutter_fw="$(dirname "$(command -v flutter)")/cache/artifacts/engine/ios-release/Flutter.xcframework/ios-arm64/Flutter.framework/Flutter"
   [[ -f "$flutter_fw" ]] && log "      Flutter.framework (release engine)   $(bytes "$flutter_fw") bytes"
-  oxide="$ROOT/packages/office_viewer_engine_convert/ios/Frameworks/OfficeOxide.xcframework/ios-arm64/OfficeOxide.framework/OfficeOxide"
-  [[ -f "$oxide" ]] && log "      OfficeOxide.framework                $(bytes "$oxide") bytes"
+  # (Office Oxide is no longer shipped: legacy formats are pure Dart from 0.1.)
   for pdfium_zip in "$HOME"/Library/Caches/org.swift.swiftpm/artifacts/*pdfium*xcframework*zip; do
     [[ -f "$pdfium_zip" ]] || continue
     unzip -v "$pdfium_zip" 2>/dev/null | awk '/ios-arm64\/PDFium.framework\/PDFium$/ {printf "      PDFium.framework (ios-arm64)         raw %d bytes, deflate %d bytes\n", $1, $3}' | tee -a "$REPORT"
   done
-  local fonts="$ROOT/packages/office_viewer_engine_dart/assets/fonts"
+  local fonts="$ROOT/assets/fonts"
   if [[ -d "$fonts" ]]; then
     local raw gz
     raw=$(cat "$fonts"/*.ttf | wc -c | tr -d ' ')

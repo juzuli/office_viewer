@@ -1,3 +1,17 @@
+## 0.1.0-dev.1
+
+First prerelease of the one-package rewrite ([roadmap](docs/roadmap-0.1.md), phase P2a). **Breaking.** Migration: [docs/migration-0.1.md](docs/migration-0.1.md).
+
+* **One package.** `office_viewer_engine_pdf`, `office_viewer_engine_dart` and `office_viewer_engine_convert` are merged in. `office_viewer` is now a Flutter plugin (Android / iOS glue stubs, no native third-party code of its own). No engine registration: `OfficeEngineRegistry.instance` starts with the PDF and Office engines; `register()` puts your engines before them; `clear()`, `resetToDefaults()`, `unregister()`, `supportedExtensions` / `supportedMimeTypes` / `isSupported*`, `detect()`, `open()` (re-dispatches once on `FormatMismatchError`), `warmUp()`.
+* **New core API.** `OfficeEngine` / `OfficeDocumentHandle` are extendable base classes with capabilities, cancellation (`CancellationSource` / `CancellationToken`), progressive parts, text / search / link / outline models, `ImageTile` / `PixelTile`, and a documented contract ([docs/engine-contract.md](docs/engine-contract.md)). `package:office_viewer/engine_support.dart` offers `readSourceBytes`, `readSourceHead`, `runOffUiIsolate`, `ByteBudgetLru`, `TextMatcher`, `defaultSearch`, `clipTileRegionToPart`; `package:office_viewer/testing.dart` has a configurable `FakeOfficeEngine`.
+* **Errors.** Adds `IncorrectPasswordError`, `FormatMismatchError`, `EncryptionUnsupportedError`, `UnexpectedEngineError`; every error keeps `cause` / `stackTrace`; `ResourceLimitError` carries `limit` / `actual` / `max`.
+* **Sources and formats.** `DocumentSource` takes `fileName` (a basename) and `mimeType`; `OfficeFormat` has `extensions` / `mimeTypes`; the format is detected from the content (`%PDF` in the first KB, zip/ODF/OOXML, CFB) before the name; empty and missing files give typed errors. `OpenOptions` adds `cancel` and `onProgress` and redacts the password in `toString`.
+* **Controller.** Sealed load status (`LoadIdle` / `LoadLoading` / `LoadPasswordNeeded` / `LoadReady` / `LoadFailed`) with `statusListenable`; `unlock(password)` with attempts; `reload()`, `unload()`, `viewState` / `restore`; a newer `load` **cancels** the previous one; `partsListenable`, `currentPartListenable`, `zoomListenable` (`ZoomLevel.fitWidth` / `fitPage` / `percent`, `zoomIn` / `zoomOut` / `fitWidth` / `fitPage` / `actualSize`); navigation helpers (`nextPart`, `goToTarget`, `reveal`, queued until a view attaches); `OfficeSearchController`; selection types, `copySelection`, `loadPartText`, `loadOutline`.
+* **View.** `OfficeDocumentView` renders `PixelTile` (rgba/bgra, no per-pixel loops) and `ImageTile`, cancels tile renders it no longer needs, and gains `idleBuilder`, `loadingBuilder`, `errorBuilder(ctx, error, retry)` and `passwordBuilder(ctx, needed, unlock)` with a default inline password prompt. The layout itself is unchanged (the new viewport is a later phase).
+* **Examples** depend only on `office_viewer`.
+* **Not in this prerelease:** legacy DOC / XLS / PPT (they report `UnsupportedFormatError` until the pure-Dart readers land), web / desktop, text / search / link UI, the new viewport. PDF still renders through a temporary pdfrx adapter.
+* **Dev tooling:** `tool/oracle/office_oxide` is a dev-only, standalone Office Oxide wrapper for legacy-reader parity tests; it is not part of the package.
+
 ## 0.0.11
 
 * Pub `example/`: PDF + Dart OOXML samples, optional `ConvertOfficeEngine` for legacy DOC (toggle `kRegisterConvertEngine`).

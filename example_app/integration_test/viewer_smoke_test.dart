@@ -18,15 +18,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       // Status clears when ready; filename shows in the app bar.
       if (find.text('Leafpane').evaluate().isNotEmpty &&
-          find.textContaining('Couldn’t open').evaluate().isEmpty &&
-          find.text('Opening…').evaluate().isEmpty &&
-          find.text('Getting ready…').evaluate().isEmpty &&
-          find.text('Opening sample…').evaluate().isEmpty) {
+          find.byType(CircularProgressIndicator).evaluate().isEmpty) {
         // Give the viewer a beat to paint.
         await tester.pump(const Duration(milliseconds: 300));
         return;
       }
-      if (find.textContaining('Couldn’t open').evaluate().isNotEmpty) {
+      if (find.textContaining('Couldn’t open').evaluate().isNotEmpty ||
+          find.text('Not available yet').evaluate().isNotEmpty) {
         return;
       }
     }
@@ -66,8 +64,9 @@ void main() {
     expect(find.textContaining('Couldn’t open'), findsNothing);
   });
 
-  testWidgets('F05-H1 PowerPoint has multiple parts and switches',
-      (tester) async {
+  testWidgets('F05-H1 PowerPoint has multiple parts and switches', (
+    tester,
+  ) async {
     app.main();
     await waitForReady(tester);
 
@@ -99,17 +98,31 @@ void main() {
     expect(find.textContaining('of 8'), findsOneWidget);
   }, skip: kIsWeb);
 
-  testWidgets('F03-H1 zoom buttons still work', (tester) async {
+  String zoomLabel(WidgetTester tester) {
+    final label = find.textContaining(RegExp(r'^\d+%$'));
+    expect(label, findsOneWidget);
+    return (tester.widget(label) as Text).data!;
+  }
+
+  testWidgets('F03-H1 zoom buttons change the zoom ladder step', (
+    tester,
+  ) async {
     app.main();
     await waitForReady(tester);
 
-    expect(find.text('100%'), findsOneWidget);
+    // The label is the true percentage (100% = actual size), so the fit-width
+    // starting value depends on the screen; only the changes are asserted.
+    final start = zoomLabel(tester);
     await tester.tap(find.byTooltip('Zoom in'));
     await tester.pumpAndSettle();
-    expect(find.text('125%'), findsOneWidget);
+    final zoomedIn = zoomLabel(tester);
+    expect(zoomedIn, isNot(start));
     await tester.tap(find.byTooltip('Zoom out'));
     await tester.pumpAndSettle();
-    expect(find.text('100%'), findsOneWidget);
+    expect(
+      int.parse(zoomLabel(tester).replaceAll('%', '')),
+      lessThan(int.parse(zoomedIn.replaceAll('%', ''))),
+    );
   });
 
   Future<void> tapSampleSegment(WidgetTester tester, String label) async {
@@ -120,7 +133,9 @@ void main() {
     await tester.tap(segment);
   }
 
-  testWidgets('F06 legacy DOC opens via convert engine', (tester) async {
+  testWidgets('F06 legacy DOC shows the intentional "not available yet" card', (
+    tester,
+  ) async {
     app.main();
     await waitForReady(tester);
 
@@ -128,10 +143,10 @@ void main() {
     await waitForReady(tester);
 
     expect(find.textContaining('sample.doc'), findsOneWidget);
-    expect(find.textContaining('No engine supports'), findsNothing);
-    // iOS needs OfficeOxide.xcframework force-loaded; Android uses jniLibs.
+    // Pure-Dart legacy readers land later in 0.1; until then the registry
+    // reports UnsupportedFormatError and the example styles it as such.
+    expect(find.text('Not available yet'), findsOneWidget);
     expect(find.textContaining('Couldn’t open'), findsNothing);
-    expect(find.textContaining('not available'), findsNothing);
   }, skip: kIsWeb);
 
   testWidgets('F07 legacy XLS and PPT samples are selectable', (tester) async {

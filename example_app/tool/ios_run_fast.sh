@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fast iOS UI iteration for example_app (PDF + Dart OOXML).
-# Prefer ./tool/run_dart_engine.sh for the same loop with optional device id.
+# Fast iOS UI iteration for example_app.
+# Optional device id as the first argument.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEVICE="${1:-}"

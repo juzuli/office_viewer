@@ -1,16 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/office_viewer.dart';
+import 'package:office_viewer/testing.dart';
 import 'package:office_viewer_example/main.dart';
 
 void main() {
   setUp(() {
+    // Host tests can swap the shared registry's engines for a fake.
     OfficeEngineRegistry.instance
       ..clear()
       ..register(FakeOfficeEngine(partCount: 1, kind: PartKind.page));
   });
 
   tearDown(() {
-    OfficeEngineRegistry.instance.clear();
+    OfficeEngineRegistry.instance.resetToDefaults();
   });
 
   testWidgets('example shows Leafpane chrome and opens a sample', (

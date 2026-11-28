@@ -1,4 +1,4 @@
-# Performance budgets (`office_viewer_engine_dart`)
+# Performance budgets (Office engine, `lib/src/engines/office/`)
 
 Targets from the OOXML engine plan (mid-range Android / older iPhone). Cache
 budgets below are the declared `ResourceLimits` defaults; enforcement is
@@ -14,7 +14,7 @@ planned work (see `docs/roadmap-0.1.md`).
 
 ## Measurement
 
-Run device benches from `packages/office_viewer_engine_dart/tool/bench/` (open
+Run device benches from `tool/bench/` (open
 time, first-tile time, steady-state tile time, peak RSS). Record results here
 as numbers land.
 

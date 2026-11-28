@@ -13,9 +13,9 @@ permissions:
   contents: read
 
 jobs:
-  # Format, analyze and test the core and every package, plus the example_app
-  # host tests. The convert package's native (FFI) tests need the macOS
-  # prebuild, so they run in the macos job; here it is only analyzed.
+  # office_viewer is one package: format, analyze and test it, plus the two
+  # example apps. The golden tests and the dev-only Office Oxide oracle run on
+  # macOS (below).
   checks:
     name: ${{ matrix.dir }}
     runs-on: ubuntu-latest
@@ -25,11 +25,7 @@ jobs:
         include:
           - dir: .
             test: true
-          - dir: packages/office_viewer_engine_pdf
-            test: true
-          - dir: packages/office_viewer_engine_dart
-            test: true
-          - dir: packages/office_viewer_engine_convert
+          - dir: example
             test: false
           - dir: example_app
             test: true
@@ -49,8 +45,8 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Format (lib/ test/)
-        if: matrix.dir != 'example_app'
-        run: dart format --output=none --set-exit-if-changed lib test
+        if: matrix.dir == '.'
+        run: dart format --output=none --set-exit-if-changed lib test tool/check_docs.dart
       - run: flutter analyze
       - name: Docs drift check
         if: matrix.dir == '.'
@@ -59,10 +55,11 @@ jobs:
         if: matrix.test
         run: flutter test
 
-  # Golden images are rendered on macOS only; the convert package's native
-  # tests use the checked-in macOS arm64 dylib.
+  # Golden images are rendered on macOS only. The dev-only Office Oxide oracle
+  # (tool/oracle/office_oxide) needs the checked-in macOS arm64 prebuild, so
+  # its conversion tests run here and skip everywhere else.
   macos:
-    name: macOS (goldens + convert native)
+    name: macOS (goldens + oracle)
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
@@ -78,8 +75,9 @@ jobs:
         run: |
           flutter pub get
           flutter test --tags golden
-      - name: Convert package native tests
-        working-directory: packages/office_viewer_engine_convert
+      - name: Office Oxide oracle (dev only)
+        working-directory: tool/oracle/office_oxide
         run: |
-          flutter pub get
-          flutter test
+          dart pub get
+          dart analyze
+          dart test

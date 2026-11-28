@@ -1,7 +1,7 @@
-A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Android and iOS.
+A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Android and iOS. **One package, no engine registration, no platform setup.**
 
 > [!IMPORTANT]
-> Install the core viewer plus engines from pub.dev: [`office_viewer`](https://pub.dev/packages/office_viewer), [`office_viewer_engine_pdf`](https://pub.dev/packages/office_viewer_engine_pdf) (PDF), [`office_viewer_engine_dart`](https://pub.dev/packages/office_viewer_engine_dart) (DOCX / XLSX / PPTX), and optionally [`office_viewer_engine_convert`](https://pub.dev/packages/office_viewer_engine_convert) (DOC / XLS / PPT → OOXML, view-only). Register **PDF → Convert (optional) → Dart**.
+> **`0.1.0-dev`: a prerelease of the one-package rewrite.** `office_viewer` 0.1 merges the former `office_viewer_engine_pdf`, `office_viewer_engine_dart` and `office_viewer_engine_convert` into this package and replaces the controller/engine API. Read the [migration guide](docs/migration-0.1.md) before upgrading from 0.0.x. Legacy DOC / XLS / PPT are **not** available in this prerelease (the pure-Dart readers are still being written); PDF currently renders through a temporary pdfrx adapter that later phases replace.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/juzuli/office_viewer/main/screenshots/word.png" width="180" alt="Word (DOCX) device preview" />
@@ -11,28 +11,28 @@ A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Andr
 </p>
 
 <p align="center">
-  <sub>Example app on Android — PDF via pdfrx; OOXML via Dart; optional DOC/XLS/PPT via convert.</sub>
+  <sub>Example app on Android: one package, no setup.</sub>
 </p>
 
 ## Features
 
-- Fit-width zoom with pinch / double-tap and pan clamp
-- Part switching (pages, sheets, slides)
-- Soft-fail on corrupt or password-protected docs (`OpenOptions(password:)`)
-- Pluggable engines via `OfficeEngineRegistry` (first match wins)
-- PDF via [`office_viewer_engine_pdf`](https://pub.dev/packages/office_viewer_engine_pdf) (pdfrx / PDFium)
-- DOCX / XLSX / PPTX via [`office_viewer_engine_dart`](https://pub.dev/packages/office_viewer_engine_dart) (pure Dart OOXML, no native Office binaries)
-- Optional DOC / XLS / PPT via [`office_viewer_engine_convert`](https://pub.dev/packages/office_viewer_engine_convert) (Office Oxide FFI → temp OOXML → Dart engine; never overwrites the source file)
+- One dependency: PDF and DOCX / XLSX / PPTX are built in and registered on first use
+- Fit-width zoom with pinch / double-tap, a zoom ladder (`zoomIn` / `zoomOut` / `fitWidth` / `fitPage` / `actualSize`) and true percentages
+- Part switching (pages, sheets, slides) with `next` / `previous` / `goToPart`, queued until the view is ready
+- Typed load status (`idle` / `loading` / `passwordNeeded` / `ready` / `failed`), a built-in password prompt and error view with retry
+- Loads are cancellable: a newer `load()` cancels the one before it
+- Search, selection, links and outline APIs over the engines that provide text (the viewer UI for them follows in 0.1.x)
+- Custom engines go before the built-ins with `register()`; host tests use `FakeOfficeEngine`
 
 ## Requirements
 
 | | |
 |---|---|
 | Flutter | `>=3.47.0` |
-| Dart | `>=3.13.0 <4.0.0` |
+| Dart | `^3.13.0` |
 | Platforms | **Android** and **iOS** only |
-| Android `minSdk` | Flutter default (`flutter.minSdkVersion`, typically 21+) |
-| iOS deployment target | **15.0+** (see `example_app/`) |
+| Android `minSdk` | 21 |
+| iOS deployment target | **15.0+** |
 
 ## Support
 
@@ -42,239 +42,175 @@ A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Andr
 | **Word (DOCX)** | ✓ | ✓ |
 | **Excel (XLSX)** | ✓ | ✓ |
 | **PowerPoint (PPTX)** | ✓ | ✓ |
-| **Word (DOC)** | ✓ convert | ✓ convert |
-| **Excel (XLS)** | ✓ convert | ✓ convert |
-| **PowerPoint (PPT)** | ✓ convert | ✓ convert |
 | **Pan / zoom / fit-width** | ✓ | ✓ |
 | **Password-protected PDF** | ✓ | ✓ |
-| **Password-protected OOXML** | soft-fail | soft-fail |
+| **Password-protected OOXML** | prompt, then unsupported | prompt, then unsupported |
 
-Password-protected OOXML files surface `PasswordRequiredError` (no decrypt in the Dart engine yet). PDF passwords work via the PDF engine.
+Password-protected OOXML files report `PasswordRequiredError` (and `EncryptionUnsupportedError` once a password is tried): decryption is planned. PDF passwords work.
 
 ### Limitations
 
 - **Mobile only for now.** Web, Windows, macOS, and Linux are not available yet.
 - **OpenDocument / plain text** (ODT / ODS / ODP, CSV / TXT) are not supported yet.
-- **Legacy DOC / XLS / PPT** need the optional convert engine (Android/iOS; content-shape fidelity — see that package README). Without it they soft-fail.
-- **Viewing only.** Edit, search, print, and annotations are out of scope — your app owns chrome and those workflows.
-- **You open the file.** Pass bytes or a local path after your own download / picker; cloud open is not built into the package.
-- **Large sheets.** Huge workbooks can pressure mid-range phones; we clamp sheet extent and cull tiles — still tune heap use for extreme cases.
-- **Fidelity.** Dart OOXML aims for typical decks/sheets/linear docs; complex floats, SmartArt, animations, and advanced effects are out of scope for v1.
-
-## Coming next
-
-- More platforms (Web first, then desktop)
-- OpenDocument / CSV / TXT and higher OOXML fidelity
-- Password-protected OOXML decrypt (where license-safe)
+- **Legacy DOC / XLS / PPT** (DOC, XLS, PPT) are not supported in this prerelease: they fail with `UnsupportedFormatError`. Pure-Dart readers are planned for 0.1.0.
+- **Viewing only.** Edit, print, and annotations are out of scope; your app owns the chrome and those workflows.
+- **You open the file.** Pass bytes or a local path after your own download / picker; `content://` and security-scoped URLs are not paths, pass bytes. Cloud open is not built in.
+- **Large sheets.** Huge workbooks can pressure mid-range phones; sheet extent is clamped and tiles are culled.
+- **Fidelity.** Complex floats, SmartArt, animations and advanced effects are out of scope for now.
 
 ## Install
 
 ```bash
-flutter pub add office_viewer office_viewer_engine_pdf office_viewer_engine_dart
-# optional legacy DOC/XLS/PPT:
-flutter pub add office_viewer_engine_convert
+flutter pub add office_viewer:^0.1.0-dev.1
 ```
 
-```dart
-import 'dart:io';
+That is the whole setup. There is nothing to register and no platform configuration.
 
-import 'package:flutter/material.dart';
+```dart
 import 'package:office_viewer/office_viewer.dart';
-import 'package:office_viewer_engine_convert/office_viewer_engine_convert.dart';
-import 'package:office_viewer_engine_dart/office_viewer_engine_dart.dart';
-import 'package:office_viewer_engine_pdf/office_viewer_engine_pdf.dart';
 ```
 
 ## Getting started
 
-Register engines once at startup. `clear()` drops any previous registrations so hot restart / tests start from a known empty registry. **Always register PDF first**, then Convert (if used), then Dart.
-
-```dart
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  OfficeEngineRegistry.instance
-    ..clear()
-    ..register(PdfOfficeEngine())
-    ..register(ConvertOfficeEngine()) // optional: DOC/XLS/PPT
-    ..register(DartOfficeEngine());
-  runApp(const MyApp());
-}
-```
-
-Own an `OfficeDocumentController` in a `State`, load a file (path or bytes), handle passwords, and dispose the controller:
+Own an `OfficeDocumentController` in a `State`, load a file, show the view, dispose the controller:
 
 ```dart
 class DocumentViewerPage extends StatefulWidget {
   const DocumentViewerPage({super.key, required this.path});
-  final String path; // from file_picker, cache download, etc.
+  final String path; // from file_picker, a cache download, etc.
 
   @override
   State<DocumentViewerPage> createState() => _DocumentViewerPageState();
 }
 
 class _DocumentViewerPageState extends State<DocumentViewerPage> {
-  late final OfficeDocumentController controller = OfficeDocumentController();
+  final controller = OfficeDocumentController();
 
   @override
   void initState() {
     super.initState();
-    controller.addListener(_onChanged);
-    _open();
+    controller.load(DocumentSource.file(widget.path));
   }
-
-  void _onChanged() {
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _open({String? password}) async {
-    // Prefer a real filename/path so format detection works.
-    await controller.load(
-      DocumentSource.file(widget.path),
-      options: OpenOptions(password: password),
-    );
-
-    // load() does not throw OfficeError — check controller.error / state.
-    if (controller.error is PasswordRequiredError) {
-      final pwd = await _askPassword(); // your dialog
-      if (pwd != null && pwd.isNotEmpty) {
-        await _open(password: pwd);
-      }
-      // Cancel → leave state as failed; show retry in your chrome if needed.
-      return;
-    }
-  }
-
-  Future<String?> _askPassword() async => null; // host UI
 
   @override
   void dispose() {
-    controller.removeListener(_onChanged);
     controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    switch (controller.state) {
-      case OfficeLoadState.idle:
-      case OfficeLoadState.loading:
-        return const Center(child: CircularProgressIndicator());
-      case OfficeLoadState.failed:
-        return Center(
-          child: Text(controller.error?.message ?? 'Could not open file'),
-        );
-      case OfficeLoadState.ready:
-        return OfficeDocumentView(controller: controller);
-    }
+    // Loading, errors (with retry) and the password prompt are built in.
+    return OfficeDocumentView(controller: controller);
   }
 }
 ```
 
-Bytes work the same way when you already have the file in memory (keep the extension in `fileName`):
+`load()` never throws: it settles with the controller in `LoadReady`, `LoadPasswordNeeded` or `LoadFailed`. Bytes work the same way (keep the extension in `fileName`, or pass a `mimeType`):
 
 ```dart
-final bytes = await File(widget.path).readAsBytes();
 await controller.load(
   DocumentSource.bytes(bytes, fileName: 'report.docx'),
 );
 ```
 
-`OfficeLoadState`: `idle` → `loading` → `ready` or `failed`. On failure, read `controller.error` (`PasswordRequiredError`, `CorruptDocumentError`, `UnsupportedFormatError`, …).
+The format is detected from the content (a PDF called `a.docx` opens as a PDF), with the name and MIME type as hints.
 
-Packages: [`office_viewer`](https://pub.dev/packages/office_viewer) ·
-[`office_viewer_engine_pdf`](https://pub.dev/packages/office_viewer_engine_pdf) ·
-[`office_viewer_engine_dart`](https://pub.dev/packages/office_viewer_engine_dart) ·
-[`office_viewer_engine_convert`](https://pub.dev/packages/office_viewer_engine_convert)
+### Status, passwords and errors
 
-See the pub sample in [`example/`](example/) (PDF + Dart, optional convert) and the full Leafpane host in [`example_app/`](example_app/). Issues: [github.com/juzuli/office_viewer/issues](https://github.com/juzuli/office_viewer/issues).
+```dart
+ValueListenableBuilder<OfficeLoadStatus>(
+  valueListenable: controller.statusListenable,
+  builder: (context, status, _) => switch (status) {
+    LoadIdle() => const Text('Nothing open'),
+    LoadLoading(:final progress) => LinearProgressIndicator(value: progress),
+    LoadPasswordNeeded(:final previousAttemptFailed) => Text(
+        previousAttemptFailed ? 'Wrong password' : 'Password needed'),
+    LoadReady() => const Text('Ready'),
+    LoadFailed(:final error) => Text(error.message),
+  },
+);
+```
 
-## Controller and view options
+`OfficeDocumentView` already renders every state; override them with `idleBuilder`, `loadingBuilder`, `errorBuilder(context, error, retry)` and `passwordBuilder(context, needed, unlock)`. To drive your own prompt call `controller.unlock(password)`; a wrong password leaves the status at `LoadPasswordNeeded(previousAttemptFailed: true)`. `controller.cancelUnlock()` gives up (the status becomes `LoadFailed`, and `controller.reload()` asks again). Passwords are never stored by the library and `OpenOptions.toString()` redacts them.
 
-Own `OfficeDocumentController` outside the view. Gesture locks and zoom bounds live on `OfficeViewOptions`:
+Errors are a sealed `OfficeError` hierarchy: `UnsupportedFormatError` (with `EncryptionUnsupportedError`, `FormatMismatchError`), `PasswordRequiredError` (with `IncorrectPasswordError`), `CorruptDocumentError`, `ResourceLimitError`, `EngineUnavailableError` and `UnexpectedEngineError`. All keep `cause` and `stackTrace`.
+
+### Zoom, parts, state
+
+```dart
+controller.zoomIn();                       // up the ladder: 25 50 75 100 125 150 200 300 400 500 %
+controller.setZoom(const ZoomLevel.percent(150));
+controller.fitWidth();                     // or fitPage() / actualSize()
+
+controller.zoomListenable;                 // OfficeZoom: scale, true percent, fit, canZoomIn / canZoomOut
+controller.partsListenable;                // List<PartInfo>
+controller.currentPartListenable;          // int
+controller.nextPart();                     // previousPart() / firstPart() / lastPart() / goToPart(i)
+
+final saved = jsonEncode(controller.viewState.toJson());          // persist where the reader is
+await controller.load(source, restore: OfficeViewState.fromJson(jsonDecode(saved)));
+```
+
+100% is actual size: one point (1/72 in) is 96/72 logical pixels, like word processors and browsers.
+
+### Search, selection, outline
+
+```dart
+await controller.search.start('invoice');   // streams hits; cap 10 000
+controller.search.next();                   // reveals the next hit
+final outline = await controller.loadOutline();
+final text = await controller.loadPartText(0);
+await controller.copySelection();
+```
+
+These work on documents whose engine provides text (the `OfficeCapability.text` / `outline` / `links` capabilities). The built-in PDF adapter and Office engine do not provide text yet; the viewer UI for highlights, selection and links follows in 0.1.x.
+
+### Options
+
+Gesture locks and zoom bounds are `OfficeViewOptions` on the controller (they move to the view when the new viewport lands):
 
 ```dart
 final controller = OfficeDocumentController(
-  viewOptions: const OfficeViewOptions(
-    panEnabled: true,
-    zoomEnabled: true, // pinch / double-tap
-    minZoom: 1.0,      // fit page width (+ padding)
-    maxZoom: 5.0,
-  ),
+  viewOptions: const OfficeViewOptions(panEnabled: true, zoomEnabled: true),
 );
-
-final bytes = await File('/path/to/a.pdf').readAsBytes();
-await controller.load(DocumentSource.bytes(bytes, fileName: 'a.pdf'));
-
-// Runtime locks — host chrome can still call setZoom / goToPart:
-controller.lockZoom(); // or lockPan(), setInteraction(panEnabled: false)
-controller.setZoom(1.5);
-
-OfficeDocumentView(controller: controller);
-// Optional per-widget overrides:
-// OfficeDocumentView(controller: c, zoomEnabled: false)
+controller.lockZoom(); // lockPan(), setInteraction(panEnabled: false)
 ```
-
-### View options
 
 | Name | Description | Default |
 |---|---|---|
 | `panEnabled` | Allow pan gestures | `true` |
 | `zoomEnabled` | Allow pinch zoom (and double-tap zoom) | `true` |
 | `doubleTapZoomEnabled` | Allow double-tap to toggle zoom (needs `zoomEnabled`) | `true` |
-| `minZoom` | Lower zoom bound (fit-width scale) | `1.0` |
-| `maxZoom` | Upper zoom bound | `5.0` |
+| `minZoom` | Lower zoom bound, as a multiple of fit width | `1.0` |
+| `maxZoom` | Upper zoom bound, as a multiple of fit width | `5.0` |
 | `pagePadding` | Inset around the page canvas, logical pixels | `12.0` |
 | `showPartLabels` | Draw the part name / "Page N" / "Sheet N" above each part | `false` |
 
-### Controller helpers
-
-| Name | Description |
-|---|---|
-| `load` | Open a `DocumentSource` (optional `OpenOptions`); sets `state` / `error` |
-| `dispose` | Release the open handle — call from your `State.dispose` |
-| `setZoom` / `goToPart` | Programmatic zoom and part navigation |
-| `lockZoom` / `lockPan` / `setInteraction` | Runtime gesture locks |
-| `parts` / `currentPart` / `state` / `error` | Document metadata and load state |
+See the pub sample in [`example/`](example/) and the full Leafpane host in [`example_app/`](example_app/). Issues: [github.com/juzuli/office_viewer/issues](https://github.com/juzuli/office_viewer/issues).
 
 ## Engines
 
-| Engine package | Formats | Notes |
+`OfficeEngineRegistry.instance` starts with the built-in engines, in this order: **PDF → Office**.
+
+| Engine | Formats | Notes |
 |---|---|---|
-| `office_viewer_engine_pdf` | pdf | PDFium via pdfrx. Register **first**. |
-| `office_viewer_engine_convert` | doc/xls/ppt | Office Oxide FFI → temp OOXML → Dart. Optional. Register **after** PDF. |
-| `office_viewer_engine_dart` | docx/xlsx/pptx | Pure Dart OOXML. MIT-clean. Register **last**. |
+| `PdfEngine` | pdf | Temporary pdfrx / PDFium adapter; replaced by the OS renderers in a later phase. |
+| `OfficeSuiteEngine` | docx/xlsx/pptx | Pure Dart OOXML. No native Office binaries. |
+
+Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom engines take precedence over the built-ins. `clear()` empties the registry, `resetToDefaults()` restores the built-ins. For a file picker, use `OfficeEngineRegistry.instance.supportedExtensions`. Writing an engine: `package:office_viewer/engine_support.dart` and [docs/engine-contract.md](docs/engine-contract.md). Host tests: `package:office_viewer/testing.dart` (`FakeOfficeEngine`).
 
 ## Concepts
 
-- **Part** — a page, sheet, or slide. `PartInfo.size` is in points.
-- **Tile** — a rectangle of one part rendered to RGBA at a given scale (`TileRequest`).
-- **Engine** — `OfficeEngine.open()` returns an `OfficeDocumentHandle` that paints tiles.
-- **Registry** — first registered engine that supports a format wins. Register PDF → Convert (optional) → Dart. Call `clear()` before registering so hot restart does not stack duplicate engines.
+- **Part**: a page, sheet, or slide. Geometry is in *part points* (1/72 in, top-left origin).
+- **Tile**: a rectangle of one part rendered at a scale (`TileRequest` → `RenderedTile`).
+- **Engine**: `OfficeEngine.open()` returns an `OfficeDocumentHandle` that renders tiles and, optionally, text, links and an outline.
+- **Registry**: detects the format from the content, picks the first available engine that supports it, and re-dispatches once on a `FormatMismatchError`.
 
-## Migrating from 0.0.7 (LibreOfficeKit removed)
+## Migrating
 
-`office_viewer` **0.0.8** drops the private LibreOfficeKit engine. Office files use [`office_viewer_engine_dart`](https://pub.dev/packages/office_viewer_engine_dart).
-
-1. Remove `office_viewer_engine_lok` from your pubspec and stop registering `LokOfficeEngine`.
-2. Add `office_viewer_engine_dart` and register PDF → Dart:
-
-```dart
-OfficeEngineRegistry.instance
-  ..clear()
-  ..register(PdfOfficeEngine())
-  ..register(DartOfficeEngine());
-```
-
-3. Delete references to removed API:
-   - `PartInfo.contentOrigin`
-   - `PartInfo.lokPartIndex`
-   - `OfficeViewerLimits.lokLoadOptions`
-4. For legacy `.doc` / `.xls` / `.ppt`, add `office_viewer_engine_convert` and register it between PDF and Dart. OpenDocument is still unsupported.
-
-See [CHANGELOG.md](CHANGELOG.md) `0.0.8` / `0.0.10` for the full notes.
+From 0.0.x: see [docs/migration-0.1.md](docs/migration-0.1.md). In short: remove the three engine packages, delete the registration code, rename a few controller members.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
-
-The packages (`office_viewer`, `office_viewer_engine_pdf`, `office_viewer_engine_dart`, and `office_viewer_engine_convert`) are MIT (convert ships Office Oxide natives under MIT OR Apache-2.0). Contributor setup: [CONTRIBUTING.md](CONTRIBUTING.md).
+MIT, see [LICENSE](LICENSE). Bundled fonts and dependencies: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Contributor setup: [CONTRIBUTING.md](CONTRIBUTING.md).

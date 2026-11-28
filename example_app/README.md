@@ -1,14 +1,18 @@
 # Leafpane example
 
-Demo host for Leafpane’s [`office_viewer`](../) package — Word, Excel,
-PowerPoint, PDF, and optional legacy DOC / XLS / PPT on Android and iOS.
-Suitable for pub.dev listing screenshots.
+Demo host for Leafpane’s [`office_viewer`](../) package: Word, Excel,
+PowerPoint and PDF on Android and iOS. Suitable for pub.dev listing
+screenshots.
 
-- OOXML: [`office_viewer_engine_dart`](../packages/office_viewer_engine_dart)
-- Legacy convert: [`office_viewer_engine_convert`](../packages/office_viewer_engine_convert)
-- PDF: [`office_viewer_engine_pdf`](../packages/office_viewer_engine_pdf)
+Its only dependency on the library is `office_viewer`: there is **no engine
+registration**. File-picker extensions come from
+`OfficeEngineRegistry.instance.supportedExtensions`, the password prompt,
+loading and error states are the built-in ones, and zoom and page controls use
+the controller's listenables.
 
-Registration order: PDF → Convert → Dart.
+Legacy DOC / XLS / PPT samples are kept in the segmented control. Until the
+pure-Dart legacy readers land (a later 0.1 prerelease) they show a "Not
+available yet" card instead of a document.
 
 ## Run
 
@@ -16,14 +20,10 @@ Registration order: PDF → Convert → Dart.
 flutter pub get
 flutter run -d <android-arm64>   # or an iPhone
 # or:
-./tool/run_dart_engine.sh        # optional: device id as first arg
+./tool/ios_run_fast.sh [device-id]
 ```
 
-Tap the segmented samples (including **DOC / XLS / PPT**), or **Open** for a
-device file (DOCX / XLSX / PPTX / PDF / DOC / XLS / PPT).
-
-Legacy samples need the convert engine’s native lib (Android `.so`, iOS
-`OfficeOxide.xcframework` via `tool/build_ios_oxide.sh` + `pod install`,
-macOS dylib for host tests).
+Tap the segmented samples, or **Open** for a device file (the picker offers
+whatever the registry can open).
 
 Bundled samples: see [`assets/SAMPLES.md`](assets/SAMPLES.md).

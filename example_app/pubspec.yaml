@@ -1,5 +1,5 @@
 name: office_viewer_example
-description: Example host for office_viewer (PDF + Dart OOXML engines).
+description: Leafpane - example host for office_viewer.
 publish_to: 'none'
 version: 0.1.0
 
@@ -13,12 +13,6 @@ dependencies:
     sdk: flutter
   office_viewer:
     path: ../
-  office_viewer_engine_convert:
-    path: ../packages/office_viewer_engine_convert
-  office_viewer_engine_dart:
-    path: ../packages/office_viewer_engine_dart
-  office_viewer_engine_pdf:
-    path: ../packages/office_viewer_engine_pdf
 
 dev_dependencies:
   flutter_test:
@@ -26,16 +20,6 @@ dev_dependencies:
   flutter_lints: ^4.0.0
   integration_test:
     sdk: flutter
-
-# Keep monorepo path resolution while engines depend on hosted packages.
-dependency_overrides:
-  office_viewer:
-    path: ../
-  office_viewer_engine_dart:
-    path: ../packages/office_viewer_engine_dart
-  office_viewer_engine_convert:
-    path: ../packages/office_viewer_engine_convert
-
 
 flutter:
   uses-material-design: true

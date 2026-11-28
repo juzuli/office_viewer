@@ -1,9 +1,6 @@
-# Used when publishing `office_viewer` from the repo root.
-# Nested engine publishes must temporarily move this file aside (see tool/publish.sh)
-# because pub also applies this ignore and `packages/` would hide their pubspec.
-packages/
+# Keep the published package small: only lib/, assets/, android/, darwin/,
+# docs for pub.dev and the usual metadata ship.
 example_app/
-replica/
 e2e/
 tool/
 website/
@@ -11,7 +8,13 @@ docs/
 build/
 .dart_tool/
 .vscode/
+.cursor/
+.github/
 .ex_analyze.txt
 .root_analyze.txt
 pubspec.lock
 *.bak
+
+# Test fixtures and goldens are repository-only.
+test/
+screenshots/*.psd

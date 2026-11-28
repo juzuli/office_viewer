@@ -1,3 +1,5 @@
+> **Baseline note (P2a):** the numbers below were measured in P0 on the four-package layout (`office_viewer_engine_pdf`, `_dart` and `_convert` are merged into `office_viewer` since `0.1.0-dev.1`; Office Oxide is gone from the package). Re-measure with `tool/size/measure.sh` once the native PDF backends replace pdfrx.
+
 # Size baseline (P0)
 
 Measured 2026-11-28 with `tool/size/measure.sh` on Flutter 3.47.3 / Dart 3.13.3,

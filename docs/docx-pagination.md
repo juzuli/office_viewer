@@ -31,8 +31,8 @@ active section’s `pgSz` (twips → points). The Dart engine’s `DocxLayout.la
 
 ## Integration with `DartOfficeEngine`
 
-`DartOfficeEngine.open` runs this layout today (`DocxLayout().layout(doc)` in
-`packages/office_viewer_engine_dart/lib/src/engine/dart_office_engine.dart`): every
+`OfficeSuiteEngine.open` runs this layout today (`DocxLayout().layout(doc)` in
+`lib/src/engines/office/office_engine.dart`): every
 laid-out page becomes one `PartInfo`. The wiring is equivalent to:
 
 ```dart

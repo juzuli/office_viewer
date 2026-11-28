@@ -4,10 +4,14 @@
 //
 // Fails (exit 1) when README.md disagrees with the code about:
 //   * which formats exist (`OfficeFormat` in lib/src/format.dart),
-//   * which formats each engine claims (`supports()` of the three engines),
-//   * engine ids / package names mentioned in the Engines table,
-//   * the registration order (PDF -> Convert -> Dart),
-//   * the Dart SDK floor in the Requirements table.
+//   * which formats each built-in engine claims (`formats` of the engines
+//     listed in lib/src/engines/defaults.dart),
+//   * engine class names in the README Engines table,
+//   * the built-in registration order (PDF -> Office),
+//   * the support matrix and the "not supported yet" lines,
+//   * the Dart SDK floor in the Requirements table,
+//   * the pubspec description length (pub.dev wants 60-180 characters),
+//   * leftovers of the old multi-package layout (packages/, engine packages).
 //
 // It is deliberately simple: text/regex based, no analyzer, no Flutter, no
 // network, and deterministic. Add a check here when a doc claim drifts.
@@ -27,65 +31,82 @@ String _read(String path) {
   return f.readAsStringSync();
 }
 
+/// The enum value names of `enum OfficeFormat` (enhanced enum: each value may
+/// carry constructor arguments, so values are the identifiers that start an
+/// entry, found by depth-0 commas).
 Set<String> _formatNames(String src) {
-  final m = RegExp(r'enum OfficeFormat \{([^;]*);').firstMatch(src);
-  if (m == null) {
+  final start = src.indexOf('enum OfficeFormat');
+  if (start < 0) {
     _fail('lib/src/format.dart: could not find `enum OfficeFormat`');
     return {};
   }
-  return m
-      .group(1)!
-      .split(',')
-      .map((e) => e.trim())
-      .where((e) => e.isNotEmpty)
-      .toSet();
-}
-
-Set<String> _formatsIn(String src) =>
-    RegExp(r'OfficeFormat\.([a-z]+)')
-        .allMatches(src)
-        .map((m) => m.group(1)!)
-        .toSet();
-
-/// Text of `bool supports(OfficeFormat format) { ... }` up to its closing
-/// brace at the same indentation.
-String _supportsBody(String src, String file) {
-  final m = RegExp(
-    r'bool supports\(OfficeFormat format\)\s*\{(.*?)\n  \}',
-    dotAll: true,
-  ).firstMatch(src);
-  if (m == null) {
-    _fail('$file: could not find supports()');
-    return '';
+  final open = src.indexOf('{', start);
+  final names = <String>{};
+  var depth = 0;
+  var token = StringBuffer();
+  var first = true;
+  for (var i = open + 1; i < src.length; i++) {
+    final c = src[i];
+    if (c == '(' || c == '[') depth++;
+    if (c == ')' || c == ']') depth--;
+    if (depth == 0 && (c == ',' || c == ';')) {
+      final name = RegExp(r'^\s*([a-z]+)')
+          .firstMatch(token.toString())
+          ?.group(1);
+      if (name != null) names.add(name);
+      token = StringBuffer();
+      first = false;
+      if (c == ';') break;
+      continue;
+    }
+    token.write(c);
   }
-  return m.group(1)!;
+  if (first) _fail('lib/src/format.dart: could not parse `enum OfficeFormat`');
+  return names;
 }
 
 class _Engine {
-  _Engine(this.package, this.id, this.formats);
-  final String package;
+  _Engine(this.className, this.id, this.formats);
+  final String className;
   final String id;
   final Set<String> formats;
 }
 
-_Engine? _loadEngine({
-  required String package,
-  required String file,
-  required String idFile,
-  Set<String> Function(String supportsBody, String pkgDir)? resolve,
-}) {
-  final dir = 'packages/$package';
-  final src = _read('$dir/$file');
-  final idSrc = idFile == file ? src : _read('$dir/$idFile');
-  final id = RegExp(r"String get id => '([^']+)';").firstMatch(idSrc)?.group(1);
+/// `PdfEngine(), OfficeSuiteEngine()` from builtInEngines(), in order.
+List<String> _builtInClassNames(String defaultsSrc) {
+  final m = RegExp(
+    r'builtInEngines\(\)\s*=>\s*\[(.*?)\];',
+    dotAll: true,
+  ).firstMatch(defaultsSrc);
+  if (m == null) {
+    _fail('lib/src/engines/defaults.dart: no builtInEngines() list');
+    return const [];
+  }
+  return RegExp(r'(\w+)\(\)')
+      .allMatches(m.group(1)!)
+      .map((x) => x.group(1)!)
+      .toList();
+}
+
+_Engine? _loadEngine(String className, String sourcePath) {
+  final src = _read(sourcePath);
+  final id = RegExp(r"String get id => '([^']+)';").firstMatch(src)?.group(1);
   if (id == null) {
-    _fail('$dir/$idFile: could not find `String get id`');
+    _fail('$sourcePath: could not find `String get id`');
     return null;
   }
-  final body = _supportsBody(src, '$dir/$file');
-  final formats = resolve != null ? resolve(body, dir) : _formatsIn(body);
-  formats.remove('unknown');
-  return _Engine(package, id, formats);
+  final m = RegExp(
+    r'Set<OfficeFormat> get formats\s*(?:=>|\{)\s*(?:return\s*)?(?:const\s*)?\{(.*?)\}',
+    dotAll: true,
+  ).firstMatch(src);
+  if (m == null) {
+    _fail('$sourcePath: could not find `Set<OfficeFormat> get formats`');
+    return null;
+  }
+  final formats = RegExp(
+    r'OfficeFormat\.([a-z]+)',
+  ).allMatches(m.group(1)!).map((x) => x.group(1)!).toSet()..remove('unknown');
+  return _Engine(className, id, formats);
 }
 
 /// "docx/xlsx/pptx" or "pdf" -> {docx, xlsx, pptx}.
@@ -105,94 +126,63 @@ void main() {
   }
 
   final readme = _read('README.md');
+  final pubspec = _read('pubspec.yaml');
   final formats = _formatNames(_read('lib/src/format.dart'));
 
-  final engines = <_Engine>[
-    ?_loadEngine(
-      package: 'office_viewer_engine_pdf',
-      file: 'lib/src/engine.dart',
-      idFile: 'lib/src/engine.dart',
-    ),
-    ?_loadEngine(
-      package: 'office_viewer_engine_convert',
-      file: 'lib/src/convert_office_engine.dart',
-      idFile: 'lib/src/convert_office_engine.dart',
-      // Convert delegates to LegacyConverter.targetFormats (the map keys).
-      resolve: (body, dir) {
-        final conv = _read('$dir/lib/src/legacy_converter.dart');
-        final m = RegExp(
-          r'targetFormats\s*=\s*\{(.*?)\};',
-          dotAll: true,
-        ).firstMatch(conv);
-        if (m == null) {
-          _fail('$dir/lib/src/legacy_converter.dart: no targetFormats map');
-          return <String>{};
-        }
-        return RegExp(r'OfficeFormat\.([a-z]+)\s*:')
-            .allMatches(m.group(1)!)
-            .map((x) => x.group(1)!)
-            .toSet();
-      },
-    ),
-    ?_loadEngine(
-      package: 'office_viewer_engine_dart',
-      file: 'lib/src/engine/dart_office_engine.dart',
-      idFile: 'lib/src/engine/dart_office_engine.dart',
-    ),
-  ];
-
+  // --- Built-in engines ----------------------------------------------------
+  const engineFiles = {
+    'PdfEngine': 'lib/src/engines/pdf/pdfrx_adapter.dart',
+    'OfficeSuiteEngine': 'lib/src/engines/office/office_engine.dart',
+  };
+  final builtInNames = _builtInClassNames(
+    _read('lib/src/engines/defaults.dart'),
+  );
+  final engines = <_Engine>[];
+  for (final name in builtInNames) {
+    final path = engineFiles[name];
+    if (path == null) {
+      _fail('tool/check_docs.dart does not know the built-in engine `$name`');
+      continue;
+    }
+    final e = _loadEngine(name, path);
+    if (e != null) engines.add(e);
+  }
   final supported = <String>{for (final e in engines) ...e.formats};
 
-  // Sanity: engines only claim formats that exist.
   for (final e in engines) {
     for (final f in e.formats) {
       if (!formats.contains(f)) {
-        _fail('${e.package}: supports() claims unknown format `$f`');
+        _fail('${e.className}: formats claims unknown format `$f`');
       }
     }
   }
 
   // --- Engines table -------------------------------------------------------
-  // | `office_viewer_engine_pdf` | pdf | notes |
-  final tableRows = RegExp(
-    r'^\|\s*`(office_viewer_engine_[a-z]+)`\s*\|\s*([^|]+?)\s*\|',
+  // | `PdfEngine` | pdf | notes |
+  final seen = <String>{};
+  for (final row in RegExp(
+    r'^\|\s*`(\w+Engine)`\s*\|\s*([^|]+?)\s*\|',
     multiLine: true,
-  ).allMatches(readme);
-  final seenPackages = <String>{};
-  for (final row in tableRows) {
-    final pkg = row.group(1)!;
-    seenPackages.add(pkg);
-    final engine = engines.where((e) => e.package == pkg).firstOrNull;
+  ).allMatches(readme)) {
+    final cls = row.group(1)!;
+    seen.add(cls);
+    final engine = engines.where((e) => e.className == cls).firstOrNull;
     if (engine == null) {
-      _fail('README Engines table lists unknown package `$pkg`');
+      _fail('README Engines table lists unknown engine `$cls`');
       continue;
     }
     final doc = _splitFormats(row.group(2)!);
     if (doc.length != engine.formats.length ||
         !doc.containsAll(engine.formats)) {
       _fail(
-        'README Engines table: `$pkg` lists ${doc.toList()..sort()} but '
-        'supports() claims ${engine.formats.toList()..sort()}',
+        'README Engines table: `$cls` lists ${doc.toList()..sort()} but '
+        'formats claims ${engine.formats.toList()..sort()}',
       );
     }
   }
   for (final e in engines) {
-    if (!seenPackages.contains(e.package)) {
-      _fail('README Engines table is missing `${e.package}`');
-    }
-    if (!readme.contains('pub.dev/packages/${e.package}')) {
-      _fail('README has no pub.dev link for `${e.package}`');
-    }
-  }
-
-  // Every package directory is an engine we know about.
-  final pkgDir = Directory('packages');
-  if (pkgDir.existsSync()) {
-    for (final d in pkgDir.listSync().whereType<Directory>()) {
-      final name = d.uri.pathSegments.where((s) => s.isNotEmpty).last;
-      if (!engines.any((e) => e.package == name)) {
-        _fail('packages/$name has no engine entry in tool/check_docs.dart');
-      }
+    if (!seen.contains(e.className)) {
+      _fail('README Engines table is missing `${e.className}`');
     }
   }
 
@@ -200,7 +190,7 @@ void main() {
   // | **PDF** | ✓ | ✓ |   and   | **Word (DOCX)** | ✓ | ✓ |
   final matrixExts = <String>{};
   for (final m in RegExp(
-    r'^\|\s*\*\*(?:[^*]*\(([A-Z]+)\)|([A-Z]+))\*\*\s*\|',
+    r'^\|\s*\*\*(?:[^*]*\(([A-Z]+)\)|(PDF))\*\*\s*\|',
     multiLine: true,
   ).allMatches(readme)) {
     matrixExts.add((m.group(1) ?? m.group(2)!).toLowerCase());
@@ -219,9 +209,14 @@ void main() {
   }
 
   // Formats README lists as unsupported must really be unsupported.
-  final limitation = RegExp(r'\*\*OpenDocument / plain text\*\*\s*\(([^)]*)\)')
-      .firstMatch(readme);
-  if (limitation != null) {
+  for (final label in ['OpenDocument / plain text', 'Legacy DOC / XLS / PPT']) {
+    final limitation = RegExp(
+      '\\*\\*${RegExp.escape(label)}\\*\\*\\s*\\(([^)]*)\\)',
+    ).firstMatch(readme);
+    if (limitation == null) {
+      _fail('README no longer lists `$label` under Limitations');
+      continue;
+    }
     for (final f in _splitFormats(limitation.group(1)!)) {
       if (supported.contains(f)) {
         _fail('README lists `$f` as unsupported but an engine claims it');
@@ -230,63 +225,42 @@ void main() {
   }
 
   // --- Registry order ------------------------------------------------------
-  // Canonical order is the order engines must be registered in.
-  const canonical = ['pdf', 'convert', 'dart'];
-  final ids = engines.map((e) => e.id).toList();
-  for (final id in canonical) {
-    if (!ids.contains(id)) _fail('expected an engine with id `$id`');
+  const canonical = ['PdfEngine', 'OfficeSuiteEngine'];
+  if (builtInNames.join(',') != canonical.join(',')) {
+    _fail(
+      'built-in engine order is $builtInNames, README documents '
+      '${canonical.join(' -> ')}',
+    );
   }
-  // Prose: "PDF -> Convert (optional) -> Dart" (any arrow style).
-  final prose = RegExp(
-    r'\b(PDF|Convert|Dart)\b(?:\s*\(optional\))?\s*(?:→|->)\s*'
-    r'\b(PDF|Convert|Dart)\b(?:\s*\(optional\))?'
-    r'(?:\s*(?:→|->)\s*\b(PDF|Convert|Dart)\b)?',
-  );
-  var proseCount = 0;
-  for (final m in prose.allMatches(readme)) {
-    final seq = [
-      for (var i = 1; i <= 3; i++)
-        if (m.group(i) != null) m.group(i)!.toLowerCase(),
-    ];
-    // Only full or partial sequences that keep the canonical relative order.
-    final idx = seq.map(canonical.indexOf).toList();
-    final sorted = [...idx]..sort();
-    if (idx.contains(-1) || idx.join() != sorted.join()) {
-      _fail(
-        'README registry order `${m.group(0)}` is not PDF → Convert → Dart',
-      );
+  if (!RegExp(r'PDF\s*(?:→|->)\s*Office').hasMatch(readme)) {
+    _fail('README no longer states the built-in order (PDF → Office)');
+  }
+
+  // --- Install is one package ----------------------------------------------
+  for (final stale in [
+    'flutter pub add office_viewer_engine',
+    'package:office_viewer_engine_',
+    'PdfOfficeEngine',
+    'DartOfficeEngine',
+    'ConvertOfficeEngine',
+  ]) {
+    if (readme.contains(stale)) {
+      _fail('README still mentions the old multi-package API (`$stale`)');
     }
-    proseCount++;
   }
-  if (proseCount == 0) {
-    _fail('README no longer states the registry order (PDF → Convert → Dart)');
+  if (Directory('packages').existsSync()) {
+    _fail('packages/ still exists: the repo is one package now');
   }
-  // Code: ..register(PdfOfficeEngine()) ..register(ConvertOfficeEngine()) ...
-  // Every code block that registers 2+ engines must keep canonical order.
-  for (final block in RegExp(
-    r'```dart(.*?)```',
-    dotAll: true,
-  ).allMatches(readme)) {
-    final regs = RegExp(r'\.register\((Pdf|Convert|Dart)OfficeEngine\(')
-        .allMatches(block.group(1)!)
-        .map((m) => m.group(1)!.toLowerCase())
-        .toList();
-    if (regs.length < 2) continue;
-    final idx = regs.map(canonical.indexOf).toList();
-    final sorted = [...idx]..sort();
-    if (idx.join() != sorted.join()) {
-      _fail(
-        'README code registers engines as $regs, expected $canonical order',
-      );
-    }
+  if (!readme.contains('flutter pub add office_viewer')) {
+    _fail('README has no `flutter pub add office_viewer` install line');
   }
 
   // --- Dart SDK floor ------------------------------------------------------
-  final sdk = RegExp(r'''sdk:\s*["']?>=([0-9.]+)''')
-      .firstMatch(_read('pubspec.yaml'))
+  final sdk = RegExp(r'''sdk:\s*["']?(?:\^|>=)([0-9.]+)''')
+      .firstMatch(pubspec)
       ?.group(1);
   final readmeDart = RegExp(
-    r'^\|\s*Dart\s*\|\s*`>=([0-9.]+)',
+    r'^\|\s*Dart\s*\|\s*`(?:\^|>=)([0-9.]+)',
     multiLine: true,
   ).firstMatch(readme)?.group(1);
   if (sdk == null) {
@@ -295,10 +269,25 @@ void main() {
     _fail('README Requirements Dart floor `$readmeDart` != pubspec `$sdk`');
   }
 
+  // --- pubspec description -------------------------------------------------
+  final description = RegExp(
+    r'^description:\s*(.+)$',
+    multiLine: true,
+  ).firstMatch(pubspec)?.group(1)?.trim();
+  if (description == null) {
+    _fail('pubspec.yaml: no description');
+  } else if (description.length < 60 || description.length > 180) {
+    _fail(
+      'pubspec.yaml description is ${description.length} characters; '
+      'pub.dev wants 60-180',
+    );
+  }
+
   if (_errors.isEmpty) {
     stdout.writeln(
-      'docs OK: ${engines.length} engines, formats {${(supported.toList()..sort()).join(', ')}}, '
-      'registry order ${canonical.join(' -> ')}',
+      'docs OK: ${engines.length} built-in engines '
+      '(${builtInNames.join(' -> ')}), '
+      'formats {${(supported.toList()..sort()).join(', ')}}',
     );
     return;
   }

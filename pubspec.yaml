@@ -1,27 +1,42 @@
 name: office_viewer
-description: Tile-based Flutter viewer for PDF and Office docs with host chrome, fit-width pan/zoom, and soft-fail on corrupt files.
-version: 0.0.11
+description: View PDF, Word, Excel and PowerPoint documents in Flutter with one package and no setup. Tile-based, zoomable, with a built-in password prompt.
+version: 0.1.0-dev.1
 homepage: https://github.com/juzuli/office_viewer
 repository: https://github.com/juzuli/office_viewer
 issue_tracker: https://github.com/juzuli/office_viewer/issues
 
 environment:
-  # Match office_viewer_engine_pdf (pdfrx ^2.13 needs Flutter >=3.47 / Dart >=3.13).
-  sdk: ">=3.13.0 <4.0.0"
+  # pdfrx (temporary PDF engine) needs Flutter >=3.47 / Dart >=3.13.
+  sdk: ^3.13.0
   flutter: ">=3.47.0"
 
-platforms:
-  android:
-  ios:
-
 dependencies:
+  archive: ^4.0.2
+  crypto: ^3.0.8
   flutter:
     sdk: flutter
+  meta: ^1.19.0
+  pdfrx: ^2.13.1
+  pointycastle: ^4.0.0
+  xml: ^6.5.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  pigeon: ^30.0.4
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: io.github.juzuli.office_viewer
+        pluginClass: OfficeViewerPlugin
+      ios:
+        pluginClass: OfficeViewerPlugin
+        sharedDarwinSource: true
+  assets:
+    - assets/fonts/
 
 screenshots:
   - description: Word document (DOCX) in the example viewer.
