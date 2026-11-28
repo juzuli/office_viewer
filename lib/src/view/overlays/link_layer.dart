@@ -21,26 +21,22 @@ class DocumentLinks {
   bool _disposed = false;
   int _generation = 0;
 
-  /// Schemes that are never handed to the host.
-  static const Set<String> blockedSchemes = {
-    'javascript',
-    'file',
-    'data',
-    'vbscript',
-  };
+  /// The only schemes handed to the host's `onExternalLink`. Everything else
+  /// (`javascript:`, `file:`, `data:`, `vbscript:`, custom app schemes,
+  /// scheme-less paths) is blocked: a document must not be able to make the
+  /// host open arbitrary things.
+  static const Set<String> allowedSchemes = {'http', 'https', 'mailto', 'tel'};
 
   /// Whether [uri] may be passed to the host's `onExternalLink`.
-  static bool isAllowed(Uri uri) {
-    final scheme = uri.scheme.toLowerCase();
-    if (scheme.isEmpty) return false;
-    return !blockedSchemes.contains(scheme);
-  }
+  static bool isAllowed(Uri uri) =>
+      allowedSchemes.contains(uri.scheme.toLowerCase());
 
   /// Forgets everything (the document changed).
   void reset() {
     _generation++;
     _loaded.clear();
     _loading.clear();
+    _prefetch();
   }
 
   void _prefetch() {

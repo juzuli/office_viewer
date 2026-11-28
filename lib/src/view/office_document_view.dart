@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerHoverEvent;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../api/handle.dart';
 import '../api/links.dart';
@@ -11,6 +12,8 @@ import '../errors.dart';
 import 'overlays/highlight_layer.dart';
 import 'overlays/link_layer.dart';
 import 'overlays/part_overlay_layer.dart';
+import 'overlays/selection_interaction.dart';
+import 'overlays/selection_layer.dart';
 import 'part_decoration.dart';
 import 'semantics/document_semantics.dart';
 import 'strings.dart';
@@ -27,6 +30,7 @@ import 'widgets/password_prompt.dart';
 
 export 'overlays/part_overlay_layer.dart'
     show OfficePartOverlayBuilder, OfficePartPlaceholderBuilder;
+export 'overlays/selection_layer.dart' show OfficeSelectionHandleBuilder;
 
 /// Shows the document of an [OfficeDocumentController]: one custom viewport
 /// that pans, pinch-zooms and pages through every part kind.
@@ -67,6 +71,9 @@ class OfficeDocumentView extends StatefulWidget {
     this.onExternalLink,
     this.onTap,
     this.onFindRequested,
+    this.onCopied,
+    this.selectionControls,
+    this.selectionHandleBuilder,
     this.focusNode,
     this.autofocus = false,
     this.backgroundColor,
@@ -129,6 +136,18 @@ class OfficeDocumentView extends StatefulWidget {
   /// Ctrl/Cmd+F was pressed: show your search UI.
   final VoidCallback? onFindRequested;
 
+  /// The selection was copied to the clipboard (toolbar or Ctrl/Cmd+C), with
+  /// the copied text: a hook for "Copied" feedback. Not called when the
+  /// document forbids copying.
+  final ValueChanged<String>? onCopied;
+
+  /// Look and size of the touch selection handles. Null: Cupertino on iOS and
+  /// macOS, Material elsewhere.
+  final TextSelectionControls? selectionControls;
+
+  /// Replaces the drawing of the touch selection handles.
+  final OfficeSelectionHandleBuilder? selectionHandleBuilder;
+
   final FocusNode? focusNode;
   final bool autofocus;
 
@@ -145,10 +164,12 @@ class OfficeDocumentView extends StatefulWidget {
 class _OfficeDocumentViewState extends State<OfficeDocumentView>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   late ViewportController _viewport;
+  late DocumentSelectionInteraction _interaction;
   FocusNode? _ownedFocus;
   OfficeDocumentHandle? _handle;
   TilePipeline? _pipeline;
   DocumentLinks? _links;
+  bool _wasFinal = true;
   OfficeViewOptions? _lastOptions;
   double _dpr = 1;
   final ValueNotifier<MouseCursor> _cursor = ValueNotifier(MouseCursor.defer);
@@ -168,6 +189,7 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
 
   void _bind() {
     _viewport = ViewportController(owner: _controller, vsync: this);
+    _interaction = DocumentSelectionInteraction(_viewport);
     _controller.attachViewport(_viewport);
     _controller.statusListenable.addListener(_onStatus);
     _controller.partsListenable.addListener(_onParts);
@@ -182,6 +204,7 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
     // Detach first: the controller remembers where the reader was.
     controller.detachViewport(_viewport);
     _teardownDocument();
+    _interaction.dispose();
     _viewport.dispose();
   }
 
@@ -254,6 +277,11 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
 
   void _onParts() {
     if (_pipeline != null) _viewport.syncParts();
+    // A progressive document just became final: its links (bookmarks) resolve
+    // now, so look them up again.
+    final final_ = _controller.partsFinal;
+    if (final_ && !_wasFinal) _links?.reset();
+    _wasFinal = final_;
   }
 
   void _onController() {
@@ -275,6 +303,7 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
       devicePixelRatio: _dpr,
     );
     _links = DocumentLinks(_viewport);
+    _wasFinal = _controller.partsFinal;
     _viewport.syncParts();
   }
 
@@ -290,7 +319,25 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
         return;
       }
     }
+    // A tap elsewhere dismisses a touch selection (a mouse click already
+    // cleared or replaced it when the button went down).
+    if (!_interaction.lastPointerWasMouse && _controller.selection != null) {
+      _controller.clearSelection();
+    }
+    _interaction.hideToolbar();
     widget.onTap?.call();
+  }
+
+  // "Select all" (Ctrl/Cmd+A and the toolbar) selects the text of the current
+  // page, slide or sheet; `controller.selectAll()` selects the whole document.
+  Future<void> _selectAllInCurrentPart() =>
+      _controller.selectAllInPart(_controller.currentPart);
+
+  Future<void> _copy() async {
+    final text = await _controller.selectedText();
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    widget.onCopied?.call(text);
   }
 
   void _activate(PartLink link) {
@@ -303,13 +350,25 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
           debugPrint('office_viewer: blocked link scheme "${uri.scheme}"');
         }
       case PartTarget() || NamedTarget():
-        unawaited(_controller.goToTarget(link.target));
+        unawaited(
+          _controller.goToTarget(link.target).then((followed) {
+            if (!followed) {
+              debugPrint('office_viewer: link target ${link.target} not found');
+            }
+          }),
+        );
     }
   }
 
   void _onHover(PointerHoverEvent event) {
     final link = _links?.linkAt(event.localPosition);
-    _cursor.value = link == null ? MouseCursor.defer : SystemMouseCursors.click;
+    if (link != null) {
+      _cursor.value = SystemMouseCursors.click;
+    } else if (_interaction.isOverText(event.localPosition)) {
+      _cursor.value = SystemMouseCursors.text;
+    } else {
+      _cursor.value = MouseCursor.defer;
+    }
   }
 
   // --- build ------------------------------------------------------------------
@@ -392,7 +451,7 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
             devicePixelRatio: _dpr,
           ),
         ),
-        HighlightLayer(viewport: _viewport),
+        HighlightLayer(viewport: _viewport, interaction: _interaction),
         if (widget.partOverlayBuilder != null ||
             widget.partPlaceholderBuilder != null)
           PartOverlayLayer(
@@ -403,7 +462,7 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
         DocumentScrollbars(viewport: _viewport),
       ],
     );
-    return DocumentSemantics(
+    final core = DocumentSemantics(
       viewport: _viewport,
       strings: widget.strings,
       announce: options.announcePartChanges,
@@ -411,13 +470,9 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
         viewport: _viewport,
         focusNode: _focus,
         autofocus: widget.autofocus,
-        onCopy: options.selectionEnabled
-            ? () => unawaited(_controller.copySelection())
-            : null,
+        onCopy: options.selectionEnabled ? () => unawaited(_copy()) : null,
         onSelectAll: options.selectionEnabled
-            ? () => unawaited(
-                _controller.selectAllInPart(_controller.currentPart),
-              )
+            ? () => unawaited(_selectAllInCurrentPart())
             : null,
         onFind: widget.onFindRequested,
         child: DocumentPointerSignals(
@@ -431,11 +486,32 @@ class _OfficeDocumentViewState extends State<OfficeDocumentView>
               doubleTapEnabled:
                   (zoom ?? options.zoomEnabled) && options.doubleTapZoomEnabled,
               onTap: (p) => unawaited(_onTapAt(p)),
+              selection: options.selectionEnabled ? _interaction : null,
               child: stack,
             ),
           ),
         ),
       ),
+    );
+    // The handles and the toolbar sit outside the gesture detector, so
+    // pressing a toolbar button is not held back by the double-tap window.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        core,
+        if (options.selectionEnabled)
+          Positioned.fill(
+            child: SelectionOverlayLayer(
+              viewport: _viewport,
+              interaction: _interaction,
+              strings: widget.strings,
+              controls: widget.selectionControls,
+              handleBuilder: widget.selectionHandleBuilder,
+              onCopy: () => unawaited(_copy()),
+              onSelectAll: () => unawaited(_selectAllInCurrentPart()),
+            ),
+          ),
+      ],
     );
   }
 }

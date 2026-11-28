@@ -83,7 +83,13 @@ class PptxShape extends PptxShapeNode {
     this.outline,
     this.textBody,
     this.hidden = false,
+    this.hyperlink,
   });
+
+  /// Shape-level hyperlink (`a:hlinkClick` on the shape's `cNvPr`): an
+  /// external URL, `#name` for a named location or `#slide:N` for a slide
+  /// jump. Null when the shape is not a link.
+  String? hyperlink;
 
   final String? presetGeometry;
   final Map<String, double> adjustValues;
@@ -205,8 +211,15 @@ class PptxParagraph {
 }
 
 class PptxTextRun {
-  PptxTextRun({required this.text, this.style = const ComputedRunStyle()});
+  PptxTextRun({
+    required this.text,
+    this.style = const ComputedRunStyle(),
+    this.link,
+  });
 
   final String text;
   final ComputedRunStyle style;
+
+  /// Run-level hyperlink target (same encoding as `PptxShape.hyperlink`).
+  String? link;
 }

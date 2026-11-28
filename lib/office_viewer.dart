@@ -35,5 +35,9 @@ export 'src/view/part_decoration.dart';
 export 'src/view/strings.dart';
 export 'src/view/view_options.dart';
 export 'src/view/widgets/default_states.dart';
+export 'src/view/widgets/office_thumbnail.dart'
+    show OfficeThumbnail, OfficeThumbnailStrip;
+export 'src/view/widgets/outline_view.dart';
 export 'src/view/widgets/password_prompt.dart';
+export 'src/view/widgets/search_bar.dart';
 export 'src/viewer_limits.dart';

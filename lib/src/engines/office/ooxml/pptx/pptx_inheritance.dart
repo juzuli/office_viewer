@@ -109,6 +109,7 @@ class PptxInheritance {
         outline: node.outline,
         textBody: textBody,
         hidden: node.hidden,
+        hyperlink: node.hyperlink,
       );
     }
 
@@ -124,6 +125,7 @@ class PptxInheritance {
       outline: node.outline ?? inheritFrom.outline,
       textBody: textBody,
       hidden: node.hidden,
+      hyperlink: node.hyperlink,
     );
   }
 
@@ -181,6 +183,7 @@ class PptxInheritance {
         runs.add(
           PptxTextRun(
             text: run.text,
+            link: run.link,
             style: _mergeRunStyle(
               run.style,
               listRun: listRun,

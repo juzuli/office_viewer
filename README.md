@@ -27,7 +27,7 @@ flutter pub add office_viewer
 - Part switching (pages, sheets, slides) with `next` / `previous` / `goToPart`, queued until the view is ready
 - Typed load status (`idle` / `loading` / `passwordNeeded` / `ready` / `failed`), a built-in password prompt and error view with retry
 - Loads are cancellable: a newer `load()` cancels the one before it
-- Search, selection, links and outline APIs over the engines that provide text (PDF today; the viewer UI for them follows in 0.1.x)
+- Text search with highlights, text selection and copy (mouse, touch handles, Ctrl/Cmd+C), tappable links (external ones go to your `onExternalLink`), an outline, page thumbnails and screen-reader support, for PDF, DOCX / DOC, PPTX / PPT and XLSX / XLS; optional `OfficeSearchBar`, `OfficeOutlineView` and `OfficeThumbnailStrip` widgets
 - Custom engines go before the built-ins with `register()`; host tests use `FakeOfficeEngine`
 
 ## Requirements
@@ -90,7 +90,7 @@ How PDF passwords work everywhere: the pure-Dart PDF layer verifies the password
 - **CSV and text.** A CSV is shown as one text sheet: a cell that starts with `=` is shown literally, never evaluated, and a file larger than the cell limit (2 million cells by default) is cut with a "(truncated)" sheet name and a notice row. A `.txt` that is binary (NUL bytes or mostly control characters) is refused as unsupported; Chinese, Japanese and Korean text uses the platform's fallback font.
 - **Older binary formats.** Excel 95 (BIFF5/7), Word 6/95 and PowerPoint 95 are not supported; XLS, DOC and PPT from Office 97–2003 open through pure-Dart readers.
 - **Legacy DOC fidelity.** Floating shapes and text boxes, WordArt, embedded OLE objects (shown as a grey placeholder), EMF/WMF pictures (placeholder), multiple columns, even-page headers, text highlight and revision marks are not rendered; RC4-encrypted DOC opens with a password. Details in [docs/legacy-readers.md](docs/legacy-readers.md).
-- **Legacy PPT fidelity.** Pictures stored as EMF, WMF or PICT draw as grey placeholders; WordArt, tables and charts are drawn as plain shapes; text hyperlinks are read but not clickable yet; notes, animations and transitions are skipped. RC4 CryptoAPI-encrypted PPT files open with a password.
+- **Legacy PPT fidelity.** Pictures stored as EMF, WMF or PICT draw as grey placeholders; WordArt, tables and charts are drawn as plain shapes; text and shape hyperlinks (URL and slide jumps) are clickable; notes, animations and transitions are skipped. RC4 CryptoAPI-encrypted PPT files open with a password.
 - **Not verified on iOS hardware for 0.1.0.** The iOS code is shared with macOS (CoreGraphics + Swift) and compiles; the release device smoke ran on Android API 24 and 37 and on macOS. See [docs/deviations.md](docs/deviations.md).
 - **Viewing only.** Edit, print, and annotations are out of scope; your app owns the chrome and those workflows.
 - **You open the file.** Pass bytes or a local path after your own download / picker; `content://` and security-scoped URLs are not paths, pass bytes. Cloud open is not built in.
@@ -193,17 +193,24 @@ await controller.load(source, restore: OfficeViewState.fromJson(jsonDecode(saved
 
 100% is actual size: one point (1/72 in) is 96/72 logical pixels, like word processors and browsers.
 
-### Search, selection, outline
+### Search, selection, links, outline, thumbnails
 
 ```dart
-await controller.search.start('invoice');   // streams hits; cap 10 000
-controller.search.next();                   // reveals the next hit
-final outline = await controller.loadOutline();
+await controller.search.start('invoice');   // streams hits (cap 10 000); DOCX is searched as pages arrive
+controller.search.next();                   // reveals the next hit; hits are highlighted, the current one stronger
+final outline = await controller.loadOutline();      // PDF tree, DOCX/DOC headings, slide titles, sheet names
+await controller.goToTarget(outline.first.target!);  // PartTarget / NamedTarget (bookmarks, named destinations)
 final text = await controller.loadPartText(0);
-await controller.copySelection();
+await controller.copySelection();           // false when the document forbids copying (PDF no-copy permission)
 ```
 
-These work on documents whose engine provides text (the `OfficeCapability.text` / `outline` / `links` capabilities). The built-in PDF engine does (from its pure-Dart layer); the Office engine does not yet. The viewer UI for highlights, selection and links follows in 0.1.x.
+All of it works for every built-in format. The viewer draws the highlights and handles selection itself:
+
+- **Selection.** Mouse: drag over text (anywhere else a drag pans), double-click a word, triple-click a paragraph, right-click for the toolbar. Touch: long-press a word, drag the handles, then Copy or Select all in the platform toolbar. Ctrl/Cmd+C copies, Ctrl/Cmd+A selects the current page, slide or sheet; selections can span parts. A PDF that forbids copying can still be selected and highlighted, but copy is disabled (`controller.canCopy`).
+- **Links.** Taps and mouse clicks on links navigate inside the document. External links go to `OfficeDocumentView(onExternalLink: (uri) => ...)` and only for `http`, `https`, `mailto` and `tel`; the viewer never opens anything itself (no `url_launcher` dependency) and blocks every other scheme.
+- **Find.** Ctrl/Cmd+F calls `onFindRequested`. `OfficeSearchBar(controller: controller)` is a ready-made search field with a counter, previous / next and close; build your own on `controller.search` if you prefer.
+- **Outline and thumbnails.** `OfficeOutlineView(controller: controller)` is an expandable contents list; `OfficeThumbnail(controller: controller, part: i, width: 96)` renders one part at the lowest priority from the viewer's own cache, and `OfficeThumbnailStrip` is a scrolling strip of them.
+- **Accessibility.** With a screen reader on, every visible page has a node with one child per paragraph (rebuilt when the view settles), part changes are announced after 400 ms, and next / previous / zoom are semantic actions. `OfficeDocumentView(onCopied: ...)` reports what was copied.
 
 ### Options
 

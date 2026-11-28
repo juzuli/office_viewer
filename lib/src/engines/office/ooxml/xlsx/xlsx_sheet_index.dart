@@ -177,6 +177,7 @@ class XlsxSheetIndex {
     required this.mergeAnchors,
     required this.charts,
     this.showGridLines = true,
+    this.hyperlinks = const [],
   });
 
   final int index;
@@ -213,6 +214,9 @@ class XlsxSheetIndex {
 
   /// Whether the painter draws the computed gridlines.
   final bool showGridLines;
+
+  /// Cell hyperlinks (URL or in-workbook location), for the link layer.
+  final List<XlsxHyperlink> hyperlinks;
 
   int get cellCount => cellCols.length;
   int get mergeCount => mergeMinCol.length;
@@ -380,6 +384,7 @@ class XlsxSheetIndex {
       mergeAnchors: anchors,
       charts: const [],
       showGridLines: sheet.showGridLines,
+      hyperlinks: sheet.hyperlinks,
     );
     for (var m = 0; m < sheet.merges.length; m++) {
       final mr = sheet.merges[m];
@@ -441,6 +446,7 @@ class XlsxSheetIndex {
       mergeAnchors: anchors,
       charts: charts,
       showGridLines: sheet.showGridLines,
+      hyperlinks: sheet.hyperlinks,
     );
   }
 

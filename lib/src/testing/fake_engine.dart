@@ -30,6 +30,7 @@ class FakeOfficeEngine extends OfficeEngine {
     this.partTexts = const [],
     this.links = const {},
     this.outline = const [],
+    this.canCopyText = true,
     this.progressiveInitialParts,
     this.maxConcurrentRenders = 2,
     this.openDelay = Duration.zero,
@@ -72,6 +73,10 @@ class FakeOfficeEngine extends OfficeEngine {
 
   /// The outline. Enables the `outline` capability.
   final List<OutlineNode> outline;
+
+  /// What the handles report as `canCopyText` (false simulates a PDF with the
+  /// no-copy permission).
+  final bool canCopyText;
 
   /// Start with this many parts and report `partsFinal == false` until
   /// [FakeDocumentHandle.appendParts] is called with `isFinal: true`.
@@ -215,6 +220,9 @@ class FakeDocumentHandle extends OfficeDocumentHandle {
     if (_engine.progressiveInitialParts != null)
       OfficeCapability.progressiveParts,
   };
+
+  @override
+  bool get canCopyText => _engine.canCopyText;
 
   @override
   List<PartInfo> get parts => List.unmodifiable(_parts);

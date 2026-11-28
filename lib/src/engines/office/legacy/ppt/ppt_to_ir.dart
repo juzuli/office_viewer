@@ -208,6 +208,7 @@ class _Conv {
                 ),
           textBody: s.text == null ? null : _body(s.text!, nudge: centered),
           hidden: s.hidden,
+          hyperlink: _link(s.hyperlink),
         );
     }
   }
@@ -231,11 +232,26 @@ class _Conv {
               PptxTextRun(
                 text: r.text,
                 style: _computedRun(r.style, nudge: nudge),
+                link: _link(r.hyperlink),
               ),
           ],
         ),
     ],
   );
+}
+
+/// A PPT hyperlink in the IR's encoding: an external URL stays, a location
+/// `#<slideId>,<slideNumber>,<title>` becomes `#slide:<index>`, any other
+/// location stays a `#name`.
+String? _link(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  if (!raw.startsWith('#')) return raw;
+  final m = RegExp(r'^#(\d+),(\d+)(?:,|$)').firstMatch(raw);
+  if (m != null) {
+    final n = int.parse(m.group(2)!);
+    if (n >= 1) return '#slide:${n - 1}';
+  }
+  return raw;
 }
 
 /// The BLIP formats the painter cannot draw (placeholders), for callers that

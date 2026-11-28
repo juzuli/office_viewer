@@ -67,6 +67,7 @@ abstract class OfficeDocumentHandle {
   Future<List<PartLink>> loadLinks(int part) async => const [];
   Future<List<OutlineNode>> loadOutline() async => const [];
   Future<PartTarget?> resolveNamedTarget(String name) async => null;
+  bool get canCopyText => true;        // false: the viewer disables copy (selection and highlight stay)
   void trimMemory({bool aggressive = false}) {}
   bool get isClosed;
   Future<void> close();                // idempotent
@@ -83,7 +84,13 @@ enum OfficeCapability { text, links, outline, progressiveParts, cancellation, re
   `progressiveParts`, `cancellation` (renders and `loadText` honour the
   token), `renderPriority` (`TileRequest.priority` is acted on).
 - `search` defaults to `defaultSearch`, which runs the shared `TextMatcher`
-  over `loadText`. Override it only for a faster index.
+  over `loadText`. Override it only for a faster index. For a handle that
+  is still gaining parts (`partsFinal == false`) the default searches from
+  `startPart` to the end **as parts arrive**, waits on `partsUpdates` until the
+  document is final, and only then wraps to the parts before `startPart`; the
+  stream ends once every part was searched.
+- `canCopyText` is how a document forbids copying (the PDF no-copy
+  permission): the viewer still highlights and selects but copy is disabled.
 - `close` is idempotent, disposes every `ui` object, native handle and temp
   file, and may run while a newer handle is already in use (the controller
   closes the replaced handle in the background). A late `renderTile` after
@@ -242,7 +249,9 @@ roadmap §2.3:
   `OfficeEngine`, which is the base class's name). Built-in engines are not
   exported from `office_viewer.dart`.
 - `OfficeDocumentHandle.resolveNamedTarget` is an additive hook (default null)
-  so `goToTarget(NamedTarget)` can resolve names.
+  so `goToTarget(NamedTarget)` can resolve names; `canCopyText` (default true)
+  is another, and `OfficeDocumentController.canCopy` / `selectAll()` read and
+  use it.
 - `OpenOptions.copyWith` and `CancellationToken.addListener/whenCancelled`,
   `CancellationSource.linked` are additions.
 - `FormatMismatchError` and `EncryptionUnsupportedError` extend

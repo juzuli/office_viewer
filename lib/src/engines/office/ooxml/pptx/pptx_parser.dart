@@ -175,12 +175,62 @@ class PptxParser {
       idx++;
     }
 
+    _resolveSlideLinks(slides);
     return PptxDocument(
       slideSize: slideSize,
       slides: slides,
       theme: themeParts,
       warnings: warnings,
     );
+  }
+
+  /// Rewrites the `#slidepath:` / `#slidejump:` placeholders the link context
+  /// left into `#slide:N` now that the final slide order is known (hidden
+  /// slides are not in it, so a jump to one is dropped).
+  static void _resolveSlideLinks(List<PptxSlide> slides) {
+    final byPath = {for (final s in slides) s.partPath: s.index};
+    String? fix(String? link, int self) {
+      if (link == null) return null;
+      if (link.startsWith('#slidepath:')) {
+        final i = byPath[link.substring(11)];
+        return i == null ? null : '#slide:$i';
+      }
+      if (link.startsWith('#slidejump:')) {
+        final i = switch (link.substring(11)) {
+          'next' => self + 1,
+          'previous' => self - 1,
+          'first' => 0,
+          'last' => slides.length - 1,
+          _ => -1,
+        };
+        return i < 0 || i >= slides.length ? null : '#slide:$i';
+      }
+      return link;
+    }
+
+    void walk(List<PptxShapeNode> nodes, int self) {
+      for (final n in nodes) {
+        switch (n) {
+          case PptxShape():
+            n.hyperlink = fix(n.hyperlink, self);
+            for (final p in n.textBody?.paragraphs ?? const <PptxParagraph>[]) {
+              for (final r in p.runs) {
+                r.link = fix(r.link, self);
+              }
+            }
+          case PptxGroup():
+            walk(n.children, self);
+          case PptxPicture():
+          case PptxTable():
+          case PptxChart():
+            break;
+        }
+      }
+    }
+
+    for (final s in slides) {
+      walk(s.shapes, s.index);
+    }
   }
 
   static String? _findPresentationPart(PackageReader pkg) {
@@ -354,6 +404,7 @@ class PptxParser {
     if (spTree == null) return const [];
 
     final budget = _TreeBudget(pkg.limits);
+    final links = _LinkCtx(partRels, partPath);
     final nodes = <PptxShapeNode>[];
     for (final child in spTree.childElements) {
       final local = child.name.local;
@@ -369,6 +420,7 @@ class PptxParser {
           colors,
           defaultTextSize: defaultTextSize,
           themeFonts: themeFonts,
+          links: links,
         );
         if (shape != null) nodes.add(shape);
       } else if (local == 'pic') {
@@ -416,6 +468,7 @@ class PptxParser {
     ThemeColorResolver colors, {
     required double defaultTextSize,
     required ThemeFontScheme themeFonts,
+    _LinkCtx? links,
   }) {
     final ph = _parsePlaceholder(sp);
     var hidden = false;
@@ -439,8 +492,19 @@ class PptxParser {
     final fill = parseShapeFill(spPr, colors);
     final outline = parseShapeOutline(spPr, colors);
     final text = txBody != null
-        ? _parseTxBody(txBody, colors, defaultTextSize, themeFonts)
+        ? _parseTxBody(txBody, colors, defaultTextSize, themeFonts, links)
         : null;
+    String? shapeLink;
+    if (links != null) {
+      for (final el in sp.descendants.whereType<XmlElement>()) {
+        if (el.name.local == 'cNvPr') {
+          for (final h in el.childElements) {
+            if (h.name.local == 'hlinkClick') shapeLink ??= links.resolve(h);
+          }
+          break;
+        }
+      }
+    }
 
     return PptxShape(
       transform: xfrm,
@@ -452,6 +516,7 @@ class PptxParser {
       outline: outline,
       textBody: text,
       hidden: hidden,
+      hyperlink: shapeLink,
     );
   }
 
@@ -525,6 +590,7 @@ class PptxParser {
         : const ShapeTransform();
 
     final children = <PptxShapeNode>[];
+    final links = _LinkCtx(partRels, partPath);
     for (final child in grpSp.childElements) {
       final local = child.name.local;
       if (local == 'sp' ||
@@ -539,6 +605,7 @@ class PptxParser {
           colors,
           defaultTextSize: defaultTextSize,
           themeFonts: themeFonts,
+          links: links,
         );
         if (s != null) children.add(s);
       } else if (local == 'pic') {
@@ -823,8 +890,9 @@ class PptxParser {
     XmlElement txBody,
     ThemeColorResolver colors,
     double defaultSize,
-    ThemeFontScheme themeFonts,
-  ) {
+    ThemeFontScheme themeFonts, [
+    _LinkCtx? links,
+  ]) {
     ComputedRunStyle? listRun;
     TextAlign? listAlign;
     for (final child in txBody.childElements) {
@@ -857,7 +925,14 @@ class PptxParser {
       for (final child in p.descendants.whereType<XmlElement>()) {
         if (child.name.local == 'r') {
           runs.add(
-            _parseRun(child, colors, defaultSize, themeFonts, paraDefault),
+            _parseRun(
+              child,
+              colors,
+              defaultSize,
+              themeFonts,
+              paraDefault,
+              links,
+            ),
           );
         } else if (child.name.local == 'br' &&
             child.parent is XmlElement &&
@@ -945,16 +1020,23 @@ class PptxParser {
     ThemeColorResolver colors,
     double defaultSize,
     ThemeFontScheme themeFonts,
-    ComputedRunStyle paraDefault,
-  ) {
+    ComputedRunStyle paraDefault, [
+    _LinkCtx? links,
+  ]) {
     var style = paraDefault;
+    String? link;
     for (final child in r.childElements) {
       if (child.name.local == 'rPr') {
         style = _parseRunProperties(child, colors, style);
+        if (links != null) {
+          for (final h in child.childElements) {
+            if (h.name.local == 'hlinkClick') link ??= links.resolve(h);
+          }
+        }
       }
     }
     final text = _collectText(r);
-    return PptxTextRun(text: text, style: style);
+    return PptxTextRun(text: text, style: style, link: link);
   }
 
   static ComputedRunStyle _parseRunProperties(
@@ -1043,7 +1125,9 @@ class PptxParser {
       for (var i = 0; i < parts.length; i++) {
         if (i > 0) flush();
         if (parts[i].isEmpty) continue;
-        current.add(PptxTextRun(text: parts[i], style: run.style));
+        current.add(
+          PptxTextRun(text: parts[i], style: run.style, link: run.link),
+        );
       }
     }
     flush();
@@ -1085,6 +1169,39 @@ class PptxParser {
       default:
         return TextAlign.left;
     }
+  }
+}
+
+/// Resolves the `a:hlinkClick` elements of one part to the IR's link strings.
+class _LinkCtx {
+  _LinkCtx(this.rels, this.partPath);
+
+  final Relationships rels;
+  final String partPath;
+
+  /// An external URL, `#slidepath:<part>` / `#slidejump:<kind>` (rewritten
+  /// to `#slide:N` once the slide order is known), or null.
+  String? resolve(XmlElement hlinkClick) {
+    final action = hlinkClick.getAttribute('action') ?? '';
+    if (action.startsWith('ppaction://hlinkshowjump')) {
+      final jump = RegExp(r'jump=(\w+)').firstMatch(action)?.group(1);
+      return switch (jump) {
+        'nextslide' => '#slidejump:next',
+        'previousslide' => '#slidejump:previous',
+        'firstslide' => '#slidejump:first',
+        'lastslide' => '#slidejump:last',
+        _ => null,
+      };
+    }
+    final rid = PptxParser._relationshipId(hlinkClick);
+    if (rid == null || rid.isEmpty) return null;
+    final rel = rels.byId(rid);
+    if (rel == null) return null;
+    if (rel.external) return rel.target.isEmpty ? null : rel.target;
+    if (rel.type.endsWith('/slide')) {
+      return '#slidepath:${resolveOpcTarget(partPath, rel.target)}';
+    }
+    return null;
   }
 }
 

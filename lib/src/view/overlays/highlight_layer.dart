@@ -1,10 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
-import '../../api/text.dart';
 import '../../controller/document_controller.dart';
 import '../viewport/viewport_controller.dart';
+import 'selection_interaction.dart';
 
 /// Paints search hits and the text selection over the tiles, in viewport
 /// coordinates through the viewport's geometry. Interaction (dragging
@@ -13,12 +11,16 @@ class HighlightLayer extends StatefulWidget {
   const HighlightLayer({
     super.key,
     required this.viewport,
+    required this.interaction,
     this.hitColor = const Color(0x66FFD600),
     this.currentHitColor = const Color(0x99FF9100),
     this.selectionColor = const Color(0x553B82F6),
   });
 
   final ViewportController viewport;
+
+  /// Supplies the loaded text of the visible parts (selection rectangles).
+  final DocumentSelectionInteraction interaction;
   final Color hitColor;
   final Color currentHitColor;
   final Color selectionColor;
@@ -28,10 +30,7 @@ class HighlightLayer extends StatefulWidget {
 }
 
 class _HighlightLayerState extends State<HighlightLayer> {
-  final Map<int, PartText> _texts = {};
-  final Set<int> _loading = {};
   final ValueNotifier<int> _repaint = ValueNotifier(0);
-  int _generation = 0;
 
   OfficeDocumentController get _owner => widget.viewport.owner;
 
@@ -39,57 +38,22 @@ class _HighlightLayerState extends State<HighlightLayer> {
   void initState() {
     super.initState();
     widget.viewport.addListener(_onChange);
+    widget.interaction.addListener(_onChange);
     _owner.search.addListener(_onChange);
-    _owner.selectionListenable.addListener(_onSelection);
-    _owner.statusListenable.addListener(_onDocument);
+    _owner.selectionListenable.addListener(_onChange);
   }
 
   @override
   void dispose() {
     widget.viewport.removeListener(_onChange);
+    widget.interaction.removeListener(_onChange);
     _owner.search.removeListener(_onChange);
-    _owner.selectionListenable.removeListener(_onSelection);
-    _owner.statusListenable.removeListener(_onDocument);
+    _owner.selectionListenable.removeListener(_onChange);
     _repaint.dispose();
     super.dispose();
   }
 
-  void _onDocument() {
-    _generation++;
-    _texts.clear();
-    _loading.clear();
-  }
-
-  void _onSelection() {
-    _ensureTexts();
-    _repaint.value++;
-  }
-
-  void _onChange() {
-    if (_owner.selection != null) _ensureTexts();
-    _repaint.value++;
-  }
-
-  void _ensureTexts() {
-    final sel = _owner.selection;
-    final geo = widget.viewport.geometry;
-    if (sel == null || sel.isCollapsed || geo == null) return;
-    final range = geo.visibleParts();
-    if (range == null) return;
-    final generation = _generation;
-    for (var i = range.$1; i <= range.$2; i++) {
-      if (i < sel.start.part || i > sel.end.part) continue;
-      if (_texts.containsKey(i) || !_loading.add(i)) continue;
-      unawaited(
-        _owner.loadPartText(i).then((text) {
-          _loading.remove(i);
-          if (!mounted || generation != _generation || text == null) return;
-          _texts[i] = text;
-          _repaint.value++;
-        }),
-      );
-    }
-  }
+  void _onChange() => _repaint.value++;
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +63,7 @@ class _HighlightLayerState extends State<HighlightLayer> {
         painter: _HighlightPainter(
           viewport: widget.viewport,
           owner: _owner,
-          texts: _texts,
+          interaction: widget.interaction,
           repaint: _repaint,
           hitColor: widget.hitColor,
           currentHitColor: widget.currentHitColor,
@@ -114,7 +78,7 @@ class _HighlightPainter extends CustomPainter {
   _HighlightPainter({
     required this.viewport,
     required this.owner,
-    required this.texts,
+    required this.interaction,
     required this.hitColor,
     required this.currentHitColor,
     required this.selectionColor,
@@ -123,7 +87,7 @@ class _HighlightPainter extends CustomPainter {
 
   final ViewportController viewport;
   final OfficeDocumentController owner;
-  final Map<int, PartText> texts;
+  final DocumentSelectionInteraction interaction;
   final Color hitColor;
   final Color currentHitColor;
   final Color selectionColor;
@@ -155,7 +119,7 @@ class _HighlightPainter extends CustomPainter {
           !sel.isCollapsed &&
           i >= sel.start.part &&
           i <= sel.end.part) {
-        final text = texts[i];
+        final text = interaction.textOf(i);
         if (text == null) continue;
         final from = i == sel.start.part ? sel.start.offset : 0;
         final to = i == sel.end.part ? sel.end.offset : text.text.length;

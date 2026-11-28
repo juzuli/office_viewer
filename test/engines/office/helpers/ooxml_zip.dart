@@ -22,7 +22,7 @@ const _relBase =
 
 String relsXml(List<(String id, String type, String target)> rels) =>
     '$_xmlDecl<Relationships xmlns="$_relNs">'
-    '${rels.map((r) => '<Relationship Id="${r.$1}" Type="$_relBase/${r.$2}" Target="${r.$3}"/>').join()}'
+    '${rels.map((r) => '<Relationship Id="${r.$1}" Type="$_relBase/${r.$2}" Target="${r.$3}"${r.$2 == 'hyperlink' ? ' TargetMode="External"' : ''}/>').join()}'
     '</Relationships>';
 
 const wNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';

@@ -437,6 +437,16 @@ class OfficeDocumentController extends ChangeNotifier {
     if (_disposed) return;
     final known = _parts.value.length;
     _caches?.evictParts(update.changed.where((i) => i < known));
+    // Once the document is final its bookmarks resolve: links cached while it
+    // was paginating may hold unresolved names.
+    if (update.isFinal) _linkCache.clear();
+    // A part whose content changed (NUMPAGES settled) has new text and links.
+    for (final i in update.changed) {
+      if (i < known) {
+        _textCache?.remove(i);
+        _linkCache.remove(i);
+      }
+    }
     _parts.valueOrSkip(this, update.parts);
     final queued = _queuedPart;
     if (queued != null) {
@@ -663,7 +673,37 @@ class OfficeDocumentController extends ChangeNotifier {
   void setSelection(DocumentTextSelection? selection) =>
       _selection.valueOrSkip(this, selection);
 
+  /// False when the open document forbids copying its text (a PDF with the
+  /// no-copy permission). Selection and highlighting still work; copying
+  /// does not.
+  bool get canCopy => _handle?.canCopyText ?? true;
+
   void clearSelection() => setSelection(null);
+
+  /// Selects the text of every part known so far. Does nothing when there is
+  /// none.
+  Future<void> selectAll() async {
+    final h = _handle;
+    if (h == null) return;
+    var first = -1;
+    var last = -1;
+    var lastLength = 0;
+    for (var i = 0; i < parts.length; i++) {
+      final text = await loadPartText(i);
+      if (!identical(h, _handle)) return;
+      if (text == null || text.text.isEmpty) continue;
+      if (first < 0) first = i;
+      last = i;
+      lastLength = text.text.length;
+    }
+    if (first < 0) return;
+    setSelection(
+      DocumentTextSelection(
+        base: DocumentTextPosition(first, 0),
+        extent: DocumentTextPosition(last, lastLength),
+      ),
+    );
+  }
 
   /// Selects all of [part]'s text. Does nothing when it has none.
   Future<void> selectAllInPart(int part) async {
@@ -678,10 +718,10 @@ class OfficeDocumentController extends ChangeNotifier {
   }
 
   /// The selected text; parts are joined with a newline. Empty when nothing
-  /// is selected.
+  /// is selected, or when the document forbids copying ([canCopy]).
   Future<String> selectedText() async {
     final sel = selection;
-    if (sel == null || sel.isCollapsed) return '';
+    if (sel == null || sel.isCollapsed || !canCopy) return '';
     final buffer = StringBuffer();
     for (var part = sel.start.part; part <= sel.end.part; part++) {
       final text = (await loadPartText(part))?.text ?? '';
@@ -698,7 +738,7 @@ class OfficeDocumentController extends ChangeNotifier {
   }
 
   /// Puts the selected text on the clipboard. Returns false when nothing was
-  /// copied.
+  /// copied (no selection, or the document forbids copying).
   Future<bool> copySelection() async {
     final text = await selectedText();
     if (text.isEmpty) return false;

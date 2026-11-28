@@ -61,6 +61,8 @@ class DocParagraph extends DocBodyBlock {
     this.pageBreakBefore = false,
     this.isList = false,
     this.listLabel,
+    this.outlineLevel,
+    this.bookmarks = const [],
   });
 
   final List<DocRun> runs;
@@ -71,6 +73,28 @@ class DocParagraph extends DocBodyBlock {
   final bool pageBreakBefore;
   bool isList;
   String? listLabel;
+
+  /// 0-based outline level when the paragraph is a heading (`w:outlineLvl`
+  /// through the style chain, or a built-in `heading N` style); else null.
+  final int? outlineLevel;
+
+  /// Names of the bookmarks that start in this paragraph.
+  final List<String> bookmarks;
+
+  /// The visible text of the paragraph (runs and field results).
+  String get plainText {
+    final b = StringBuffer();
+    for (final r in runs) {
+      if (r.text.isNotEmpty) {
+        b.write(r.text);
+      } else if (r.field != null) {
+        b.write(r.field!.fallback);
+      } else if (r.tab) {
+        b.write(' ');
+      }
+    }
+    return b.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
 }
 
 class DocTable extends DocBodyBlock {
