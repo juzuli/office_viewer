@@ -508,6 +508,7 @@ Uint8List buildPpt(
   bool omitCurrentUser = false,
   Uint8List? Function(Uint8List stream)? mutateStream,
 }) {
+  _spidCounter = 1000; // deterministic output
   final w = BytesBuilder();
   final persist = <int, int>{};
   final pictures = BytesBuilder();

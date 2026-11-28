@@ -74,16 +74,16 @@ void main() {
       expect(scheme.isScheme, isTrue);
       expect(scheme.red, 5);
       expect(scheme.rgb, isNull);
-      final sys = OdColorRef(0x10000008);
+      const sys = OdColorRef(0x10000008);
       expect(sys.isSystem, isTrue);
       expect(sys.rgb, isNull);
-      final pal = OdColorRef(0x01000003);
+      const pal = OdColorRef(0x01000003);
       expect(pal.isPalette, isTrue);
     });
 
     test('picture index, adjust values, text insets and anchor', () {
       final p = _props([
-        Prop(0x0104, 4, blip: true),
+        const Prop(0x0104, 4, blip: true),
         const Prop(0x0147, 5400),
         const Prop(0x0149, 100),
         const Prop(0x0081, 0),

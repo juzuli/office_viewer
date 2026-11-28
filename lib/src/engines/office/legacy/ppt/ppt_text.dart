@@ -252,10 +252,15 @@ List<PptLevelStyle> parseTxMasterStyle(OdRecord record) {
 }
 
 /// `StyleTextPropAtom`: paragraph runs and character runs over the text.
+///
+/// Lookups are binary searches over the cumulative run ends, so a text with
+/// many paragraphs and many runs stays linear overall.
 class PptStyleRuns {
-  const PptStyleRuns(this.paragraphs, this.characters);
+  PptStyleRuns(this.paragraphs, this.characters)
+    : _paraEnds = _ends([for (final p in paragraphs) p.$1]),
+      _charEnds = _ends([for (final c in characters) c.$1]);
 
-  static const empty = PptStyleRuns([], []);
+  static final empty = PptStyleRuns(const [], const []);
 
   /// (characters covered, indent level, formatting).
   final List<(int, int, PptPF)> paragraphs;
@@ -263,34 +268,54 @@ class PptStyleRuns {
   /// (characters covered, formatting).
   final List<(int, PptCF)> characters;
 
+  final List<int> _paraEnds;
+  final List<int> _charEnds;
+
+  static List<int> _ends(List<int> counts) {
+    final out = <int>[];
+    var at = 0;
+    for (final n in counts) {
+      at += n;
+      out.add(at);
+    }
+    return out;
+  }
+
+  /// Index of the first run whose end is past [offset], or -1.
+  static int _runAt(List<int> ends, int offset) {
+    var lo = 0, hi = ends.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (ends[mid] > offset) {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    return lo < ends.length ? lo : -1;
+  }
+
   /// The paragraph run covering character [offset].
   (int, PptPF)? paragraphAt(int offset) {
-    var at = 0;
-    for (final (n, level, pf) in paragraphs) {
-      if (offset < at + n) return (level, pf);
-      at += n;
-    }
-    return null;
+    final i = _runAt(_paraEnds, offset);
+    return i < 0 ? null : (paragraphs[i].$2, paragraphs[i].$3);
   }
 
   /// The character formatting at [offset].
   PptCF characterAt(int offset) {
-    var at = 0;
-    for (final (n, cf) in characters) {
-      if (offset < at + n) return cf;
-      at += n;
-    }
-    return PptCF.empty;
+    final i = _runAt(_charEnds, offset);
+    return i < 0 ? PptCF.empty : characters[i].$2;
   }
 
   /// Offsets in `[start, end)` where the character formatting changes.
   List<int> characterBoundaries(int start, int end) {
     final out = <int>[];
-    var at = 0;
-    for (final (n, _) in characters) {
-      at += n;
-      if (at > start && at < end) out.add(at);
+    var i = _runAt(_charEnds, start);
+    if (i < 0) return out;
+    for (; i < _charEnds.length; i++) {
+      final at = _charEnds[i];
       if (at >= end) break;
+      if (at > start) out.add(at);
     }
     return out;
   }
@@ -367,10 +392,10 @@ class PptRawText {
   PptRawText({
     required this.textType,
     required this.text,
-    this.styles = PptStyleRuns.empty,
+    PptStyleRuns? styles,
     this.ruler,
     this.links = const [],
-  });
+  }) : styles = styles ?? PptStyleRuns.empty;
 
   final int textType;
 
@@ -441,7 +466,7 @@ List<PptRawText> readTextRuns(Iterable<OdRecord> records) {
         if (r.length >= 8 && pendingLink != null) {
           final c = LeCursor(r.data);
           final s = c.u32(), e = c.u32();
-          links.add((s, e, pendingLink!));
+          if (links.length < 4096) links.add((s, e, pendingLink!));
         }
         pendingLink = null;
     }

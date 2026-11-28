@@ -81,7 +81,7 @@ void main() {
 
     test('a deflated metafile is inflated', () {
       final emf = List.generate(200, (i) => i % 7);
-      final z = ZLibEncoder().encode(emf);
+      final z = const ZLibEncoder().encode(emf);
       final body = Uint8List.fromList([
         ...List.filled(16, 3),
         ...u32(emf.length),
