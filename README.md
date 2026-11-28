@@ -168,24 +168,28 @@ These work on documents whose engine provides text (the `OfficeCapability.text` 
 
 ### Options
 
-Gesture locks and zoom bounds are `OfficeViewOptions` on the controller (they move to the view when the new viewport lands):
+Scroll modes, zoom bounds and gesture locks are `OfficeViewOptions` on the controller; the paper look is `OfficeDocumentView(partDecoration: ...)`:
 
 ```dart
 final controller = OfficeDocumentController(
-  viewOptions: const OfficeViewOptions(panEnabled: true, zoomEnabled: true),
+  viewOptions: const OfficeViewOptions(
+    pagesScrollMode: OfficeScrollMode.pagedVertical,
+    maxZoom: ZoomLevel.percent(400),
+  ),
 );
 controller.lockZoom(); // lockPan(), setInteraction(panEnabled: false)
 ```
 
 | Name | Description | Default |
 |---|---|---|
-| `panEnabled` | Allow pan gestures | `true` |
-| `zoomEnabled` | Allow pinch zoom (and double-tap zoom) | `true` |
-| `doubleTapZoomEnabled` | Allow double-tap to toggle zoom (needs `zoomEnabled`) | `true` |
-| `minZoom` | Lower zoom bound, as a multiple of fit width | `1.0` |
-| `maxZoom` | Upper zoom bound, as a multiple of fit width | `5.0` |
-| `pagePadding` | Inset around the page canvas, logical pixels | `12.0` |
-| `showPartLabels` | Draw the part name / "Page N" / "Sheet N" above each part | `false` |
+| `pagesScrollMode` / `slidesScrollMode` / `sheetsScrollMode` | `continuousVertical`, `pagedVertical`, `pagedHorizontal` or `singlePart` | pages continuous, slides paged, sheets one at a time |
+| `minZoom` / `maxZoom` | Zoom range as a `ZoomLevel` | `fitPage` / `percent(500)` |
+| `initialZoom` | Where a document opens | pages and slides fit the width (at most 150%), sheets 100% |
+| `panEnabled`, `zoomEnabled`, `doubleTapZoomEnabled` | Gesture locks | `true` |
+| `selectionEnabled`, `linksEnabled`, `keyboardEnabled`, `wheelEnabled`, `scrollbarsEnabled` | Feature toggles | `true` |
+| `tileCacheBytes` | Rendered-tile cache budget | 64 MB on phones, 192 MB on desktop |
+| `maxPageDevicePxPerPoint` / `maxSheetDevicePxPerPoint` | Sharpest level of detail rendered | `8` / `4` |
+| `announcePartChanges` | Announce the page to screen readers | `true` |
 
 See the pub sample in [`example/`](example/) and the full Leafpane host in [`example_app/`](example_app/). Issues: [github.com/juzuli/office_viewer/issues](https://github.com/juzuli/office_viewer/issues).
 
