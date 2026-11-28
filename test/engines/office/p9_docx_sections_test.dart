@@ -184,7 +184,10 @@ void main() {
 
     test('a column break moves the text to the next column', () {
       final p = _paginate(
-        _p('left') + '<w:p><w:r><w:br w:type="column"/></w:r><w:r><w:t>right</w:t></w:r></w:p>',
+        [
+          _p('left'),
+          '<w:p><w:r><w:br w:type="column"/></w:r><w:r><w:t>right</w:t></w:r></w:p>',
+        ].join(),
         sectPr: _sect(cols('w:num="2" w:space="720"')),
       );
       expect(p.pageCount, 1);

@@ -1,7 +1,5 @@
 // P9a: footnotes at the bottom of the page that references them (with a
 // separator), and endnotes after the body.
-import 'dart:ui';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/src/engines/office/fonts/font_registry.dart';
 import 'package:office_viewer/src/engines/office/office_internals.dart';

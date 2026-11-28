@@ -309,7 +309,7 @@ void main() {
         for (var i = 0; i < 48; i++)
           '<w:p><w:r><w:t>filler $i</w:t></w:r></w:p>',
       ].join();
-      final threeLines =
+      const threeLines =
           '<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>'
           '<w:p><w:r><w:t>one</w:t></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p>'
           '<w:p><w:r><w:t>three</w:t></w:r></w:p></w:tc>';

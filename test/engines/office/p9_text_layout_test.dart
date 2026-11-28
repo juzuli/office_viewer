@@ -130,13 +130,13 @@ void main() {
         fontSizePt: 12,
         vertAlign: VertAlign.superscript,
       );
-      final p = TextPara(
+      const p = TextPara(
         text: 'x2',
-        runs: const [
+        runs: [
           StyledRun(start: 0, end: 1, style: _run),
           StyledRun(start: 1, end: 2, style: sup),
         ],
-        style: const ComputedParaStyle(lineSpacingMultiple: 1.0),
+        style: ComputedParaStyle(lineSpacingMultiple: 1.0),
       );
       final b = _layout(p);
       final o = b.paras.first.overlays;

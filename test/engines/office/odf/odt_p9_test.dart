@@ -193,7 +193,7 @@ void main() {
   });
 
   group('sections', () {
-    final master =
+    const master =
         '<style:master-page style:name="Standard" style:page-layout-name="pm1">'
         '<style:header><text:p>Right header</text:p></style:header>'
         '<style:header-left><text:p>Left header</text:p></style:header-left>'

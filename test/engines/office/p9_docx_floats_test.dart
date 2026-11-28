@@ -17,8 +17,7 @@ const _lorem =
 
 int _emu(double pt) => (pt * 12700).round();
 
-String _pic(String inner, {double w = 100, double h = 80}) =>
-    '<w:r><w:drawing>$inner</w:drawing></w:r>';
+String _pic(String inner) => '<w:r><w:drawing>$inner</w:drawing></w:r>';
 
 String _anchor({
   double w = 100,
@@ -339,11 +338,13 @@ void main() {
 
     test('an inline text box takes its place in the flow', () {
       final p = _paginate(
-        _p('before') +
-            '<w:p><w:r><w:drawing><wp:inline>'
-                '<wp:extent cx="${_emu(120)}" cy="${_emu(30)}"/>'
-                '${_boxGraphic(_p('boxed'))}</wp:inline></w:drawing></w:r></w:p>'
-                '${_p('after')}',
+        [
+          _p('before'),
+          '<w:p><w:r><w:drawing><wp:inline>'
+              '<wp:extent cx="${_emu(120)}" cy="${_emu(30)}"/>'
+              '${_boxGraphic(_p('boxed'))}</wp:inline></w:drawing></w:r></w:p>',
+          _p('after'),
+        ].join(),
       );
       final texts = _texts(p);
       final boxed = texts.firstWhere((t) => t.text == 'boxed');
