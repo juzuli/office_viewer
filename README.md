@@ -1,7 +1,7 @@
 A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Android and iOS. **One package, no engine registration, no platform setup.**
 
 > [!IMPORTANT]
-> **`0.1.0-dev`: a prerelease of the one-package rewrite.** `office_viewer` 0.1 merges the former `office_viewer_engine_pdf`, `office_viewer_engine_dart` and `office_viewer_engine_convert` into this package and replaces the controller/engine API. Read the [migration guide](docs/migration-0.1.md) before upgrading from 0.0.x. Legacy DOC / XLS / PPT are **not** available in this prerelease (the pure-Dart readers are still being written); PDF currently renders through a temporary pdfrx adapter that later phases replace.
+> **`0.1.0-dev`: a prerelease of the one-package rewrite.** `office_viewer` 0.1 merges the former `office_viewer_engine_pdf`, `office_viewer_engine_dart` and `office_viewer_engine_convert` into this package and replaces the controller/engine API. Read the [migration guide](docs/migration-0.1.md) before upgrading from 0.0.x. Legacy XLS opens through a pure-Dart reader; DOC / PPT readers are still being written. PDF renders through the operating system's own renderer (no bundled PDFium).
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/juzuli/office_viewer/main/screenshots/word.png" width="180" alt="Word (DOCX) device preview" />
@@ -42,6 +42,7 @@ A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Andr
 | **Word (DOCX)** | ✓ | ✓ |
 | **Excel (XLSX)** | ✓ | ✓ |
 | **PowerPoint (PPTX)** | ✓ | ✓ |
+| **Excel 97–2003 (XLS)** | ✓ | ✓ |
 | **Pan / zoom / fit-width** | ✓ | ✓ |
 | **Password-protected PDF** | ✓ | ✓ |
 | **Password-protected OOXML** | prompt, then unsupported | prompt, then unsupported |
@@ -52,7 +53,7 @@ Password-protected OOXML files report `PasswordRequiredError` (and `EncryptionUn
 
 - **Mobile only for now.** Web, Windows, macOS, and Linux are not available yet.
 - **OpenDocument / plain text** (ODT / ODS / ODP, CSV / TXT) are not supported yet.
-- **Legacy DOC / XLS / PPT** (DOC, XLS, PPT) are not supported in this prerelease: they fail with `UnsupportedFormatError`. Pure-Dart readers are planned for 0.1.0.
+- **Legacy DOC / PPT** are not supported in this prerelease yet: they fail with `UnsupportedFormatError`. XLS (Excel 97–2003) already opens; Excel 95 (BIFF5/7) is not supported. Pure-Dart DOC / PPT readers are planned for 0.1.0.
 - **Viewing only.** Edit, print, and annotations are out of scope; your app owns the chrome and those workflows.
 - **You open the file.** Pass bytes or a local path after your own download / picker; `content://` and security-scoped URLs are not paths, pass bytes. Cloud open is not built in.
 - **Large sheets.** Huge workbooks can pressure mid-range phones; sheet extent is clamped and tiles are culled.
