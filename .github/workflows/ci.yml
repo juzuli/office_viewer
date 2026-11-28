@@ -83,3 +83,120 @@ jobs:
           dart pub get
           dart analyze
           dart test
+
+  # The pure-Dart subset must also run as JavaScript (the web build parses
+  # inline), and the example app must build for the web with pdf.js shipped as
+  # a lazy asset.
+  web:
+    name: Web (build + JS tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned Flutter version
+        id: fvm
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.fvm.outputs.version }}
+          cache: true
+      - run: flutter pub get
+      - name: Pure-Dart tests under dart2js (Chrome)
+        run: tool/test_web.sh
+      - name: Build example_app for web
+        working-directory: example_app
+        run: |
+          flutter pub get
+          flutter build web --release
+      - name: Web bundle report (pdf.js stays a lazy asset)
+        run: tool/size/web_size.sh --no-build
+      - name: Smoke on Chrome (open and search a PDF and a DOCX)
+        # Not verified on the dev host (no chromedriver there); advisory until
+        # it has run green once on CI.
+        continue-on-error: true
+        working-directory: example_app
+        run: |
+          chromedriver --port=4444 &
+          sleep 3
+          flutter drive --driver=test_driver/integration_test.dart \
+            --target=integration_test/samples_smoke_test.dart \
+            -d web-server --browser-name=chrome --headless
+
+  macos-build:
+    name: macOS (build + smoke)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned Flutter version
+        id: fvm
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.fvm.outputs.version }}
+          cache: true
+      - name: Build example_app
+        working-directory: example_app
+        run: |
+          flutter pub get
+          flutter build macos --release
+      - name: Smoke (open, search, zoom every sample)
+        working-directory: example_app
+        run: flutter test integration_test/samples_smoke_test.dart -d macos
+
+  # Windows and Linux code is not buildable on the macOS dev machine: these
+  # jobs are its only compile check.
+  windows:
+    name: Windows (build + smoke)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned Flutter version
+        id: fvm
+        shell: bash
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.fvm.outputs.version }}
+          cache: true
+      - name: Build example_app (C++/WinRT PDF backend)
+        working-directory: example_app
+        run: |
+          flutter pub get
+          flutter build windows --release
+      - name: Smoke (open, search, zoom every sample)
+        # Advisory until it has run green once: first run of this backend.
+        continue-on-error: true
+        working-directory: example_app
+        run: flutter test integration_test/samples_smoke_test.dart -d windows
+
+  linux:
+    name: Linux (build, Office formats only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned Flutter version
+        id: fvm
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.fvm.outputs.version }}
+          cache: true
+      - name: Install GTK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev xvfb
+      - name: Build example_app
+        working-directory: example_app
+        run: |
+          flutter pub get
+          flutter build linux --release
+      - name: Smoke (Office formats; PDF cases skip)
+        # Advisory until it has run green once.
+        continue-on-error: true
+        working-directory: example_app
+        run: xvfb-run -a flutter test integration_test/samples_smoke_test.dart -d linux
+

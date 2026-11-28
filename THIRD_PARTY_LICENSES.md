@@ -5,9 +5,11 @@ on the following. Pub dependencies keep their own licenses: see each package's
 `LICENSE` after `flutter pub get`.
 
 No PDFium, pdfrx or other third-party native code is bundled: PDF pages are
-drawn by the operating system (Android `PdfRenderer`, Apple CoreGraphics), and
-the legacy Office formats are read by pure-Dart code written from the open
-Microsoft specifications.
+drawn by the operating system (Android `PdfRenderer`, Apple CoreGraphics,
+Windows `Windows.Data.Pdf`), and the legacy Office formats are read by
+pure-Dart code written from the open Microsoft specifications. The one
+exception is the **web**, where PDF pages are drawn by pdf.js (below), shipped
+as web-only assets that mobile and desktop builds never include.
 
 ## Dart dependencies
 
@@ -18,7 +20,16 @@ Microsoft specifications.
 | `crypto` | MD5 / SHA hashing for PDF password handling | BSD-3-Clause |
 | `pointycastle` | AES for encrypted PDFs | MIT |
 | `meta` | Annotations | BSD-3-Clause |
-| `pigeon` | Dev-only: generates the Dart / Kotlin / Swift channel code for the PDF backends | BSD-3-Clause |
+| `pigeon` | Dev-only: generates the Dart / Kotlin / Swift / C++ channel code for the PDF backends | BSD-3-Clause |
+
+## pdf.js (web only, Apache-2.0)
+
+| | |
+|---|---|
+| Project | [PDF.js](https://github.com/mozilla/pdf.js) by Mozilla and contributors, distributed as `pdfjs-dist` **6.5.438** (generic build, unmodified) |
+| License | Apache License 2.0: `assets/web/pdfjs/LICENSE` |
+| Files | `assets/web/pdfjs/pdf.min.mjs`, `pdf.worker.min.mjs`; `cmaps/` (Adobe CMap resources, BSD-3-Clause: `cmaps/LICENSE`); `standard_fonts/` (Foxit and Liberation fonts: `LICENSE_FOXIT`, `LICENSE_LIBERATION`); `iccs/` (`LICENSE`); `wasm/` (OpenJPEG, JBIG2 and QCMS decoders, BSD-2-Clause and Apache-2.0: the `LICENSE_*` files next to them) |
+| Where it ships | Only in **web** builds: the pubspec declares these assets with `platforms: [web]`, and `tool/size/measure.sh` fails if one reaches an Android or macOS build. They are fetched lazily, on the first PDF opened |
 
 ## Bundled fonts (SIL OFL 1.1)
 

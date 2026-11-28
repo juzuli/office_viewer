@@ -131,6 +131,23 @@ WITH="$WORK/with_app"
 [[ $DO_BLANK -eq 1 ]] && { make_app "$BLANK" blank || true; }
 make_app "$WITH" with || true
 
+# ------------------------------------------------- web-only assets stay out
+# pdf.js lives in assets/web/pdfjs/ with `platforms: [web]` (pubspec.yaml), so
+# no mobile or desktop build may contain it. Fails the gate if one does.
+assert_no_pdfjs() { # assert_no_pdfjs <label> <android|macos> <apk|app path>
+  local label="$1" kind="$2" target="$3" hits
+  if [[ "$kind" == android ]]; then
+    hits=$(unzip -l "$target" 2>/dev/null | grep -ci 'pdfjs\|pdf\.min\.mjs\|pdf\.worker')
+  else
+    hits=$(find "$target" \( -iname '*pdfjs*' -o -iname 'pdf.min.mjs' -o -iname 'pdf.worker*' \) | wc -l | tr -d ' ')
+  fi
+  if [[ "${hits:-0}" -gt 0 ]]; then
+    fail "[$label] $kind build contains $hits pdf.js (web-only) asset entries"
+  else
+    log "[$label] $kind build: no pdf.js assets (web-only assets stay out)"
+  fi
+}
+
 # --------------------------------------------------------------------- android
 build_android() { # build_android <label> <dir>
   local label="$1" dir="$2" apk
@@ -145,6 +162,7 @@ build_android() { # build_android <label> <dir>
     return 1
   fi
   cp "$apk" "$OUT/$label-arm64.apk"
+  assert_no_pdfjs "$label" android "$apk"
   python3 "$HERE/components.py" android "$apk" "$OUT/$label-android.json" || { fail "android components ($label)"; return 1; }
   local summary
   summary=$(sed -n 's/.*analysis can be found at: //p' "$OUT/$label-apk-build.log" | tail -n1)
@@ -200,6 +218,7 @@ build_macos() { # build_macos <label> <dir>
     fail "macOS build ($label)"
     return 1
   fi
+  assert_no_pdfjs "$label" macos "$app"
   python3 "$HERE/components.py" macos "$app" "$OUT/$label-macos.json" || { fail "macOS components ($label)"; return 1; }
 }
 
