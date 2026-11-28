@@ -6,7 +6,6 @@ repository: https://github.com/juzuli/office_viewer
 issue_tracker: https://github.com/juzuli/office_viewer/issues
 
 environment:
-  # pdfrx (temporary PDF engine) needs Flutter >=3.47 / Dart >=3.13.
   sdk: ^3.13.0
   flutter: ">=3.47.0"
 
@@ -16,7 +15,6 @@ dependencies:
   flutter:
     sdk: flutter
   meta: ^1.19.0
-  pdfrx: ^2.13.1
   pointycastle: ^4.0.0
   xml: ^6.5.0
 
@@ -33,6 +31,9 @@ flutter:
         package: io.github.juzuli.office_viewer
         pluginClass: OfficeViewerPlugin
       ios:
+        pluginClass: OfficeViewerPlugin
+        sharedDarwinSource: true
+      macos:
         pluginClass: OfficeViewerPlugin
         sharedDarwinSource: true
   assets:

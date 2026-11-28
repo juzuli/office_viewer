@@ -1,6 +1,6 @@
 import '../api/engine.dart';
 import 'office/office_engine.dart';
-import 'pdf/pdfrx_adapter.dart';
+import 'pdf/pdf_engine.dart';
 
 /// The engines every registry starts with, in priority order.
 ///
