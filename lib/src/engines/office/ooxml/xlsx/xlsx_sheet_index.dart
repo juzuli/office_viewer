@@ -5,6 +5,7 @@ import 'dart:ui' show Color, Rect, Size;
 import '../../../../viewer_limits.dart' show clampSheetExtent;
 import '../../fonts/font_families.dart';
 import '../drawing/charts/chart_model.dart';
+import '../theme/theme.dart';
 import 'number_format.dart';
 import 'xlsx_chart_resolver.dart';
 import 'xlsx_layout.dart';
@@ -485,13 +486,15 @@ class XlsxSheetIndex {
     final charts = <SheetChart>[];
     if (sheet.charts.isNotEmpty) {
       final resolver = XlsxChartRangeResolver(wb);
+      final themeXml = wb.themeXml;
+      final theme = themeXml == null ? null : ThemeColorScheme.parse(themeXml);
       for (final c in sheet.charts) {
         final x = idx.colLeft(c.fromCol) + c.colOffPt;
         final y = idx.rowTop(c.fromRow) + c.rowOffPt;
         charts.add(
           SheetChart(
             Rect.fromLTWH(x, y, c.widthPt, c.heightPt),
-            ChartModel.parse(c.chartXml, rangeResolver: resolver),
+            ChartModel.parse(c.chartXml, rangeResolver: resolver, theme: theme),
           ),
         );
       }
