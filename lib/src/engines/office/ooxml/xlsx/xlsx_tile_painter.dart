@@ -262,7 +262,7 @@ class XlsxTilePainter {
     }
 
     // Pass 2: computed gridlines over the painted grid.
-    _paintGrid(canvas, region);
+    if (index.showGridLines) _paintGrid(canvas, region);
 
     // Pass 3: borders.
     for (final (k, row, col, left) in cells) {

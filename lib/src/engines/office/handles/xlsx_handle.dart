@@ -19,6 +19,7 @@ class XlsxHandle extends OfficeSuiteHandle {
     required super.fonts,
     required this.sheets,
     super.renderer,
+    super.format = OfficeFormat.xlsx,
   }) : parts = [
          for (var i = 0; i < sheets.length; i++)
            PartInfo(
@@ -27,8 +28,7 @@ class XlsxHandle extends OfficeSuiteHandle {
              size: sheets[i].size,
              name: sheets[i].sheet.name,
            ),
-       ],
-       super(format: OfficeFormat.xlsx);
+       ];
 
   final List<SheetContent> sheets;
 

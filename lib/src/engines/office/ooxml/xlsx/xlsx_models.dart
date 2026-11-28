@@ -58,6 +58,30 @@ class XlsxRowHeight {
   final bool customHeight;
 }
 
+/// A hyperlink over a cell range (0-based, inclusive). [target] is an external
+/// URL or file path, [location] an in-workbook reference (`Sheet2!A1`);
+/// either may be null but not both.
+@immutable
+class XlsxHyperlink {
+  const XlsxHyperlink({
+    required this.minCol,
+    required this.minRow,
+    required this.maxCol,
+    required this.maxRow,
+    this.target,
+    this.location,
+    this.display,
+  });
+
+  final int minCol;
+  final int minRow;
+  final int maxCol;
+  final int maxRow;
+  final String? target;
+  final String? location;
+  final String? display;
+}
+
 /// Chart anchored on a worksheet via `xdr:oneCellAnchor` / `twoCellAnchor`.
 @immutable
 class XlsxFloatingChart {
@@ -94,6 +118,11 @@ class XlsxSheet {
     required this.rowHeights,
     this.charts = const [],
     this.truncated = false,
+    this.hyperlinks = const [],
+    this.showGridLines = true,
+    this.frozenRows = 0,
+    this.frozenCols = 0,
+    this.hidden = false,
   });
 
   final int index;
@@ -106,6 +135,21 @@ class XlsxSheet {
   final List<XlsxRowHeight> rowHeights;
   final List<XlsxFloatingChart> charts;
   final bool truncated;
+
+  /// Cell hyperlinks (filled by the legacy XLS reader; the OOXML parser does
+  /// not read `<hyperlinks>` yet).
+  final List<XlsxHyperlink> hyperlinks;
+
+  /// Whether the sheet shows its gridlines.
+  final bool showGridLines;
+
+  /// Rows / columns frozen at the top / left (0 = no freeze).
+  final int frozenRows;
+  final int frozenCols;
+
+  /// A hidden sheet. Readers leave hidden sheets out of
+  /// [XlsxWorkbook.sheets] unless asked to keep them.
+  final bool hidden;
 
   String cellKey(int col, int row) => '${CellRef.colToLetters(col)}${row + 1}';
 }

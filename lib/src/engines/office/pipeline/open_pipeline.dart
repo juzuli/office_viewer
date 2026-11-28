@@ -14,6 +14,7 @@ import '../model/display_list.dart';
 import '../model/part_content.dart';
 import '../ooxml/docx/docx_model.dart';
 import '../ooxml/docx/docx_parser.dart';
+import '../legacy/xls/xls_to_ir.dart';
 import '../ooxml/opc/encrypted_detector.dart';
 import '../ooxml/opc/package_reader.dart';
 import '../ooxml/pptx/pptx_inheritance.dart';
@@ -225,10 +226,11 @@ OpenOutcome _openCfb(Uint8List bytes, OpenJob job) {
         'Rights-managed (IRM) Office documents are not supported.',
       );
     case CfbKind.excel97:
-      return const OpenFailure(
-        'mismatch',
-        'This is a legacy Excel workbook (.xls), not an OOXML package.',
-        actualFormat: OfficeFormat.xls,
+      final workbook = XlsReader(limits: job.limits).readCfb(cfb);
+      return _buildXlsxFrom(
+        workbook,
+        ZipIndex.empty(limits: job.limits),
+        OfficeFormat.xls,
       );
     case CfbKind.word97:
       return const OpenFailure(

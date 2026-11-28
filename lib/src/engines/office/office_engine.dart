@@ -12,15 +12,21 @@ import '../../source.dart';
 import '../../support/isolate_runner.dart';
 import 'fonts/font_families.dart';
 import 'fonts/font_registry.dart';
+import 'container/cfb_reader.dart';
 import 'handles/docx_handle.dart';
 import 'handles/pptx_handle.dart';
 import 'handles/xlsx_handle.dart';
 import 'limits.dart';
 import 'pipeline/open_pipeline.dart';
 
-/// The built-in engine for Office documents: DOCX, XLSX and PPTX today (pure
-/// Dart, no native code). Legacy DOC/XLS/PPT and text formats join it in later
-/// phases behind the same class.
+/// The built-in engine for Office documents: DOCX, XLSX, PPTX and the legacy
+/// XLS (pure Dart, no native code). Legacy DOC/PPT and text formats join it in
+/// later phases behind the same class.
+///
+/// Compound files (legacy binary and encrypted OOXML) are routed by their
+/// content ([CfbReader]/[sniffCfb]), not by the file extension: an Excel 97
+/// workbook opens as XLS whatever it is called, and a Word or PowerPoint
+/// compound file is a [FormatMismatchError] naming the real format.
 ///
 /// `open` reads the source, sniffs it, indexes the zip once and parses to the
 /// IR inside a worker isolate ([runOffUiIsolate]); only sendable data comes
@@ -45,6 +51,7 @@ class OfficeSuiteEngine extends OfficeEngine {
     OfficeFormat.docx,
     OfficeFormat.xlsx,
     OfficeFormat.pptx,
+    OfficeFormat.xls,
   };
 
   @override
@@ -109,7 +116,9 @@ class OfficeSuiteEngine extends OfficeEngine {
           slides: r.slides!,
         );
       case OfficeFormat.xlsx:
+      case OfficeFormat.xls:
         return XlsxHandle(
+          format: r.format,
           zip: r.zip,
           limits: limits,
           fonts: fonts,
