@@ -56,6 +56,28 @@ class OdfStyle {
       for (final a in p.attributes) {
         bag[a.name.local] = a.value;
       }
+      if (identical(bag, paragraph)) {
+        // `style:tab-stops`: "position:type:leader" entries; a derived style's
+        // list replaces the inherited one.
+        final stops = oKid(p, 'tab-stops');
+        if (stops != null) {
+          bag['@tabs'] = [
+            for (final t in oKids(stops))
+              if (t.name.local == 'tab-stop')
+                '${oAttr(t, 'position') ?? ''}:${oAttr(t, 'type') ?? 'left'}:'
+                    '${oAttr(t, 'leader-text') ?? oAttr(t, 'leader-style') ?? ''}',
+          ].join(';');
+        }
+      }
+      if (identical(bag, section)) {
+        final cols = oKid(p, 'columns');
+        if (cols != null) {
+          bag['@columns'] =
+              '${oAttr(cols, 'column-count') ?? '1'}:'
+              '${oAttr(cols, 'column-gap') ?? ''}:'
+              '${oKid(cols, 'column-sep') != null ? 1 : 0}';
+        }
+      }
     }
   }
 }
@@ -106,6 +128,9 @@ class OdfPageLayout {
     this.headerGapPt = 0,
     this.footerGapPt = 0,
     this.backgroundColorHex,
+    this.columnCount = 1,
+    this.columnGapPt = 0,
+    this.columnSeparator = false,
   });
 
   final double widthPt;
@@ -119,6 +144,11 @@ class OdfPageLayout {
   final double headerGapPt;
   final double footerGapPt;
   final String? backgroundColorHex;
+
+  /// `style:columns` of the page layout.
+  final int columnCount;
+  final double columnGapPt;
+  final bool columnSeparator;
 }
 
 /// A `style:master-page`: its page layout, its header/footer content and (for
@@ -262,6 +292,11 @@ class OdfStyles {
       headerGapPt: oLength(oAttr(header, 'margin-bottom')) ?? 0,
       footerGapPt: oLength(oAttr(footer, 'margin-top')) ?? 0,
       backgroundColorHex: oAttr(props, 'background-color'),
+      columnCount:
+          int.tryParse(oAttr(oKid(props, 'columns'), 'column-count') ?? '') ??
+          1,
+      columnGapPt: oLength(oAttr(oKid(props, 'columns'), 'column-gap')) ?? 0,
+      columnSeparator: oKid(oKid(props, 'columns'), 'column-sep') != null,
     );
   }
 
