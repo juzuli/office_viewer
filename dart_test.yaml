@@ -17,3 +17,7 @@ tags:
     #   flutter test --tags fidelity --run-skipped
     skip: "Fidelity scoreboard; run with --tags fidelity --run-skipped"
     timeout: 4x
+  fuzz:
+    # Deterministic fuzz loops (thousands of mutated inputs) run in the default
+    # suite but need headroom on busy CI runners.
+    timeout: 4x

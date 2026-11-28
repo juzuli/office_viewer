@@ -1,5 +1,8 @@
 // Deterministic mutation fuzzing: whatever the bytes, the pure-Dart layer
 // raises only the typed OfficeErrors (or returns), and finishes quickly.
+@Tags(['fuzz'])
+library;
+
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';

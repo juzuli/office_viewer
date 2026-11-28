@@ -1,6 +1,9 @@
 // Fuzzing the DOC reader (deterministic seeds): any damage to a document may
 // only produce a document or a typed OfficeError, never another exception and
 // never a hang.
+@Tags(['fuzz'])
+library;
+
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';

@@ -1,6 +1,9 @@
 // Mutated OpenDocument packages must fail with typed errors only and finish
 // quickly: byte-level damage to the zip, truncated or garbled XML, and
 // attribute values replaced by hostile numbers.
+@Tags(['fuzz'])
+library;
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';

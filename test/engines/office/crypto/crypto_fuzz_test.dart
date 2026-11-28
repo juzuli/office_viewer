@@ -1,5 +1,8 @@
 // Mutated encrypted packages must fail with typed errors only (never a raw
 // RangeError / StateError / FormatException), and never hang.
+@Tags(['fuzz'])
+library;
+
 import 'dart:math';
 import 'dart:typed_data';
 
