@@ -160,31 +160,56 @@ class TilePipeline extends ChangeNotifier {
         final grid = TileGrid(part.size, level);
         final nearInPart = near.intersect(partDoc).shift(-origin);
         final visInPart = visible.intersect(partDoc).shift(-origin);
-        final r = grid.range(nearInPart);
-        if (r == null) continue;
-        for (var row = r.$3; row <= r.$4; row++) {
-          for (var col = r.$1; col <= r.$2; col++) {
-            final rect = grid.tileRect(col, row);
-            if (rect.isEmpty) continue;
-            final key = TileKey(
-              docId: caches.docId,
-              part: i,
-              revision: part.revision,
-              level: level,
-              col: col,
-              row: row,
-            );
-            final vis = visInPart.overlaps(rect);
-            if (vis) pinnedTiles.add(key);
-            wanted.add(
-              WantedTile(
-                key: key,
-                region: rect,
-                scale: grid.scale,
-                rank: vis ? 1 : 3,
-                distance: (rect.shift(origin).center - centre).distance,
-              ),
-            );
+        // The regions of the part that need tiles: the neighbourhood of the
+        // viewport and, for frozen panes, the pinned bands (whatever is
+        // scrolled, they are drawn from the top and left of the part).
+        final regions = <(Rect near, Rect vis)>[(nearInPart, visInPart)];
+        final ext = geo.stickyExtent(i);
+        if (ext.rows > 0 && nearInPart.width >= 0) {
+          regions.add((
+            Rect.fromLTRB(nearInPart.left, 0, nearInPart.right, ext.rows),
+            Rect.fromLTRB(visInPart.left, 0, visInPart.right, ext.rows),
+          ));
+        }
+        if (ext.cols > 0 && nearInPart.height >= 0) {
+          regions.add((
+            Rect.fromLTRB(0, nearInPart.top, ext.cols, nearInPart.bottom),
+            Rect.fromLTRB(0, visInPart.top, ext.cols, visInPart.bottom),
+          ));
+        }
+        if (ext.rows > 0 && ext.cols > 0) {
+          final corner = Rect.fromLTRB(0, 0, ext.cols, ext.rows);
+          regions.add((corner, corner));
+        }
+        final seen = <TileKey>{};
+        for (final (nearRegion, visRegion) in regions) {
+          final r = grid.range(nearRegion);
+          if (r == null) continue;
+          for (var row = r.$3; row <= r.$4; row++) {
+            for (var col = r.$1; col <= r.$2; col++) {
+              final rect = grid.tileRect(col, row);
+              if (rect.isEmpty) continue;
+              final key = TileKey(
+                docId: caches.docId,
+                part: i,
+                revision: part.revision,
+                level: level,
+                col: col,
+                row: row,
+              );
+              if (!seen.add(key)) continue;
+              final vis = visRegion.overlaps(rect) && isVisible;
+              if (vis) pinnedTiles.add(key);
+              wanted.add(
+                WantedTile(
+                  key: key,
+                  region: rect,
+                  scale: grid.scale,
+                  rank: vis ? 1 : 3,
+                  distance: (rect.shift(origin).center - centre).distance,
+                ),
+              );
+            }
           }
         }
       }

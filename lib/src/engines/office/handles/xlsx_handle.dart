@@ -35,6 +35,8 @@ class XlsxHandle extends OfficeSuiteHandle {
              kind: PartKind.sheet,
              size: sheets[i].size,
              name: sheets[i].sheet.name,
+             stickyRows: sheets[i].sheet.stickyRowsPt,
+             stickyCols: sheets[i].sheet.stickyColsPt,
            ),
        ];
 

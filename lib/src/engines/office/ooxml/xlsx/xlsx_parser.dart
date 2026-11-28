@@ -241,6 +241,9 @@ class XlsxParser {
     var truncated = false;
     String? drawingRid;
     final hyperlinks = <XlsxHyperlink>[];
+    var showGridLines = true;
+    var frozenRows = 0;
+    var frozenCols = 0;
 
     try {
       final doc = XmlDocument.parse(xml);
@@ -248,6 +251,7 @@ class XlsxParser {
       XmlElement? mergeCellsEl;
       XmlElement? colsEl;
       XmlElement? hyperlinksEl;
+      XmlElement? sheetViewsEl;
 
       for (final el in doc.descendants.whereType<XmlElement>()) {
         switch (el.name.local) {
@@ -261,6 +265,26 @@ class XlsxParser {
             drawingRid ??= _relationshipId(el);
           case 'hyperlinks':
             hyperlinksEl ??= el;
+          case 'sheetViews':
+            sheetViewsEl ??= el;
+        }
+      }
+
+      // The first view decides: gridlines and frozen panes.
+      final view = sheetViewsEl?.childElements
+          .where((e) => e.name.local == 'sheetView')
+          .firstOrNull;
+      if (view != null) {
+        final grid = view.getAttribute('showGridLines');
+        if (grid == '0' || grid == 'false') showGridLines = false;
+        for (final pane in view.childElements) {
+          if (pane.name.local != 'pane') continue;
+          final state = pane.getAttribute('state');
+          if (state == 'frozen' || state == 'frozenSplit') {
+            frozenCols = _splitCount(pane.getAttribute('xSplit'));
+            frozenRows = _splitCount(pane.getAttribute('ySplit'));
+          }
+          break;
         }
       }
 
@@ -432,7 +456,17 @@ class XlsxParser {
       charts: charts,
       truncated: truncated,
       hyperlinks: hyperlinks,
+      showGridLines: showGridLines,
+      frozenRows: frozenRows,
+      frozenCols: frozenCols,
     );
+  }
+
+  /// A pane split as a line count (frozen panes split at whole rows/columns).
+  static int _splitCount(String? raw) {
+    final v = double.tryParse(raw ?? '');
+    if (v == null || v.isNaN || v < 0) return 0;
+    return v.floor().clamp(0, 1 << 20);
   }
 
   /// `<hyperlinks>`: an external target through the sheet's relationships

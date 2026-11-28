@@ -201,7 +201,12 @@ class ViewportController extends ChangeNotifier
   DocumentGeometry? get geometry {
     final l = _layout;
     if (l == null) return null;
-    return DocumentGeometry(layout: l, transform: _t, viewportSize: _size);
+    return DocumentGeometry(
+      layout: l,
+      transform: _t,
+      viewportSize: _size,
+      parts: _parts,
+    );
   }
 
   ViewportActivity get activity {

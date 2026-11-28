@@ -39,6 +39,8 @@ class FakeOfficeEngine extends OfficeEngine {
     this.openError,
     this.tileError,
     this.tileFailuresPerRequest = 0,
+    this.stickyRows = 0,
+    this.stickyCols = 0,
   }) : formats =
            formats ??
            {
@@ -103,6 +105,10 @@ class FakeOfficeEngine extends OfficeEngine {
 
   /// The first N `renderTile` calls for each distinct request throw.
   final int tileFailuresPerRequest;
+
+  /// [PartInfo.stickyRows] / [PartInfo.stickyCols] of every sheet part.
+  final double stickyRows;
+  final double stickyCols;
 
   @override
   String get id => engineId;
@@ -181,6 +187,8 @@ class FakeOfficeEngine extends OfficeEngine {
       kind: k,
       name: k == PartKind.sheet ? 'Sheet${i + 1}' : null,
       size: i < partSizes.length ? partSizes[i] : partSize,
+      stickyRows: k == PartKind.sheet ? stickyRows : 0,
+      stickyCols: k == PartKind.sheet ? stickyCols : 0,
     );
   }
 }

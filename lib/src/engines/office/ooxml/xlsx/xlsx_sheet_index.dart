@@ -178,6 +178,8 @@ class XlsxSheetIndex {
     required this.charts,
     this.showGridLines = true,
     this.hyperlinks = const [],
+    this.frozenRows = 0,
+    this.frozenCols = 0,
   });
 
   final int index;
@@ -217,6 +219,21 @@ class XlsxSheetIndex {
 
   /// Cell hyperlinks (URL or in-workbook location), for the link layer.
   final List<XlsxHyperlink> hyperlinks;
+
+  /// Rows / columns frozen at the top / left (0 = none).
+  final int frozenRows;
+  final int frozenCols;
+
+  /// Height of the frozen rows in sheet points (0 when the freeze lies before
+  /// the first painted row).
+  double get stickyRowsPt => frozenRows > originRow
+      ? math.min(rowTop(math.min(frozenRows, lastRow + 1)), size.height)
+      : 0;
+
+  /// Width of the frozen columns in sheet points.
+  double get stickyColsPt => frozenCols > originCol
+      ? math.min(colLeft(math.min(frozenCols, lastCol + 1)), size.width)
+      : 0;
 
   int get cellCount => cellCols.length;
   int get mergeCount => mergeMinCol.length;
@@ -385,6 +402,8 @@ class XlsxSheetIndex {
       charts: const [],
       showGridLines: sheet.showGridLines,
       hyperlinks: sheet.hyperlinks,
+      frozenRows: sheet.frozenRows,
+      frozenCols: sheet.frozenCols,
     );
     for (var m = 0; m < sheet.merges.length; m++) {
       final mr = sheet.merges[m];
@@ -447,6 +466,8 @@ class XlsxSheetIndex {
       charts: charts,
       showGridLines: sheet.showGridLines,
       hyperlinks: sheet.hyperlinks,
+      frozenRows: sheet.frozenRows,
+      frozenCols: sheet.frozenCols,
     );
   }
 
