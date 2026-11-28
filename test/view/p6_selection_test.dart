@@ -236,6 +236,47 @@ void main() {
     });
   });
 
+  group('autoscroll', () {
+    testWidgets(
+      'holding a drag near the edge scrolls and extends the selection',
+      (tester) async {
+        final h = await _pump(
+          tester,
+          texts: ['hello world', 'second page text', 'third page text'],
+        );
+        final before = h.viewport.transform.origin;
+        final from = _left(h, 0, 0);
+        final g = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+          buttons: kPrimaryButton,
+        );
+        await tester.pump();
+        await g.moveTo(from + const Offset(0, 40));
+        await g.moveTo(const Offset(200, 596));
+        // The pointer rests at the bottom edge: the view keeps scrolling.
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(h.viewport.transform.origin.dy, greaterThan(before.dy + 20));
+        final sel = h.controller.selection!;
+        expect(
+          sel.end.part,
+          greaterThanOrEqualTo(1),
+          reason: 'the selection followed the scroll into the next page',
+        );
+        await g.up();
+        await tester.pump(const Duration(milliseconds: 500));
+        final at = h.viewport.transform.origin;
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          h.viewport.transform.origin,
+          at,
+          reason: 'released: no more scrolling',
+        );
+      },
+    );
+  });
+
   group('keyboard and toolbar', () {
     testWidgets('Ctrl+C copies, Ctrl+A selects the part, onCopied fires', (
       tester,

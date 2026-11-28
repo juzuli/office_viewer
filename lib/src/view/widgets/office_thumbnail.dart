@@ -78,16 +78,17 @@ class ThumbnailService {
     ui.Image? master = shared ? caches.thumbnails.peek(key) : _private.get(key);
     if (master != null && !master.debugDisposed) return master.clone();
 
-    final pending = _pending[key] ??= _render(
-      handle,
-      info,
-      key,
-      shared: shared,
-      widthPx: widthPx,
-      baseScale: baseScale,
-    ).whenComplete(() {
-      _pending.remove(key);
-    });
+    final pending = _pending[key] ??=
+        _render(
+          handle,
+          info,
+          key,
+          shared: shared,
+          widthPx: widthPx,
+          baseScale: baseScale,
+        ).whenComplete(() {
+          _pending.remove(key);
+        });
     master = await pending;
     if (master == null || master.debugDisposed) return null;
     return master.clone();
@@ -154,7 +155,8 @@ class ThumbnailService {
         tile = await handle.renderTile(request);
       } on OperationCancelledException {
         return null;
-      } catch (_) {
+      } catch (e, st) {
+        debugPrint('office_viewer: thumbnail render failed: $e\n$st');
         return null;
       }
       ui.Image image;
@@ -237,6 +239,7 @@ class _OfficeThumbnailState extends State<OfficeThumbnail> {
   int? _loadedRevision;
   int _loadedDoc = -1;
   double _dpr = 1;
+  bool _started = false;
 
   OfficeDocumentController get _c => widget.controller;
 
@@ -251,7 +254,8 @@ class _OfficeThumbnailState extends State<OfficeThumbnail> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-    if (dpr != _dpr) {
+    if (!_started || dpr != _dpr) {
+      _started = true;
       _dpr = dpr;
       _load();
     }

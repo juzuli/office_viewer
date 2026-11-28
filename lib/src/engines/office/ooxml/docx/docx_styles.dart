@@ -493,10 +493,12 @@ int? _outlineLevel(int? v) => v == null || v < 0 || v > 8 ? null : v;
 /// `Heading 2`), or null for any other name.
 int? headingLevelFromStyleName(String? name) {
   if (name == null) return null;
+  // Legacy style names may list aliases ("Heading 2, h2").
+  final primary = name.split(',').first.trim();
   final m = RegExp(
     r'^heading\s*([1-9])$',
     caseSensitive: false,
-  ).firstMatch(name.trim());
+  ).firstMatch(primary);
   return m == null ? null : int.parse(m.group(1)!) - 1;
 }
 

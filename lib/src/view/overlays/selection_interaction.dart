@@ -138,6 +138,12 @@ class DocumentSelectionInteraction extends ChangeNotifier
     final geo = viewport.geometry;
     final range = geo?.visibleParts();
     if (range == null) return;
+    // Keep the text of the visible parts and a few around them only: a long
+    // document scrolled end to end must not keep every page's text here (the
+    // controller's own cache bounds the rest).
+    if (_texts.length > 12) {
+      _texts.removeWhere((k, _) => k < range.$1 - 4 || k > range.$2 + 4);
+    }
     final sel = owner.selection;
     final idle = viewport.activity == ViewportActivity.idle;
     for (var i = range.$1; i <= range.$2; i++) {
@@ -388,6 +394,11 @@ class DocumentSelectionInteraction extends ChangeNotifier
 
   @override
   void dragUpdate(Offset position) {
+    _applyDrag(position);
+    _autoScrollFor(position);
+  }
+
+  void _applyDrag(Offset position) {
     switch (_drag) {
       case _Drag.none:
         return;
@@ -403,8 +414,59 @@ class DocumentSelectionInteraction extends ChangeNotifier
   @override
   void dragEnd() => pointerUp();
 
+  // --- autoscroll ------------------------------------------------------------
+
+  Timer? _autoScroll;
+  Offset? _lastPointer;
+
+  /// Logical pixels from a viewport edge where a drag starts scrolling.
+  static const double autoScrollEdge = 36;
+
+  Offset _autoScrollDelta(Offset p) {
+    final size = viewport.size;
+    double axis(double v, double extent) {
+      if (v < autoScrollEdge) {
+        return -(autoScrollEdge - math.max(v, -autoScrollEdge)) / 3;
+      }
+      if (v > extent - autoScrollEdge) {
+        return (math.min(v, extent + autoScrollEdge) -
+                (extent - autoScrollEdge)) /
+            3;
+      }
+      return 0;
+    }
+
+    return Offset(axis(p.dx, size.width), axis(p.dy, size.height));
+  }
+
+  /// While a drag is held near an edge, keep scrolling and extending the
+  /// selection (the pointer need not move).
+  void _autoScrollFor(Offset pointer) {
+    _lastPointer = pointer;
+    if (_drag == _Drag.none || _autoScrollDelta(pointer) == Offset.zero) {
+      _stopAutoScroll();
+      return;
+    }
+    _autoScroll ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+      final p = _lastPointer;
+      final delta = p == null ? Offset.zero : _autoScrollDelta(p);
+      if (_disposed || _drag == _Drag.none || delta == Offset.zero) {
+        _stopAutoScroll();
+        return;
+      }
+      viewport.scrollBy(delta);
+      _applyDrag(p!);
+    });
+  }
+
+  void _stopAutoScroll() {
+    _autoScroll?.cancel();
+    _autoScroll = null;
+  }
+
   @override
   void pointerUp() {
+    _stopAutoScroll();
     final was = _drag;
     _drag = _Drag.none;
     if (was == _Drag.text) {
@@ -461,6 +523,7 @@ class DocumentSelectionInteraction extends ChangeNotifier
     if (_drag != _Drag.text || !_touchSelection) return;
     final pos = positionAt(position);
     if (pos != null) _extendTo(pos);
+    _autoScrollFor(position);
   }
 
   @override
@@ -523,6 +586,7 @@ class DocumentSelectionInteraction extends ChangeNotifier
   void handleDragUpdate(Offset pointer) {
     if (!draggingHandle) return;
     _moveHandle(pointer);
+    _autoScrollFor(pointer);
   }
 
   void handleDragEnd() => pointerUp();
@@ -579,6 +643,7 @@ class DocumentSelectionInteraction extends ChangeNotifier
   @override
   void dispose() {
     _disposed = true;
+    _stopAutoScroll();
     viewport.removeListener(_onViewport);
     owner.selectionListenable.removeListener(_onSelection);
     owner.statusListenable.removeListener(_onDocument);
