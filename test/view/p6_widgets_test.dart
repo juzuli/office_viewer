@@ -150,10 +150,10 @@ void main() {
           progressiveInitialParts: 1,
           links: {
             0: [
-              PartLink(
+              const PartLink(
                 partIndex: 0,
-                rects: const [Rect.fromLTWH(0, 0, 10, 10)],
-                target: const NamedTarget('late'),
+                rects: [Rect.fromLTWH(0, 0, 10, 10)],
+                target: NamedTarget('late'),
               ),
             ],
           },
@@ -166,10 +166,10 @@ void main() {
         expect((await c.loadLinks(0)).single.target, const NamedTarget('late'));
         // The engine now knows where the bookmark is...
         engine.links[0] = [
-          PartLink(
+          const PartLink(
             partIndex: 0,
-            rects: const [Rect.fromLTWH(0, 0, 10, 10)],
-            target: const PartTarget(1),
+            rects: [Rect.fromLTWH(0, 0, 10, 10)],
+            target: PartTarget(1),
           ),
         ];
         expect(
