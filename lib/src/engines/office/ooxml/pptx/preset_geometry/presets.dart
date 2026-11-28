@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show Rect;
+import 'dart:ui' show Offset, Rect;
 
 import '../../../model/path_data.dart';
 import 'geom_util.dart';
@@ -479,16 +479,30 @@ final Map<String, _Build> _builders = {
   'smileyFace': (b, g) {
     final k = g.a('adj', 4653, -4653, 4653) / 100000;
     ellipseSub(b, g.hc, g.vc, g.wd2, g.hd2);
-    ellipseSub(b, g.l + g.w * 0.3, g.t + g.h * 0.35, g.w * 0.06, g.h * 0.07);
-    ellipseSub(b, g.l + g.w * 0.7, g.t + g.h * 0.35, g.w * 0.06, g.h * 0.07);
+    // Eyes and mouth are holes (opposite winding).
+    ellipseSub(
+      b,
+      g.l + g.w * 0.3,
+      g.t + g.h * 0.35,
+      g.w * 0.06,
+      g.h * 0.07,
+      reverse: true,
+    );
+    ellipseSub(
+      b,
+      g.l + g.w * 0.7,
+      g.t + g.h * 0.35,
+      g.w * 0.06,
+      g.h * 0.07,
+      reverse: true,
+    );
+    final my = g.t + g.h * 0.65;
+    final dip = g.h * (0.22 + k * 2);
     b
-      ..moveTo(g.l + g.w * 0.25, g.t + g.h * 0.65)
-      ..quadTo(
-        g.hc,
-        g.t + g.h * (0.65 + 0.4 + k * 4),
-        g.l + g.w * 0.75,
-        g.t + g.h * 0.65,
-      );
+      ..moveTo(g.l + g.w * 0.25, my)
+      ..quadTo(g.hc, my + dip * 2, g.l + g.w * 0.75, my)
+      ..quadTo(g.hc, my + dip * 2 - g.h * 0.04, g.l + g.w * 0.25, my)
+      ..close();
   },
   'heart': (b, g) {
     double x(double u) => g.l + g.w * u / 100;
@@ -528,20 +542,39 @@ final Map<String, _Build> _builders = {
     }
   },
   'cloud': (b, g) {
-    double x(double u) => g.l + g.w * u;
-    double y(double v) => g.t + g.h * v;
-    final bumps = [
-      (0.22, 0.60, 0.20, 0.26),
-      (0.30, 0.34, 0.20, 0.24),
-      (0.52, 0.24, 0.22, 0.24),
-      (0.74, 0.34, 0.20, 0.24),
-      (0.80, 0.62, 0.18, 0.24),
-      (0.55, 0.76, 0.26, 0.20),
-      (0.32, 0.74, 0.22, 0.20),
-    ];
-    for (final (cx, cy, rx, ry) in bumps) {
-      ellipseSub(b, x(cx), y(cy), g.w * rx, g.h * ry);
+    // A scalloped outline: bumps along an ellipse, each bulging outwards.
+    const n = 9;
+    final cx = g.hc, cy = g.vc;
+    final rx = g.wd2 * 0.82, ry = g.hd2 * 0.78;
+    Offset pt(int i, double scale) {
+      final a = (i % n) * 2 * math.pi / n - math.pi / 2;
+      return Offset(
+        cx + rx * scale * math.cos(a),
+        cy + ry * scale * math.sin(a),
+      );
     }
+
+    final start = pt(0, 1);
+    b.moveTo(start.dx, start.dy);
+    for (var i = 0; i < n; i++) {
+      final p0 = pt(i, 1), p1 = pt(i + 1, 1);
+      final aMid = ((i + 0.5) * 2 * math.pi / n) - math.pi / 2;
+      final bulge = Offset(
+        cx + rx * 1.42 * math.cos(aMid),
+        cy + ry * 1.42 * math.sin(aMid),
+      );
+      // Control points pulled between the chord ends and the bulge apex.
+      final c1 = Offset(
+        p0.dx + (bulge.dx - p0.dx) * 0.9,
+        p0.dy + (bulge.dy - p0.dy) * 0.9,
+      );
+      final c2 = Offset(
+        p1.dx + (bulge.dx - p1.dx) * 0.9,
+        p1.dy + (bulge.dy - p1.dy) * 0.9,
+      );
+      b.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p1.dx, p1.dy);
+    }
+    b.close();
   },
   // --- stars ------------------------------------------------------------------
   'star4': (b, g) =>
@@ -760,31 +793,38 @@ final Map<String, _Build> _builders = {
   'bentUpArrow': (b, g) => _bentArrow(b, g, upright: true),
   'uturnArrow': (b, g) {
     final th = g.ss * g.a('adj1', 25000, 0, 25000) / 100000;
-    final aw = g.ss * g.a('adj2', 25000, 0, 25000) / 100000;
-    final hl = g.ss * g.a('adj3', 25000, 0, 25000) / 100000;
-    final rad = math.max(0.1, math.min((g.w - aw - th) / 2, g.hd2));
-    final headCx = g.r - aw / 2;
-    final tipY = g.t + g.h * 0.75;
+    final aw2 = g.ss * g.a('adj2', 25000, 0, 25000) / 100000;
+    final ah = g.ss * g.a('adj3', 25000, 0, 25000) / 100000;
+    var bd = g.ss * g.a('adj4', 43750, 0, 100000) / 100000;
+    final tipY = g.t + g.h * g.a('adj5', 75000, 25000, 100000) / 100000;
+    final xrOut = g.r - aw2 + th / 2;
+    final xrIn = g.r - aw2 - th / 2;
+    bd = math.max(th + 0.1, math.min(bd, (xrOut - g.l) / 2));
+    final ri = math.max(0.0, bd - th);
     b.moveTo(g.l, g.b);
-    b.lineTo(g.l, g.t + rad);
-    arcParam(b, g.l + rad, g.t + rad, rad, rad, math.pi, math.pi / 2);
-    b.lineTo(headCx - th / 2 - rad + rad, g.t);
-    arcParam(
-      b,
-      headCx - th / 2 - rad + rad - 0,
-      g.t + rad,
-      rad,
-      rad,
-      -math.pi / 2,
-      math.pi / 2,
-    );
-    b.lineTo(headCx + th / 2, tipY - hl);
-    b.lineTo(g.r, tipY - hl);
-    b.lineTo(headCx, tipY);
-    b.lineTo(g.r - aw, tipY - hl);
-    b.lineTo(headCx - th / 2, tipY - hl);
-    b.lineTo(headCx - th / 2, g.t + th + rad * 0);
-    b.lineTo(g.l + th, g.t + th);
+    b.lineTo(g.l, g.t + bd);
+    arcParam(b, g.l + bd, g.t + bd, bd, bd, math.pi, math.pi / 2);
+    b.lineTo(xrOut - bd, g.t);
+    arcParam(b, xrOut - bd, g.t + bd, bd, bd, -math.pi / 2, math.pi / 2);
+    b.lineTo(xrOut, tipY - ah);
+    b.lineTo(g.r, tipY - ah);
+    b.lineTo(g.r - aw2, tipY);
+    b.lineTo(g.r - 2 * aw2, tipY - ah);
+    b.lineTo(xrIn, tipY - ah);
+    b.lineTo(xrIn, g.t + th + ri);
+    if (ri > 0) arcParam(b, xrIn - ri, g.t + th + ri, ri, ri, 0, -math.pi / 2);
+    b.lineTo(g.l + th + ri, g.t + th);
+    if (ri > 0) {
+      arcParam(
+        b,
+        g.l + th + ri,
+        g.t + th + ri,
+        ri,
+        ri,
+        -math.pi / 2,
+        -math.pi / 2,
+      );
+    }
     b.lineTo(g.l + th, g.b);
     b.close();
   },
@@ -1237,23 +1277,24 @@ final Map<String, _Build> _builders = {
     }
   },
   'mathMultiply': (b, g) {
-    final t = g.ss * g.a('adj1', 23520, 0, 51965) / 200000;
-    final d = math.min(g.wd2, g.hd2) * 0.8;
-    final c = math.sqrt(0.5);
-    for (final s in [1.0, -1.0]) {
-      final ux = c, uy = s * c;
-      final nx = -uy * t, ny = ux * t;
-      polygon(b, [
-        g.hc - ux * d + nx,
-        g.vc - uy * d + ny,
-        g.hc + ux * d + nx,
-        g.vc + uy * d + ny,
-        g.hc + ux * d - nx,
-        g.vc + uy * d - ny,
-        g.hc - ux * d - nx,
-        g.vc - uy * d - ny,
-      ]);
-    }
+    final t = g.ss * g.a('adj1', 23520, 0, 51965) / 100000 / 2;
+    final dx = g.wd2 * 0.8, dy = g.hd2 * 0.8;
+    // One X outline: two crossing bars of half-thickness [t] at 45 degrees.
+    final k = t * math.sqrt(2) / 2;
+    polygon(b, [
+      g.hc, g.vc - 2 * k, //
+      g.hc + dx - 2 * k, g.vc - dy, //
+      g.hc + dx, g.vc - dy + 2 * k, //
+      g.hc + 2 * k, g.vc, //
+      g.hc + dx, g.vc + dy - 2 * k, //
+      g.hc + dx - 2 * k, g.vc + dy, //
+      g.hc, g.vc + 2 * k, //
+      g.hc - dx + 2 * k, g.vc + dy, //
+      g.hc - dx, g.vc + dy - 2 * k, //
+      g.hc - 2 * k, g.vc, //
+      g.hc - dx, g.vc - dy + 2 * k, //
+      g.hc - dx + 2 * k, g.vc - dy, //
+    ]);
   },
 };
 

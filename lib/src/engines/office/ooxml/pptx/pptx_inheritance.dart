@@ -96,7 +96,32 @@ class PptxInheritance {
     // Body placeholders are often `ph idx="1"` with no type attribute.
     final isPlaceholder =
         node.placeholderType != null || node.placeholderIdx != null;
-    if (!isPlaceholder) return node;
+    if (!isPlaceholder) {
+      // A plain shape or text box has no layout / master ancestors, but its
+      // paragraphs still state spacing, indents and bullets.
+      final body = node.textBody;
+      if (body == null || body.paragraphs.every((p) => p.resolved)) return node;
+      return PptxShape(
+        transform: node.transform,
+        presetGeometry: node.presetGeometry,
+        adjustValues: node.adjustValues,
+        fill: node.fill,
+        outline: node.outline,
+        textBody: _mergeTextBody(
+          slide: body,
+          layoutShape: null,
+          masterShape: null,
+          placeholderType: null,
+          masterStyles: null,
+        ),
+        hidden: node.hidden,
+        hyperlink: node.hyperlink,
+        customGeometry: node.customGeometry,
+        styleFontColor: node.styleFontColor,
+        fillStated: node.fillStated,
+        isConnector: node.isConnector,
+      );
+    }
 
     final layoutShape = _findPlaceholder(
       layout,
@@ -166,17 +191,24 @@ class PptxInheritance {
     required PptxShape? layoutShape,
     required PptxShape? masterShape,
     required String? placeholderType,
-    required PptxMasterStyles masterStyles,
+    required PptxMasterStyles? masterStyles,
   }) {
     final layout = layoutShape?.textBody;
     final masterBody = masterShape?.textBody;
     if (slide == null) return null;
+    // A null [masterStyles] means a plain (non-placeholder) shape: only the
+    // paragraph and the shape's own list style apply.
+    final plain = masterStyles == null;
+    final styles = masterStyles ?? PptxMasterStyles.defaults;
     final isBody =
-        placeholderType == 'body' ||
-        placeholderType == 'obj' ||
-        placeholderType == null;
+        !plain &&
+        (placeholderType == 'body' ||
+            placeholderType == 'obj' ||
+            placeholderType == null);
     final isTitle = placeholderType == 'title' || placeholderType == 'ctrTitle';
-    final (masterRun, masterAlign) = masterStyles.defaultsFor(placeholderType);
+    final (masterRun, masterAlign) = plain
+        ? (const ComputedRunStyle(), TextAlign.left)
+        : styles.defaultsFor(placeholderType);
 
     final props = slide.props.over(layout?.props).over(masterBody?.props);
 
@@ -192,7 +224,7 @@ class PptxInheritance {
         continue;
       }
       final level = para.level < 0 ? 0 : (para.level > 8 ? 8 : para.level);
-      final levelStyle = masterStyles.levelForBody(level);
+      final levelStyle = styles.levelForBody(level);
 
       // The chain of property sets, most specific first.
       PptxLevelProps? at(PptxTextBody? b) => b?.levels[level];
@@ -201,7 +233,7 @@ class PptxInheritance {
         ?at(slide),
         ?at(layout),
         ?at(masterBody),
-        ?masterStyles.propsFor(placeholderType, level),
+        if (!plain) ?styles.propsFor(placeholderType, level),
       ];
       T? firstOf<T>(T? Function(PptxLevelProps p) f) {
         for (final p in chain) {
@@ -218,17 +250,17 @@ class PptxInheritance {
         layout: layout,
         masterBody: masterBody,
         level: level,
-        masterStyles: masterStyles,
+        masterStyles: plain ? null : styles,
         placeholderType: placeholderType,
-        fallback: masterRun.fontSizePt,
+        fallback: plain && para.runs.isNotEmpty
+            ? para.runs.first.style.fontSizePt
+            : masterRun.fontSizePt,
       );
 
       // --- alignment, margins ---
       final align = firstOf((p) => p.align) ?? masterAlign;
       var marL = firstOf((p) => p.marLeftPt);
-      marL ??= isBody && masterStyles.parsedBodyStyle
-          ? levelStyle.marginLeftPt
-          : 0.0;
+      marL ??= isBody && styles.parsedBodyStyle ? levelStyle.marginLeftPt : 0.0;
       final indent = firstOf((p) => p.indentPt) ?? 0.0;
 
       // --- spacing ---
@@ -297,7 +329,7 @@ class PptxInheritance {
               slide: slide,
               layout: layout,
               masterBody: masterBody,
-              masterStyles: masterStyles,
+              masterStyles: plain ? null : styles,
               masterRun: masterRun,
               placeholderType: placeholderType,
               isTitle: isTitle,
@@ -305,6 +337,7 @@ class PptxInheritance {
           );
           continue;
         }
+        counters.removeWhere((k, _) => k >= level);
       } else if (!para.continuation) {
         counters.removeWhere((k, _) => k >= level);
       }
@@ -324,7 +357,7 @@ class PptxInheritance {
           slide: slide,
           layout: layout,
           masterBody: masterBody,
-          masterStyles: masterStyles,
+          masterStyles: plain ? null : styles,
           masterRun: masterRun,
           placeholderType: placeholderType,
           isTitle: isTitle,
@@ -366,7 +399,7 @@ class PptxInheritance {
     required PptxTextBody slide,
     required PptxTextBody? layout,
     required PptxTextBody? masterBody,
-    required PptxMasterStyles masterStyles,
+    required PptxMasterStyles? masterStyles,
     required ComputedRunStyle masterRun,
     required String? placeholderType,
     required bool isTitle,
@@ -377,7 +410,9 @@ class PptxInheritance {
           text: run.text,
           link: run.link,
           field: run.field,
-          explicit: RunExplicit.all,
+          // A plain shape keeps its flags: its `p:style` font colour still
+          // fills the colour it does not state.
+          explicit: masterStyles == null ? run.explicit : RunExplicit.all,
           style: _mergeRunStyle(
             run,
             level: level,
@@ -424,7 +459,7 @@ class PptxInheritance {
     required PptxTextBody? layout,
     required PptxTextBody? masterBody,
     required int level,
-    required PptxMasterStyles masterStyles,
+    required PptxMasterStyles? masterStyles,
     required String? placeholderType,
     required double fallback,
   }) {
@@ -436,7 +471,7 @@ class PptxInheritance {
         return l.run!.fontSizePt;
       }
     }
-    final m = masterStyles.propsFor(placeholderType, level);
+    final m = masterStyles?.propsFor(placeholderType, level);
     if (m?.run != null && m!.runExplicit.size) return m.run!.fontSizePt;
     return fallback;
   }
@@ -533,7 +568,7 @@ class PptxInheritance {
     required PptxTextBody slide,
     required PptxTextBody? layout,
     required PptxTextBody? masterBody,
-    required PptxMasterStyles masterStyles,
+    required PptxMasterStyles? masterStyles,
     required String? placeholderType,
     required ComputedRunStyle masterRun,
   }) {
@@ -549,11 +584,13 @@ class PptxInheritance {
       final l = b?.levels[level];
       if (l != null && l.run != null) steps.add((l.run!, l.runExplicit));
     }
-    final m = masterStyles.propsFor(placeholderType, level);
-    final levelRun =
-        m?.run ??
-        _levelRunFallback(masterStyles, placeholderType, level, masterRun);
-    steps.add((levelRun, RunExplicit.all));
+    if (masterStyles != null) {
+      final m = masterStyles.propsFor(placeholderType, level);
+      final levelRun =
+          m?.run ??
+          _levelRunFallback(masterStyles, placeholderType, level, masterRun);
+      steps.add((levelRun, RunExplicit.all));
+    }
 
     T pick<T>(
       bool own,

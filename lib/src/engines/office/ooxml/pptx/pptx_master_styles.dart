@@ -54,7 +54,7 @@ class PptxMasterStyles {
   PptxLevelProps? propsFor(String? type, int level) {
     final list = switch (type) {
       'title' || 'ctrTitle' => titleProps,
-      'body' || 'obj' || null => bodyProps,
+      'body' || 'obj' || 'subTitle' || null => bodyProps,
       _ => otherProps,
     };
     if (list.isEmpty) return null;
@@ -189,7 +189,9 @@ class PptxMasterStyles {
       case 'obj':
         return (body, bodyAlign);
       case 'subTitle':
-        return (other, TextAlign.center);
+        // A subtitle takes the body style (its layout usually overrides the
+        // bullet, alignment and colour).
+        return (body, bodyAlign);
       default:
         return (other, otherAlign);
     }

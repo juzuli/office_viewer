@@ -37,12 +37,9 @@ List<XmlColorChild> _children(XmlElement parent) => [
 
 /// The colour of a `solidFill` element.
 Color? parseSolidFillColor(XmlElement solidFill, ThemeColorResolver colors) {
-  for (final child in solidFill.childElements) {
-    return colors.resolveColorElement({
-      for (final a in child.attributes) a.name.local: a.value,
-    }, _children(child));
-  }
-  return colors.resolveColorElement(const {}, _children(solidFill));
+  final kids = _children(solidFill);
+  if (kids.isEmpty) return null;
+  return colors.resolveColorElement(const {}, kids);
 }
 
 /// A typeface name with theme references (`+mj-lt`, `+mn-lt`) resolved.

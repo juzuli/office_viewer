@@ -868,13 +868,28 @@ class PptxLayout {
             : (cell.fill ?? lastOf(ps, (p) => p.fill));
         if (fill != null) children.add(FillRectOp(cellRect, fill));
 
-        // Borders: explicit cell lines over the style's edge lines.
+        // Borders: explicit cell lines over the style's edge lines. The
+        // table-wide part states its outer edges (`left` ...) and the inner
+        // grid (`insideH` / `insideV`); the other parts state the edges of
+        // their own cells wherever those cells are.
         ShapeOutline? edge(
           ShapeOutline? explicit,
           ShapeOutline? Function(PptxTableStylePart) outer,
           ShapeOutline? Function(PptxTableStylePart) inner,
           bool atOuter,
-        ) => explicit ?? lastOf(ps, atOuter ? outer : inner);
+        ) {
+          if (explicit != null) return explicit;
+          ShapeOutline? v;
+          for (final p in ps) {
+            final whole = identical(p, part('wholeTbl'));
+            final x = whole
+                ? (atOuter ? outer(p) : inner(p))
+                : (outer(p) ?? (atOuter ? null : inner(p)));
+            if (x != null) v = x;
+          }
+          return v;
+        }
+
         final left = edge(
           cell.borderLeft ??
               (c > 0 ? table.rows[r].cells[c - 1].borderRight : null),

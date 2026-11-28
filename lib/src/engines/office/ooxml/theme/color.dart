@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'theme.dart';
@@ -54,7 +55,10 @@ class ThemeColorResolver {
         return _applyModifiers(_fromSrgb(val), children);
       }
       if (_schemeNames.contains(val) || _wordThemeNames.contains(val)) {
-        return _applyThemeAttrs(_scheme(_mapThemeColorName(val)), attrs);
+        return _applyModifiers(
+          _applyThemeAttrs(_scheme(_mapThemeColorName(val)), attrs),
+          children,
+        );
       }
       if (_prstNames.contains(val)) {
         return _applyModifiers(_prstColor(val), children);
@@ -161,15 +165,17 @@ class ThemeColorResolver {
         case 'hue':
           viaHsl((v, _, _) => val / 60000, 0);
         case 'tint':
-          // A lighter version: [f] of the colour mixed with the rest white.
-          r = r * f + (1 - f);
-          g = g * f + (1 - f);
-          b = b * f + (1 - f);
+          // A lighter version: [f] of the colour mixed with the rest white,
+          // in linear light (as Office does): black at 75% is mid grey.
+          r = _toSrgb(_toLinear(r) * f + (1 - f));
+          g = _toSrgb(_toLinear(g) * f + (1 - f));
+          b = _toSrgb(_toLinear(b) * f + (1 - f));
         case 'shade':
-          // A darker version: [f] of the colour mixed with the rest black.
-          r *= f;
-          g *= f;
-          b *= f;
+          // A darker version: [f] of the colour mixed with the rest black,
+          // in linear light.
+          r = _toSrgb(_toLinear(r) * f);
+          g = _toSrgb(_toLinear(g) * f);
+          b = _toSrgb(_toLinear(b) * f);
         case 'inv':
           r = 1 - r;
           g = 1 - g;
@@ -189,6 +195,16 @@ class ThemeColorResolver {
       (g * 255).round().clamp(0, 255),
       (b * 255).round().clamp(0, 255),
     );
+  }
+
+  static double _toLinear(double c) =>
+      c <= 0.04045 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+
+  static double _toSrgb(double c) {
+    final v = c.clamp(0.0, 1.0);
+    return v <= 0.0031308
+        ? v * 12.92
+        : 1.055 * math.pow(v, 1 / 2.4).toDouble() - 0.055;
   }
 
   /// Hue in degrees, saturation and lightness in `0..1`.
