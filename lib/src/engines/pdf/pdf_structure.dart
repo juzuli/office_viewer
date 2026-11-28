@@ -1,12 +1,12 @@
 import 'dart:typed_data';
+import 'dart:ui' show Size;
 
 import '../../api/cancellation.dart';
 import '../../api/handle.dart';
 import '../../api/links.dart';
-import '../../api/outline.dart';
-import '../../api/parts.dart';
-import '../../api/text.dart';
 import '../../api/open_options.dart';
+import '../../api/outline.dart';
+import '../../api/text.dart';
 import '../../source.dart';
 
 /// The seam between the OS render backend and the pure-Dart PDF layer.
@@ -15,10 +15,9 @@ import '../../source.dart';
 /// else a PDF holds (page labels, outline, link annotations, named
 /// destinations, text, and the password machinery needed where the OS
 /// renderer cannot unlock a file itself) belongs to a [PdfStructureProvider].
-/// The engine ships without one ([PdfStructureProvider.none]), which makes
-/// every PDF *render-only*: tiles work, and the handle's capabilities exclude
-/// `text`, `links` and `outline`. The Dart layer (`lib/src/engines/pdf/dartpdf/`)
-/// plugs in by passing a provider to `PdfEngine`.
+/// [PdfStructureProvider.none] makes every PDF *render-only*: tiles work, and
+/// the handle's capabilities exclude `text`, `links` and `outline`. The
+/// engine's default is the Dart layer (`DartPdfStructureProvider`).
 ///
 /// Extend this class (do not implement it) so members added later get
 /// defaults.
@@ -28,57 +27,55 @@ abstract class PdfStructureProvider {
   /// A provider with no structure layer: PDFs open render-only.
   static const PdfStructureProvider none = _NoStructure();
 
-  /// Android (and any backend without `supportsNativePassword`): turns a
-  /// password-protected document into a plain PDF the OS renderer can open,
-  /// by decrypting every object and rewriting the file without `/Encrypt`.
+  /// Starts parsing a document the engine is about to open, concurrently with
+  /// the native open. Returns null when this provider has no structure layer.
   ///
-  /// Called when the backend reports that the document may need a password.
-  /// [password] is what the user typed, or `''` on the first attempt (so
-  /// documents whose user password is empty, "owner-only" files, open without
-  /// a prompt). The backend's probe can be a false positive: for a file that
-  /// is not encrypted, return the original bytes. Return the plain PDF bytes (the engine hands
-  /// them to the backend, which keeps them in a private temp file that is
-  /// deleted when the document closes), or null when this provider cannot
-  /// unlock the file.
-  ///
-  /// Throws `IncorrectPasswordError` when [password] does not unlock the
-  /// document (for `''` the engine turns it into `PasswordRequiredError`), and `EncryptionUnsupportedError` for security handlers it does
-  /// not implement. Read the source with `readSourceBytes` from
-  /// `engine_support.dart`.
-  Future<Uint8List?> decryptToPlainPdf(
-    DocumentSource source,
-    String password, {
-    CancellationToken cancel = CancellationToken.none,
-  }) async => null;
-
-  /// Parses the structure of a document the backend has already opened.
-  ///
-  /// [nativeParts] are the backend's pages (sizes in points, rotated): the
-  /// native page count is authoritative for rendering, so a provider whose
-  /// page tree disagrees must disable features for the unmatched pages.
-  /// [password] is the password the document was opened with, if any;
-  /// [plainBytes] is set when the file was decrypted and rewritten (the
-  /// provider must then read those bytes, not the encrypted source).
-  ///
-  /// Return null to stay render-only (for instance when the xref cannot be
-  /// repaired). A thrown non-cancellation error is logged and also means
-  /// render-only: structure must never stop a document from rendering.
-  Future<PdfStructure?> open(
-    DocumentSource source,
-    List<PartInfo> nativeParts, {
+  /// Exactly one of [bytes] and [path] is set (the engine's input, the same
+  /// the backend gets); [source] is the original for providers that need to
+  /// read it themselves. [password] is what the user typed, if anything.
+  PdfStructureSession? start(
+    DocumentSource source, {
+    Uint8List? bytes,
+    String? path,
     String? password,
-    Uint8List? plainBytes,
     OpenOptions options = const OpenOptions(),
-  }) async => null;
+  }) => null;
 }
 
 final class _NoStructure extends PdfStructureProvider {
   const _NoStructure();
 }
 
+/// One parse in progress. The engine reads [looksEncrypted] to decide when
+/// the native open may start, awaits [structure], and either hands the
+/// structure to the document handle (which then owns it) or calls
+/// [discard].
+abstract class PdfStructureSession {
+  const PdfStructureSession();
+
+  /// Completes (early, before the parse ends) with whether the file looks
+  /// encrypted. False lets the native open start at once; the parse stays
+  /// the authority. Never completes with an error.
+  Future<bool> get looksEncrypted;
+
+  /// The parsed structure.
+  ///
+  /// Completes with an error for what must stop the open: a
+  /// `PasswordRequiredError`, `IncorrectPasswordError` or
+  /// `EncryptionUnsupportedError`; a cancelled open throws
+  /// `OperationCancelledException`. Any other error means the structure is
+  /// unavailable: the document opens render-only.
+  Future<PdfStructure> get structure;
+
+  /// Stops the parse and releases what it holds. For a session whose
+  /// structure was not handed to a handle. Idempotent.
+  Future<void> discard();
+}
+
 /// The parsed structure of one open PDF, owned by its handle.
 ///
-/// Every method has the contract of the handle method of the same name.
+/// Every `load*` method has the contract of the handle method of the same
+/// name.
 abstract class PdfStructure {
   const PdfStructure();
 
@@ -86,10 +83,27 @@ abstract class PdfStructure {
   /// `outline`.
   Set<OfficeCapability> get capabilities => const {};
 
-  /// Adds what only the PDF knows (page labels, exact fractional sizes, ...)
-  /// to the native pages. Must return the same number of parts in the same
-  /// order.
-  List<PartInfo> refineParts(List<PartInfo> nativeParts) => nativeParts;
+  /// Pages of the PDF's own page tree.
+  int get pageCount => 0;
+
+  /// The size of each page in part points (after `/Rotate`), for the
+  /// cross-check against the backend's pages.
+  List<Size> get pageSizes => const [];
+
+  /// The page label of each page (`"iv"`, `"A-3"`), or the 1-based number.
+  List<String> get labels => const [];
+
+  /// Whether the file is encrypted.
+  bool get isEncrypted => false;
+
+  /// False when the file's permissions forbid copying text.
+  bool get canCopyText => true;
+
+  /// The document rewritten without encryption, for backends that cannot
+  /// unlock a file themselves. Throws a typed error if the rewrite fails.
+  Future<Uint8List> decryptedBytes({
+    CancellationToken cancel = CancellationToken.none,
+  }) => throw UnsupportedError('This structure cannot rewrite the document.');
 
   Future<PartText?> loadText(int part, {CancellationToken? cancel}) async =>
       null;

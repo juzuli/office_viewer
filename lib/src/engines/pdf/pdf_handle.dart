@@ -43,9 +43,11 @@ class PdfDocumentHandle extends OfficeDocumentHandle {
     required List<PartInfo> parts,
     required int maxConcurrentRenders,
     PdfStructure? structure,
+    List<bool>? structurePages,
   }) : _backend = backend,
        _docId = docId,
        _structure = structure,
+       _structurePages = structurePages,
        _maxConcurrentRenders = maxConcurrentRenders,
        parts = List.unmodifiable(parts),
        _scheduler = RenderScheduler(maxConcurrent: maxConcurrentRenders);
@@ -53,6 +55,10 @@ class PdfDocumentHandle extends OfficeDocumentHandle {
   final PdfRenderBackend _backend;
   final int _docId;
   final PdfStructure? _structure;
+
+  /// Per page: whether the Dart structure matches the renderer's page (same
+  /// index and size). Null: every page matches (or there is no structure).
+  final List<bool>? _structurePages;
   final int _maxConcurrentRenders;
   final RenderScheduler _scheduler;
 
@@ -74,6 +80,28 @@ class PdfDocumentHandle extends OfficeDocumentHandle {
 
   @override
   int get maxConcurrentRenders => _maxConcurrentRenders;
+
+  /// False when the PDF's permission bits forbid copying text. Text is still
+  /// extracted (search and highlighting work); the copy action of the viewer
+  /// must honour this flag. True for documents without restrictions and for
+  /// render-only documents (there is no text to copy then).
+  bool get canCopyText => _structure?.canCopyText ?? true;
+
+  /// Whether the Dart layer provides `text`, `links` and `outline` for this
+  /// document. False means render-only (the Dart parse failed or is absent).
+  bool get hasStructure => _structure != null;
+
+  bool _matches(int part) {
+    final pages = _structurePages;
+    if (pages == null) return part >= 0;
+    return part >= 0 && part < pages.length && pages[part];
+  }
+
+  /// Drops targets that point at pages the renderer does not have.
+  LinkTarget? _checkedTarget(LinkTarget? t) {
+    if (t is PartTarget && (t.part < 0 || t.part >= parts.length)) return null;
+    return t;
+  }
 
   @override
   bool get isClosed => _closed;
@@ -189,29 +217,45 @@ class PdfDocumentHandle extends OfficeDocumentHandle {
   @override
   Future<PartText?> loadText(int part, {CancellationToken? cancel}) async {
     final s = _structure;
-    if (s == null || _closed) return null;
+    if (s == null || _closed || !_matches(part)) return null;
     return s.loadText(part, cancel: cancel);
   }
 
   @override
   Future<List<PartLink>> loadLinks(int part) async {
     final s = _structure;
-    if (s == null || _closed) return const [];
-    return s.loadLinks(part);
+    if (s == null || _closed || !_matches(part)) return const [];
+    final links = await s.loadLinks(part);
+    return [
+      for (final l in links)
+        if (_checkedTarget(l.target) != null) l,
+    ];
   }
 
   @override
   Future<List<OutlineNode>> loadOutline() async {
     final s = _structure;
     if (s == null || _closed) return const [];
-    return s.loadOutline();
+    return _checkedOutline(await s.loadOutline());
+  }
+
+  List<OutlineNode> _checkedOutline(List<OutlineNode> nodes) {
+    return [
+      for (final n in nodes)
+        OutlineNode(
+          title: n.title,
+          target: _checkedTarget(n.target),
+          children: _checkedOutline(n.children),
+        ),
+    ];
   }
 
   @override
   Future<PartTarget?> resolveNamedTarget(String name) async {
     final s = _structure;
     if (s == null || _closed) return null;
-    return s.resolveNamedTarget(name);
+    final t = await s.resolveNamedTarget(name);
+    return _checkedTarget(t) as PartTarget?;
   }
 
   @override
