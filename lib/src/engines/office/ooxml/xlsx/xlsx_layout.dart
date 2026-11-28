@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'cell_ref.dart';
 import 'xlsx_models.dart';
 import 'xlsx_parser.dart';
@@ -41,19 +43,62 @@ class XlsxLayout {
     var range = populated ?? sheet.usedRange;
     final defaultColPt = excelColWidthToPoints(XlsxParser.defaultColWidth);
     const defaultRowPt = XlsxParser.defaultRowHeightPt;
+    void growAnchor(XlsxAnchor an) {
+      if (an.absolute) {
+        final c = (an.colOffPt + an.widthPt) / defaultColPt;
+        final r = (an.rowOffPt + an.heightPt) / defaultRowPt;
+        range = CellRange.grow(range, 0, 0);
+        range = CellRange.grow(
+          range,
+          c.ceil().clamp(1, 64) - 1,
+          r.ceil().clamp(1, 128) - 1,
+        );
+        return;
+      }
+      range = CellRange.grow(range, an.fromCol, an.fromRow);
+      final toCol = an.toCol, toRow = an.toRow;
+      if (toCol != null && toRow != null) {
+        range = CellRange.grow(
+          range,
+          math.min(toCol, an.fromCol + 63),
+          math.min(toRow, an.fromRow + 127),
+        );
+      } else {
+        final cols = ((an.colOffPt + an.widthPt) / defaultColPt).ceil().clamp(
+          1,
+          64,
+        );
+        final rows = ((an.rowOffPt + an.heightPt) / defaultRowPt).ceil().clamp(
+          1,
+          128,
+        );
+        range = CellRange.grow(
+          range,
+          an.fromCol + cols - 1,
+          an.fromRow + rows - 1,
+        );
+      }
+    }
+
     for (final chart in sheet.charts) {
-      final colsSpanned = ((chart.colOffPt + chart.widthPt) / defaultColPt)
-          .ceil()
-          .clamp(1, 64);
-      final rowsSpanned = ((chart.rowOffPt + chart.heightPt) / defaultRowPt)
-          .ceil()
-          .clamp(1, 128);
-      range = CellRange.grow(range, chart.fromCol, chart.fromRow);
-      range = CellRange.grow(
-        range,
-        chart.fromCol + colsSpanned - 1,
-        chart.fromRow + rowsSpanned - 1,
+      growAnchor(
+        XlsxAnchor(
+          fromCol: chart.fromCol,
+          fromRow: chart.fromRow,
+          colOffPt: chart.colOffPt,
+          rowOffPt: chart.rowOffPt,
+          toCol: chart.toCol,
+          toRow: chart.toRow,
+          widthPt: chart.widthPt,
+          heightPt: chart.heightPt,
+        ),
       );
+    }
+    for (final p in sheet.pictures) {
+      growAnchor(p.anchor);
+    }
+    for (final sh in sheet.shapes) {
+      growAnchor(sh.anchor);
     }
     // Floor to a compact empty grid (Excel-like), then keep one spare margin.
     range = CellRange.grow(

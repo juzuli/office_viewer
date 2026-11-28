@@ -26,10 +26,13 @@ class _CellPara {
 /// [paragraphCacheCells] cells). Text overflows into empty neighbours.
 class XlsxTilePainter {
   XlsxTilePainter(this.index, this.fonts, {this.paragraphCacheCells = 5000}) {
-    if (index.charts.isNotEmpty) {
+    if (index.charts.isNotEmpty || index.drawingOps.isNotEmpty) {
       _chartList = DisplayList(
         size: index.size,
-        ops: [for (final c in index.charts) ChartOp(c.model, c.bounds)],
+        ops: [
+          ...index.drawingOps,
+          for (final c in index.charts) ChartOp(c.model, c.bounds),
+        ],
       );
       chartPart = PreparedPart(_chartList!, fonts);
     }

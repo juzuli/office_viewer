@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Color, Rect, Size;
+import 'dart:ui' show Color, Rect, Size, TextAlign;
 
 import '../../../../viewer_limits.dart' show clampSheetExtent;
 import '../../fonts/font_families.dart';
+import '../../model/display_list.dart';
+import '../../model/path_data.dart';
+import '../../model/text_block.dart';
 import '../drawing/charts/chart_model.dart';
 import '../theme/theme.dart';
 import 'number_format.dart';
@@ -246,6 +249,7 @@ class XlsxSheetIndex {
     this.cfBars = const {},
     this.cfIcons = const {},
     this.cfHidden = const {},
+    this.drawingOps = const [],
   });
 
   final int index;
@@ -291,6 +295,10 @@ class XlsxSheetIndex {
   final Map<int, CfBar> cfBars;
   final Map<int, CfIcon> cfIcons;
   final Set<int> cfHidden;
+
+  /// Pictures and text shapes as display ops in sheet points, painted under
+  /// the charts.
+  final List<DisplayOp> drawingOps;
 
   /// Rows / columns frozen at the top / left (0 = none).
   final int frozenRows;
@@ -560,12 +568,83 @@ class XlsxSheetIndex {
       final themeXml = wb.themeXml;
       final theme = themeXml == null ? null : ThemeColorScheme.parse(themeXml);
       for (final c in sheet.charts) {
-        final x = idx.colLeft(c.fromCol) + c.colOffPt;
-        final y = idx.rowTop(c.fromRow) + c.rowOffPt;
+        final anchor = XlsxAnchor(
+          fromCol: c.fromCol,
+          fromRow: c.fromRow,
+          colOffPt: c.colOffPt,
+          rowOffPt: c.rowOffPt,
+          toCol: c.toCol,
+          toRow: c.toRow,
+          toColOffPt: c.toColOffPt,
+          toRowOffPt: c.toRowOffPt,
+          widthPt: c.widthPt,
+          heightPt: c.heightPt,
+        );
         charts.add(
           SheetChart(
-            Rect.fromLTWH(x, y, c.widthPt, c.heightPt),
+            idx._anchorRect(anchor),
             ChartModel.parse(c.chartXml, rangeResolver: resolver, theme: theme),
+          ),
+        );
+      }
+    }
+
+    // Pictures and text shapes.
+    final drawingOps = <DisplayOp>[];
+    for (final p in sheet.pictures) {
+      final r = idx._anchorRect(p.anchor);
+      if (r.width <= 0 || r.height <= 0) continue;
+      final crop = p.crop;
+      drawingOps.add(
+        ImageOp(
+          image: ImageRef(p.imagePath),
+          dst: r,
+          srcCrop: crop == null
+              ? null
+              : Rect.fromLTRB(crop.$1, crop.$2, 1 - crop.$3, 1 - crop.$4),
+        ),
+      );
+    }
+    for (final sh in sheet.shapes) {
+      final r = idx._anchorRect(sh.anchor);
+      if (r.width <= 0 || r.height <= 0) continue;
+      final path = switch (sh.geometry) {
+        'ellipse' => PathData.oval(r),
+        'roundRect' => PathData.roundRect(r, math.min(r.width, r.height) / 6),
+        _ => PathData.rect(r),
+      };
+      if (sh.fill != null || sh.line != null) {
+        drawingOps.add(
+          PathOp.of(
+            path,
+            PaintSpec(
+              fill: sh.fill,
+              stroke: sh.line,
+              strokeWidth: sh.lineWidthPt,
+            ),
+          ),
+        );
+      }
+      if (sh.text.isNotEmpty) {
+        drawingOps.add(
+          TextOp(
+            TextBlock.simple(
+              sh.text,
+              sizePt: sh.fontSizePt,
+              bold: sh.bold,
+              color: sh.textColor ?? const Color(0xFF000000),
+              align: switch (sh.align) {
+                'ctr' => TextAlign.center,
+                'r' => TextAlign.right,
+                _ => TextAlign.left,
+              },
+              vAlign: switch (sh.vAlign) {
+                'ctr' => TextVAlign.middle,
+                'b' => TextVAlign.bottom,
+                _ => TextVAlign.top,
+              },
+            ),
+            r.deflate(3),
           ),
         );
       }
@@ -600,7 +679,33 @@ class XlsxSheetIndex {
       cfBars: cfBars,
       cfIcons: cfIcons,
       cfHidden: cfHidden,
+      drawingOps: drawingOps,
     );
+  }
+
+  /// The rectangle of an [anchor] in sheet points, from the real column
+  /// widths and row heights.
+  Rect _anchorRect(XlsxAnchor a) {
+    if (a.absolute) {
+      return Rect.fromLTWH(
+        colLeft(0) + a.colOffPt,
+        rowTop(0) + a.rowOffPt,
+        a.widthPt,
+        a.heightPt,
+      );
+    }
+    final x = colLeft(a.fromCol) + a.colOffPt;
+    final y = rowTop(a.fromRow) + a.rowOffPt;
+    final toCol = a.toCol, toRow = a.toRow;
+    if (toCol != null && toRow != null) {
+      return Rect.fromLTRB(
+        x,
+        y,
+        math.max(x, colLeft(toCol) + a.toColOffPt),
+        math.max(y, rowTop(toRow) + a.toRowOffPt),
+      );
+    }
+    return Rect.fromLTWH(x, y, a.widthPt, a.heightPt);
   }
 
   static CellStyleSpec _resolveStyle(XlsxStylesheet styles, int? xfIndex) {

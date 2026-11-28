@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter/foundation.dart';
 
 import 'cell_ref.dart';
@@ -94,7 +96,18 @@ class XlsxFloatingChart {
     required this.widthPt,
     required this.heightPt,
     required this.chartXml,
+    this.toCol,
+    this.toRow,
+    this.toColOffPt = 0,
+    this.toRowOffPt = 0,
   });
+
+  /// `xdr:to` of a two-cell anchor (the size then follows the real column
+  /// widths and row heights); null for one-cell anchors.
+  final int? toCol;
+  final int? toRow;
+  final double toColOffPt;
+  final double toRowOffPt;
 
   /// 0-based anchor column / row (`xdr:from`).
   final int fromCol;
@@ -104,6 +117,93 @@ class XlsxFloatingChart {
   final double widthPt;
   final double heightPt;
   final String chartXml;
+}
+
+/// Where a floating object sits on a sheet: a two-cell anchor
+/// (`xdr:from`/`xdr:to`), a one-cell anchor (`xdr:from` + size) or an absolute
+/// position. Offsets and sizes are in points.
+@immutable
+class XlsxAnchor {
+  const XlsxAnchor({
+    this.fromCol = 0,
+    this.fromRow = 0,
+    this.colOffPt = 0,
+    this.rowOffPt = 0,
+    this.toCol,
+    this.toRow,
+    this.toColOffPt = 0,
+    this.toRowOffPt = 0,
+    this.widthPt = 0,
+    this.heightPt = 0,
+    this.absolute = false,
+  });
+
+  final int fromCol;
+  final int fromRow;
+  final double colOffPt;
+  final double rowOffPt;
+  final int? toCol;
+  final int? toRow;
+  final double toColOffPt;
+  final double toRowOffPt;
+
+  /// Size of one-cell and absolute anchors.
+  final double widthPt;
+  final double heightPt;
+
+  /// `xdr:absoluteAnchor`: [colOffPt] / [rowOffPt] are the position from the
+  /// sheet's top-left corner.
+  final bool absolute;
+}
+
+/// A picture (`xdr:pic`) on a worksheet.
+@immutable
+class XlsxPicture {
+  const XlsxPicture({required this.anchor, required this.imagePath, this.crop});
+
+  final XlsxAnchor anchor;
+
+  /// The image part inside the package.
+  final String imagePath;
+
+  /// `a:srcRect` as fractions of the image (left, top, right, bottom).
+  final (double, double, double, double)? crop;
+}
+
+/// A shape with optional text (`xdr:sp`) on a worksheet.
+@immutable
+class XlsxDrawnShape {
+  const XlsxDrawnShape({
+    required this.anchor,
+    this.geometry = 'rect',
+    this.fill,
+    this.line,
+    this.lineWidthPt = 1,
+    this.text = '',
+    this.textColor,
+    this.fontSizePt = 11,
+    this.bold = false,
+    this.align = 'l',
+    this.vAlign = 't',
+  });
+
+  final XlsxAnchor anchor;
+
+  /// `rect`, `roundRect` or `ellipse`; other presets draw as `rect`.
+  final String geometry;
+  final Color? fill;
+  final Color? line;
+  final double lineWidthPt;
+  final String text;
+  final Color? textColor;
+  final double fontSizePt;
+  final bool bold;
+
+  /// `l`, `ctr` or `r`.
+  final String align;
+
+  /// `t`, `ctr` or `b`.
+  final String vAlign;
 }
 
 @immutable
@@ -125,6 +225,8 @@ class XlsxSheet {
     this.frozenCols = 0,
     this.hidden = false,
     this.conditionalFormats = const [],
+    this.pictures = const [],
+    this.shapes = const [],
   });
 
   final int index;
@@ -155,6 +257,10 @@ class XlsxSheet {
 
   /// `conditionalFormatting` blocks (XLSX only).
   final List<XlsxCondFormat> conditionalFormats;
+
+  /// Pictures and text shapes of the sheet's drawing.
+  final List<XlsxPicture> pictures;
+  final List<XlsxDrawnShape> shapes;
 
   String cellKey(int col, int row) => '${CellRef.colToLetters(col)}${row + 1}';
 }
