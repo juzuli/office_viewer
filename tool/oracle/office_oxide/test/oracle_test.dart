@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:office_oxide_oracle/office_oxide_oracle.dart';
 import 'package:test/test.dart';
 
@@ -136,5 +137,60 @@ void main() {
       expect(cells['D7'], containsPair('value', '13'));
       expect(cells['A6'], containsPair('kind', 'str'));
     }, skip: skipNoNative);
+  });
+
+  group('dumpDocx', () {
+    for (final (fixture, expected) in [
+      ('sample.doc', 'sample.doc.json'),
+      ('synthetic/rich_textutil.doc', 'synthetic_rich_textutil.doc.json'),
+    ]) {
+      test('$fixture reproduces the committed expected JSON', () async {
+        final bytes = await File('${fixtures.path}/$fixture').readAsBytes();
+        final docx = await LegacyConverter().convert(bytes, LegacyFormat.doc);
+        final json = const JsonEncoder.withIndent('  ').convert(dumpDocx(docx));
+        final committed = await File('${fixtures.path}/expected/$expected')
+            .readAsString();
+        expect('$json\n', committed);
+      }, skip: skipNoNative);
+    }
+
+    test('dumps paragraphs, tables, title and page sizes', () {
+      final archive = Archive()
+        ..addFile(
+          ArchiveFile.string(
+            'word/document.xml',
+            '<w:document xmlns:w="w"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
+                '<w:r><w:t>Hi</w:t><w:tab/><w:t>there</w:t></w:r></w:p>'
+                '<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'
+                '<w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>'
+                '<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>'
+                '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>'
+                '</w:body></w:document>',
+          ),
+        )
+        ..addFile(
+          ArchiveFile.string(
+            'docProps/core.xml',
+            '<cp:coreProperties xmlns:cp="c" xmlns:dc="d">'
+                '<dc:title>T</dc:title></cp:coreProperties>',
+          ),
+        );
+      final dump = dumpDocx(Uint8List.fromList(ZipEncoder().encode(archive)));
+      expect(dump['title'], 'T');
+      final blocks = (dump['blocks']! as List).cast<Map<String, Object?>>();
+      expect(blocks[0], {
+        'kind': 'p',
+        'style': 'Heading1',
+        'text': 'Hi\tthere',
+      });
+      final row = ((blocks[1]['rows']! as List).first as List)
+          .cast<Map<String, Object?>>();
+      expect(row[0], {'text': 'a', 'span': 2, 'vMerge': ''});
+      expect(row[1]['vMerge'], 'continue');
+      expect(dump['sections'], [
+        {'width': 12240, 'height': 15840},
+      ]);
+    });
   });
 }

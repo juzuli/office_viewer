@@ -1,0 +1,21 @@
+{
+  "title": null,
+  "blocks": [
+    {
+      "kind": "p",
+      "style": "",
+      "text": "Section one, portrait."
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "More text in the first section."
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "Section two, landscape."
+    }
+  ],
+  "sections": []
+}
