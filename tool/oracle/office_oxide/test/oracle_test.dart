@@ -1,6 +1,7 @@
 // Oracle tests. The conversion tests need the Office Oxide native library
 // (the committed macOS arm64 prebuild, or OFFICE_OXIDE_LIB) and are skipped
 // elsewhere. Run on macOS:   dart test
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -103,5 +104,37 @@ void main() {
         expect(out.sublist(0, 2), [0x50, 0x4B]);
       }, skip: skipNoNative);
     }
+  });
+
+  group('dumpXlsx', () {
+    for (final (fixture, expected) in [
+      ('sample.xls', 'sample.xls.json'),
+      ('synthetic/basic.xls', 'synthetic_basic.xls.json'),
+      ('synthetic/large_sst.xls', 'synthetic_large_sst.xls.json'),
+    ]) {
+      test('$fixture reproduces the committed expected JSON', () async {
+        final bytes = await File('${fixtures.path}/$fixture').readAsBytes();
+        final xlsx = await LegacyConverter().convert(bytes, LegacyFormat.xls);
+        final json = const JsonEncoder.withIndent('  ').convert(dumpXlsx(xlsx));
+        final committed = await File('${fixtures.path}/expected/$expected')
+            .readAsString();
+        expect('$json\n', committed);
+      }, skip: skipNoNative);
+    }
+
+    test('sample.xls dump has the three sheets and typed cells', () async {
+      final bytes = await File('${fixtures.path}/sample.xls').readAsBytes();
+      final xlsx = await LegacyConverter().convert(bytes, LegacyFormat.xls);
+      final dump = dumpXlsx(xlsx);
+      final sheets = (dump['sheets']! as List).cast<Map<String, Object?>>();
+      expect(sheets.map((s) => s['name']), [
+        'First Sheet',
+        'Sheet Number 2',
+        'Sheet3',
+      ]);
+      final cells = (sheets[1]['cells']! as Map).cast<String, Object?>();
+      expect(cells['D7'], containsPair('value', '13'));
+      expect(cells['A6'], containsPair('kind', 'str'));
+    }, skip: skipNoNative);
   });
 }

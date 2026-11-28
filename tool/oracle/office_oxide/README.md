@@ -10,6 +10,8 @@ compare the resulting OOXML structure with what the Dart reader produces.
 cd tool/oracle/office_oxide
 dart pub get
 dart run bin/convert.dart ../../../test/fixtures/legacy/sample.doc /tmp/sample.docx
+dart run bin/dump_xls.dart ../../../test/fixtures/legacy/sample.xls   # XLS -> XLSX -> JSON
+./regenerate_xls_expected.sh   # refresh test/fixtures/legacy/expected/*.json
 dart test            # conversion tests run on macOS arm64, skip elsewhere
 dart analyze
 ```
@@ -18,3 +20,13 @@ The native library is the committed macOS arm64 prebuild
 (`native/macos/arm64/lib/liboffice_oxide.dylib`); set `OFFICE_OXIDE_LIB` to use
 another build. Fixtures live in `test/fixtures/legacy/` at the repo root.
 Licenses and provenance: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+## XLS parity dumps
+
+`bin/dump_xls.dart` converts an `.xls` with Office Oxide and dumps what the
+pure-Dart XLS reader is compared against: sheet names, typed cell values (with
+number format ids/codes) and merged ranges, as JSON (see `lib/src/xlsx_dump.dart`
+for the schema). The committed outputs live in
+`test/fixtures/legacy/expected/` and are checked by
+`test/engines/office/legacy/xls_oracle_parity_test.dart` in the root package,
+which needs no native library.

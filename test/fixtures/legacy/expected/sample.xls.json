@@ -1,0 +1,100 @@
+{
+  "date1904": false,
+  "sheets": [
+    {
+      "name": "First Sheet",
+      "state": "visible",
+      "merges": [],
+      "cells": {
+        "A1": {
+          "kind": "str",
+          "value": "Test spreadsheet",
+          "numFmtId": 0
+        },
+        "A2": {
+          "kind": "str",
+          "value": "2nd row",
+          "numFmtId": 0
+        },
+        "B2": {
+          "kind": "str",
+          "value": "2nd row 2nd column",
+          "numFmtId": 0
+        },
+        "A4": {
+          "kind": "str",
+          "value": "This one is red",
+          "numFmtId": 0
+        }
+      }
+    },
+    {
+      "name": "Sheet Number 2",
+      "state": "visible",
+      "merges": [],
+      "cells": {
+        "A1": {
+          "kind": "str",
+          "value": "Start of 2nd sheet",
+          "numFmtId": 0
+        },
+        "A2": {
+          "kind": "str",
+          "value": "Sheet 2 row 2",
+          "numFmtId": 0
+        },
+        "A4": {
+          "kind": "str",
+          "value": "I'm in bold blue, on a yellow background",
+          "numFmtId": 0
+        },
+        "A6": {
+          "kind": "str",
+          "value": "cb=1",
+          "numFmtId": 0
+        },
+        "B6": {
+          "kind": "str",
+          "value": "cb=10",
+          "numFmtId": 0
+        },
+        "C6": {
+          "kind": "str",
+          "value": "cb=2",
+          "numFmtId": 0
+        },
+        "D6": {
+          "kind": "str",
+          "value": "cb=sum",
+          "numFmtId": 0
+        },
+        "A7": {
+          "kind": "num",
+          "value": "1",
+          "numFmtId": 0
+        },
+        "B7": {
+          "kind": "num",
+          "value": "10",
+          "numFmtId": 0
+        },
+        "C7": {
+          "kind": "num",
+          "value": "2",
+          "numFmtId": 0
+        },
+        "D7": {
+          "kind": "num",
+          "value": "13",
+          "numFmtId": 0
+        }
+      }
+    },
+    {
+      "name": "Sheet3",
+      "state": "visible",
+      "merges": [],
+      "cells": {}
+    }
+  ]
+}
