@@ -30,6 +30,7 @@ class OfficeViewerExampleApp extends StatelessWidget {
 }
 
 enum _SampleDoc {
+  features,
   docx,
   docxChart,
   largeSheet,
@@ -52,6 +53,13 @@ class _ViewerPageState extends State<ViewerPage> {
   late final OfficeDocumentController _controller;
   _SampleDoc _doc = _SampleDoc.docx;
   String? _pickedFileName;
+  final GlobalKey<ScaffoldState> _scaffold = GlobalKey<ScaffoldState>();
+  bool _searchOpen = false;
+  bool _thumbsOpen = false;
+
+  // One view per controller: a key keeps the view (and its state) alive when
+  // the layout around it changes (the thumbnails panel opening and closing).
+  final GlobalKey _viewKey = GlobalKey(debugLabel: 'document view');
 
   @override
   void initState() {
@@ -69,6 +77,7 @@ class _ViewerPageState extends State<ViewerPage> {
   }
 
   String _fileNameFor(_SampleDoc doc) => switch (doc) {
+    _SampleDoc.features => 'sample_features.docx',
     _SampleDoc.docx => 'sample.docx',
     _SampleDoc.docxChart => 'sample_chart.docx',
     _SampleDoc.largeSheet => 'large_sheet.xlsx',
@@ -81,6 +90,7 @@ class _ViewerPageState extends State<ViewerPage> {
   };
 
   String _labelFor(_SampleDoc doc) => switch (doc) {
+    _SampleDoc.features => 'Features',
     _SampleDoc.docx => 'Word',
     _SampleDoc.docxChart => 'Word + chart',
     _SampleDoc.largeSheet => 'Excel',
@@ -121,12 +131,56 @@ class _ViewerPageState extends State<ViewerPage> {
     );
   }
 
+  void _toast(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+      );
+  }
+
+  // The viewer never opens addresses itself: it hands the host those with a
+  // safe scheme (http, https, mailto, tel). A real app would call url_launcher
+  // here; the example only says what would open.
+  void _onExternalLink(Uri uri) => _toast('Would open $uri');
+
+  void _onCopied(String text) =>
+      _toast('Copied ${text.length} character${text.length == 1 ? '' : 's'}');
+
+  void _toggleSearch() => setState(() => _searchOpen = !_searchOpen);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      key: _scaffold,
       backgroundColor: LeafpaneColors.surface,
+      drawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text('Contents', style: theme.textTheme.titleMedium),
+              ),
+              Expanded(
+                child: OfficeOutlineView(
+                  controller: _controller,
+                  onSelected: (_) => _scaffold.currentState?.closeDrawer(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Contents',
+          icon: const Icon(Icons.format_list_bulleted),
+          onPressed: () => _scaffold.currentState?.openDrawer(),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -148,6 +202,18 @@ class _ViewerPageState extends State<ViewerPage> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Search',
+            isSelected: _searchOpen,
+            onPressed: _toggleSearch,
+            icon: const Icon(Icons.search),
+          ),
+          IconButton(
+            tooltip: 'Thumbnails',
+            isSelected: _thumbsOpen,
+            onPressed: () => setState(() => _thumbsOpen = !_thumbsOpen),
+            icon: const Icon(Icons.view_sidebar_outlined),
+          ),
           ValueListenableBuilder<OfficeLoadStatus>(
             valueListenable: _controller.statusListenable,
             builder: (context, status, _) => IconButton(
@@ -170,12 +236,65 @@ class _ViewerPageState extends State<ViewerPage> {
             },
             labelFor: _labelFor,
           ),
+          if (_searchOpen)
+            Material(
+              color: LeafpaneColors.surfaceCard,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: OfficeSearchBar(
+                  controller: _controller,
+                  onClose: () => setState(() => _searchOpen = false),
+                ),
+              ),
+            ),
           Expanded(
-            child: OfficeDocumentView(
-              controller: _controller,
-              backgroundColor: LeafpaneColors.canvas,
-              errorBuilder: (context, error, retry) =>
-                  _ErrorCard(error: error, onRetry: retry),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 720;
+                final view = OfficeDocumentView(
+                  key: _viewKey,
+                  controller: _controller,
+                  backgroundColor: LeafpaneColors.canvas,
+                  autofocus: true,
+                  // Ctrl/Cmd+F opens the search bar.
+                  onFindRequested: () => setState(() => _searchOpen = true),
+                  onExternalLink: _onExternalLink,
+                  onCopied: _onCopied,
+                  errorBuilder: (context, error, retry) =>
+                      _ErrorCard(error: error, onRetry: retry),
+                );
+                if (!_thumbsOpen) return view;
+                if (wide) {
+                  return Row(
+                    children: [
+                      SizedBox(
+                        width: 132,
+                        child: ColoredBox(
+                          color: LeafpaneColors.surfaceCard,
+                          child: OfficeThumbnailStrip(controller: _controller),
+                        ),
+                      ),
+                      Expanded(child: view),
+                    ],
+                  );
+                }
+                return Column(
+                  children: [
+                    Expanded(child: view),
+                    SizedBox(
+                      height: 128,
+                      child: ColoredBox(
+                        color: LeafpaneColors.surfaceCard,
+                        child: OfficeThumbnailStrip(
+                          controller: _controller,
+                          axis: Axis.horizontal,
+                          thumbnailWidth: 72,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
