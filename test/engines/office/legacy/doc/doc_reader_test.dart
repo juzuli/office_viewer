@@ -6,6 +6,8 @@ import 'dart:ui' show Color, TextAlign;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/src/engines/office/limits.dart';
+import 'package:office_viewer/src/engines/office/model/style.dart'
+    show VertAlign;
 import 'package:office_viewer/src/engines/office/ooxml/docx/docx_model.dart';
 import 'package:office_viewer/src/errors.dart';
 
@@ -146,7 +148,7 @@ void main() {
       expect(runs[1].style.color, const Color(0xFF123456));
     });
 
-    test('superscript shrinks, caps upper-cases', () {
+    test('superscript is a baseline shift, caps upper-cases', () {
       final w = DocWriter();
       w.main
         ..run('abc', chpx: caps())
@@ -154,7 +156,7 @@ void main() {
         ..endPara();
       final runs = (readDoc(w).document.body.first as DocParagraph).runs;
       expect(runs[0].text, 'ABC');
-      expect(runs[1].style.fontSizePt, lessThan(runs[0].style.fontSizePt));
+      expect(runs[1].style.vertAlign, VertAlign.superscript);
     });
 
     test('toggle 0x81 inverts the style value', () {
@@ -640,12 +642,23 @@ void main() {
       w.main.endPara();
       final doc = readDoc(w).document;
       expect(texts(doc.body), ['A claim1 and another2', 'Endi']);
-      expect(doc.footnotes.map((f) => f.id), ['1', '2', 'i']);
+      expect(doc.footnotes.map((f) => f.id), ['1', '2']);
+      expect(doc.endnotes.map((f) => f.id), ['i']);
       expect(doc.footnotes.map((f) => texts(f.blocks).join()), [
         'Source one.',
         'Source two.',
+      ]);
+      expect(doc.endnotes.map((f) => texts(f.blocks).join()), [
         'Endnote text.',
       ]);
+      // The marks are note references, so the paginator can place the notes.
+      final refs = doc.body
+          .whereType<DocParagraph>()
+          .expand((p) => p.runs)
+          .where((r) => r.footnoteId != null || r.endnoteId != null)
+          .map((r) => r.footnoteId ?? r.endnoteId)
+          .toList();
+      expect(refs, ['1', '2', 'i']);
     });
 
     test('bookmarks: names and ranges, hidden ones flagged', () {

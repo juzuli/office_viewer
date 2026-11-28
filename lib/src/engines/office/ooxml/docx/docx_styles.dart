@@ -24,6 +24,11 @@ class DocxCharStyleProps {
     this.underline,
     this.strike,
     this.color,
+    this.doubleStrike,
+    this.highlight,
+    this.spacingTwip,
+    this.smallCaps,
+    this.vertAlign,
   });
 
   final String? fontFamily;
@@ -36,6 +41,15 @@ class DocxCharStyleProps {
   final bool? underline;
   final bool? strike;
   final Color? color;
+  final bool? doubleStrike;
+
+  /// `w:highlight` or run `w:shd` fill.
+  final Color? highlight;
+
+  /// `w:spacing` (character spacing) in twentieths of a point.
+  final int? spacingTwip;
+  final bool? smallCaps;
+  final VertAlign? vertAlign;
 
   DocxCharStyleProps merge(DocxCharStyleProps other) => DocxCharStyleProps(
     fontFamily: other.fontFamily ?? fontFamily,
@@ -46,6 +60,11 @@ class DocxCharStyleProps {
     underline: other.underline ?? underline,
     strike: other.strike ?? strike,
     color: other.color ?? color,
+    doubleStrike: other.doubleStrike ?? doubleStrike,
+    highlight: other.highlight ?? highlight,
+    spacingTwip: other.spacingTwip ?? spacingTwip,
+    smallCaps: other.smallCaps ?? smallCaps,
+    vertAlign: other.vertAlign ?? vertAlign,
   );
 }
 
@@ -67,6 +86,8 @@ class DocxParaStyleProps {
     this.borderBottomSpacePt,
     this.pStyleForRun,
     this.outlineLevel,
+    this.bidi,
+    this.tabs,
   });
 
   final TextAlign? alignment;
@@ -91,6 +112,13 @@ class DocxParaStyleProps {
   /// name): 0 is a top-level heading. Null: body text.
   final int? outlineLevel;
 
+  /// `w:bidi`: a right-to-left paragraph.
+  final bool? bidi;
+
+  /// Custom tab stops (`w:tabs`), merged down the style chain: a `clear`
+  /// entry removes the inherited stop at that position.
+  final List<DocxTab>? tabs;
+
   DocxParaStyleProps merge(DocxParaStyleProps other) => DocxParaStyleProps(
     alignment: other.alignment ?? alignment,
     spaceBeforeTwip: other.spaceBeforeTwip ?? spaceBeforeTwip,
@@ -111,7 +139,29 @@ class DocxParaStyleProps {
         ? (pStyleForRun?.merge(other.pStyleForRun!) ?? other.pStyleForRun)
         : pStyleForRun,
     outlineLevel: other.outlineLevel ?? outlineLevel,
+    bidi: other.bidi ?? bidi,
+    tabs: other.tabs == null ? tabs : mergeTabs(tabs, other.tabs!),
   );
+}
+
+/// One `w:tab` entry: [clear] removes the stop at [posTwip].
+class DocxTab {
+  const DocxTab(this.posTwip, this.align, this.leader, {this.clear = false});
+
+  final int posTwip;
+  final TabAlign align;
+  final TabLeader leader;
+  final bool clear;
+}
+
+/// Applies [over] (a more specific `w:tabs`) on top of [base].
+List<DocxTab> mergeTabs(List<DocxTab>? base, List<DocxTab> over) {
+  final out = <DocxTab>[...?base];
+  for (final t in over) {
+    out.removeWhere((b) => b.posTwip == t.posTwip);
+    if (!t.clear) out.add(t);
+  }
+  return out;
 }
 
 class DocxStyleDef {
@@ -352,6 +402,15 @@ class DocxStyleSheet {
           ? applyToggleXor(base.strike, overlay.strike, false)
           : base.strike,
       color: overlay.color ?? base.color,
+      doubleStrike: overlay.doubleStrike != null
+          ? applyToggleXor(base.doubleStrike, overlay.doubleStrike, false)
+          : base.doubleStrike,
+      highlight: overlay.highlight ?? base.highlight,
+      spacingTwip: overlay.spacingTwip ?? base.spacingTwip,
+      smallCaps: overlay.smallCaps != null
+          ? applyToggleXor(base.smallCaps, overlay.smallCaps, false)
+          : base.smallCaps,
+      vertAlign: overlay.vertAlign ?? base.vertAlign,
     );
   }
 
@@ -377,11 +436,28 @@ class DocxStyleSheet {
       underline: p.underline ?? false,
       strike: p.strike ?? false,
       color: p.color ?? const Color(0xFF000000),
+      doubleStrike: p.doubleStrike ?? false,
+      highlight: p.highlight,
+      letterSpacingPt: p.spacingTwip == null ? 0 : p.spacingTwip! / 20.0,
+      smallCaps: p.smallCaps ?? false,
+      vertAlign: p.vertAlign ?? VertAlign.baseline,
     );
   }
 
+  /// `w:defaultTabStop` of `settings.xml` (set by the parser), in points.
+  double defaultTabPt = 36;
+
   ComputedParaStyle toParaStyle(DocxParaStyleProps props) {
-    final align = props.alignment ?? TextAlign.left;
+    final rtl = props.bidi ?? false;
+    // In a right-to-left paragraph `left`/`right` mean start/end, and the
+    // default alignment is the start (right) edge.
+    final align = _mirror(props.alignment ?? TextAlign.left, rtl);
+    final indL = props.indentLeftTwip != null
+        ? twipToPt(props.indentLeftTwip!)
+        : 0.0;
+    final indR = props.indentRightTwip != null
+        ? twipToPt(props.indentRightTwip!)
+        : 0.0;
     final rule = props.lineRule ?? 'auto';
     final lineTwip = props.lineSpacingTwip;
     double multiple = 1.15;
@@ -405,12 +481,8 @@ class DocxStyleSheet {
       spaceAfterPt: props.spaceAfterTwip != null
           ? twipToPt(props.spaceAfterTwip!)
           : 0,
-      indentLeftPt: props.indentLeftTwip != null
-          ? twipToPt(props.indentLeftTwip!)
-          : 0,
-      indentRightPt: props.indentRightTwip != null
-          ? twipToPt(props.indentRightTwip!)
-          : 0,
+      indentLeftPt: rtl ? indR : indL,
+      indentRightPt: rtl ? indL : indR,
       indentFirstPt: props.indentFirstTwip != null
           ? twipToPt(props.indentFirstTwip!)
           : 0,
@@ -418,7 +490,22 @@ class DocxStyleSheet {
       borderBottomColor: props.borderBottomColor,
       borderBottomWidthPt: borderSz != null ? borderSz / 8.0 : 0,
       borderBottomSpacePt: props.borderBottomSpacePt ?? 0,
+      tabs: [
+        for (final t in props.tabs ?? const <DocxTab>[])
+          TabStop(twipToPt(t.posTwip), t.align, t.leader),
+      ]..sort((a, b) => a.posPt.compareTo(b.posPt)),
+      defaultTabPt: defaultTabPt,
+      rtl: rtl,
     );
+  }
+
+  TextAlign _mirror(TextAlign a, bool rtl) {
+    if (!rtl) return a;
+    return switch (a) {
+      TextAlign.left => TextAlign.right,
+      TextAlign.right => TextAlign.left,
+      _ => a,
+    };
   }
 }
 
@@ -458,11 +545,12 @@ DocxParaStyleProps _parseParaProps(
       borderBottomSz = docxIntAttr(bottom, 'sz');
       final space = docxIntAttr(bottom, 'space');
       borderBottomSpace = space != null ? space.toDouble() : 0;
-      final attrs = {for (final a in bottom.attributes) a.name.local: a.value};
-      borderBottomColor = resolver.resolveColorElement(attrs, const []);
+      borderBottomColor = docxBorderColor(bottom, resolver);
     }
   }
   return DocxParaStyleProps(
+    bidi: docxToggle(docxChild(pPr, 'bidi')),
+    tabs: _parseTabs(docxChild(pPr, 'tabs')),
     alignment: align,
     spaceBeforeTwip: docxIntAttr(spacing, 'before'),
     spaceAfterTwip: docxIntAttr(spacing, 'after'),
@@ -485,6 +573,99 @@ DocxParaStyleProps _parseParaProps(
     ),
   );
 }
+
+/// The colour of a `w:top` / `w:left` / ... border element: its `w:color`
+/// (hex or `auto`) and theme attributes. (Its `w:val` is the line style.)
+Color docxBorderColor(XmlElement el, ThemeColorResolver resolver) {
+  final attrs = <String, String>{
+    'val': docxAttr(el, 'color') ?? 'auto',
+    for (final k in const ['themeColor', 'themeShade', 'themeTint'])
+      if (docxAttr(el, k) != null) k: docxAttr(el, k)!,
+  };
+  return resolver.resolveColorElement(attrs, const []);
+}
+
+/// `w:tabs` of a paragraph or style, or null when there is none.
+List<DocxTab>? _parseTabs(XmlElement? tabs) {
+  if (tabs == null) return null;
+  final out = <DocxTab>[];
+  for (final t in docxChildren(tabs, 'tab')) {
+    final pos = docxIntAttr(t, 'pos');
+    if (pos == null) continue;
+    final val = docxAttr(t, 'val');
+    final align = switch (val) {
+      'center' => TabAlign.center,
+      'right' || 'end' => TabAlign.right,
+      'decimal' => TabAlign.decimal,
+      _ => TabAlign.left,
+    };
+    final leader = switch (docxAttr(t, 'leader')) {
+      'dot' || 'middleDot' => TabLeader.dot,
+      'hyphen' => TabLeader.hyphen,
+      'underscore' || 'heavy' => TabLeader.underscore,
+      _ => TabLeader.none,
+    };
+    // `bar` tabs draw a vertical line, not a stop.
+    if (val == 'bar') continue;
+    out.add(DocxTab(pos, align, leader, clear: val == 'clear'));
+  }
+  return out;
+}
+
+/// The run properties shared by styles and direct formatting: highlight,
+/// character spacing, small caps, double strike and baseline shift.
+({
+  bool? doubleStrike,
+  Color? highlight,
+  int? spacingTwip,
+  bool? smallCaps,
+  VertAlign? vertAlign,
+})
+parseRunExtras(XmlElement rPr, ThemeColorResolver resolver) {
+  Color? highlight;
+  final hl = docxAttr(docxChild(rPr, 'highlight'), 'val');
+  if (hl != null) highlight = _highlightColors[hl];
+  if (highlight == null && hl == null) {
+    final shd = docxChild(rPr, 'shd');
+    final fill = docxAttr(shd, 'fill');
+    if (fill != null && fill.length == 6 && fill.toLowerCase() != 'auto') {
+      final v = int.tryParse(fill, radix: 16);
+      if (v != null) highlight = Color(0xFF000000 | v);
+    }
+  }
+  final va = docxAttr(docxChild(rPr, 'vertAlign'), 'val');
+  return (
+    doubleStrike: docxToggle(docxChild(rPr, 'dstrike')),
+    highlight: highlight,
+    spacingTwip: docxIntAttr(docxChild(rPr, 'spacing'), 'val'),
+    smallCaps: docxToggle(docxChild(rPr, 'smallCaps')),
+    vertAlign: switch (va) {
+      'superscript' => VertAlign.superscript,
+      'subscript' => VertAlign.subscript,
+      'baseline' => VertAlign.baseline,
+      _ => null,
+    },
+  );
+}
+
+const Map<String, Color> _highlightColors = {
+  'yellow': Color(0xFFFFFF00),
+  'green': Color(0xFF00FF00),
+  'cyan': Color(0xFF00FFFF),
+  'magenta': Color(0xFFFF00FF),
+  'blue': Color(0xFF0000FF),
+  'red': Color(0xFFFF0000),
+  'darkBlue': Color(0xFF000080),
+  'darkCyan': Color(0xFF008080),
+  'darkGreen': Color(0xFF008000),
+  'darkMagenta': Color(0xFF800080),
+  'darkRed': Color(0xFF800000),
+  'darkYellow': Color(0xFF808000),
+  'darkGray': Color(0xFF808080),
+  'lightGray': Color(0xFFC0C0C0),
+  'black': Color(0xFF000000),
+  'white': Color(0xFFFFFFFF),
+};
 
 /// `w:outlineLvl` is 0-8 for headings and 9 for body text.
 int? _outlineLevel(int? v) => v == null || v < 0 || v > 8 ? null : v;
@@ -517,8 +698,7 @@ DocTableBorders _parseTableBorders(
       );
     }
     final sz = docxIntAttr(el, 'sz') ?? 4;
-    final attrs = {for (final a in el.attributes) a.name.local: a.value};
-    final color = resolver.resolveColorElement(attrs, const []);
+    final color = docxBorderColor(el, resolver);
     return DocBorder(
       color: color,
       widthPt: (sz / 8.0).clamp(0.5, 6.0),
@@ -570,6 +750,7 @@ DocxCharStyleProps _parseCharProps(
     final attrs = {for (final a in colorEl.attributes) a.name.local: a.value};
     color = resolver.resolveColorElement(attrs, docxColorChildren(colorEl));
   }
+  final extras = parseRunExtras(rPr, resolver);
   return DocxCharStyleProps(
     fontFamily: family,
     themeFont: themeFont,
@@ -579,5 +760,10 @@ DocxCharStyleProps _parseCharProps(
     underline: docxUnderline(docxChild(rPr, 'u')),
     strike: docxToggle(docxChild(rPr, 'strike')),
     color: color,
+    doubleStrike: extras.doubleStrike,
+    highlight: extras.highlight,
+    spacingTwip: extras.spacingTwip,
+    smallCaps: extras.smallCaps,
+    vertAlign: extras.vertAlign,
   );
 }

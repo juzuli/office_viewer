@@ -28,6 +28,7 @@ class DocxDocument {
     this.headers = const {},
     this.footers = const {},
     this.footnotes = const [],
+    this.endnotes = const [],
     this.warnings = const [],
     this.mediaByRelId = const {},
   });
@@ -40,6 +41,9 @@ class DocxDocument {
   final Map<String, DocHeaderFooter> headers;
   final Map<String, DocHeaderFooter> footers;
   final List<DocFootnote> footnotes;
+
+  /// Endnotes, printed after the last body content.
+  final List<DocFootnote> endnotes;
   final List<String> warnings;
 
   /// Relationship id → image part path (from document part rels). The bytes
@@ -102,18 +106,61 @@ class DocTable extends DocBodyBlock {
     required this.rows,
     this.columnWidthsPt = const [],
     this.borders = const DocTableBorders(),
+    this.alignment = DocTableAlign.left,
+    this.indentPt = 0,
+    this.cellMargins,
+    this.widthPct,
   });
 
   final List<DocTableRow> rows;
   final List<double> columnWidthsPt;
   final DocTableBorders borders;
+
+  /// `w:tblPr/w:jc`: where a table narrower than the text area sits.
+  final DocTableAlign alignment;
+
+  /// `w:tblInd`: left indent of the table edge.
+  final double indentPt;
+
+  /// Default cell margins (`w:tblCellMar`); null = the Word defaults.
+  final DocCellMargins? cellMargins;
+
+  /// `w:tblW w:type="pct"` as a fraction of the text width (1 = 100 %).
+  final double? widthPct;
+}
+
+enum DocTableAlign { left, center, right }
+
+/// Cell padding in points (`w:tcMar` / `w:tblCellMar`); null sides inherit.
+class DocCellMargins {
+  const DocCellMargins({this.left, this.top, this.right, this.bottom});
+
+  final double? left;
+  final double? top;
+  final double? right;
+  final double? bottom;
 }
 
 class DocTableRow {
-  const DocTableRow({required this.cells, this.heightPt});
+  const DocTableRow({
+    required this.cells,
+    this.heightPt,
+    this.heightExact = false,
+    this.isHeader = false,
+    this.cantSplit = false,
+  });
 
   final List<DocTableCell> cells;
   final double? heightPt;
+
+  /// `w:trHeight w:hRule="exact"`: the row is exactly [heightPt] tall.
+  final bool heightExact;
+
+  /// `w:tblHeader`: repeated at the top of every page the table spans.
+  final bool isHeader;
+
+  /// `w:cantSplit`: never broken across pages.
+  final bool cantSplit;
 }
 
 class DocTableCell {
@@ -125,6 +172,7 @@ class DocTableCell {
     this.shading,
     this.borders = const DocCellBorders(),
     this.verticalAlign = DocVerticalAlign.top,
+    this.margins,
   });
 
   final List<DocBodyBlock> blocks;
@@ -134,6 +182,9 @@ class DocTableCell {
   final Color? shading;
   final DocCellBorders borders;
   final DocVerticalAlign verticalAlign;
+
+  /// `w:tcMar`, overriding the table's cell margins.
+  final DocCellMargins? margins;
 }
 
 enum DocVMerge { none, restart, continue_ }
@@ -203,6 +254,12 @@ class DocSection {
     this.footerRelId,
     this.firstHeaderRelId,
     this.firstFooterRelId,
+    this.evenHeaderRelId,
+    this.evenFooterRelId,
+    this.titlePage = false,
+    this.evenAndOdd = false,
+    this.breakType = DocSectionType.nextPage,
+    this.columns = const DocColumns(),
   });
 
   final double pageWidthPt;
@@ -218,9 +275,104 @@ class DocSection {
   final String? firstHeaderRelId;
   final String? firstFooterRelId;
 
+  /// Header and footer of even-numbered pages (used when [evenAndOdd]).
+  final String? evenHeaderRelId;
+  final String? evenFooterRelId;
+
+  /// `w:titlePg`: the section's first page uses the first-page header/footer.
+  final bool titlePage;
+
+  /// `w:evenAndOddHeaders` (document-wide): even pages use the even header.
+  final bool evenAndOdd;
+
+  /// How the section starts (`w:type`).
+  final DocSectionType breakType;
+  final DocColumns columns;
+
+  /// This section with even/odd headers switched on.
+  DocSection withEvenAndOdd() => DocSection.withMargins(
+    pageWidthPt: pageWidthPt,
+    pageHeightPt: pageHeightPt,
+    contentLeftPt: contentLeftPt,
+    contentTopPt: contentTopPt,
+    contentRightPt: contentRightPt,
+    contentBottomPt: contentBottomPt,
+    headerDistancePt: headerDistancePt,
+    footerDistancePt: footerDistancePt,
+    headerRelId: headerRelId,
+    footerRelId: footerRelId,
+    firstHeaderRelId: firstHeaderRelId,
+    firstFooterRelId: firstFooterRelId,
+    evenHeaderRelId: evenHeaderRelId,
+    evenFooterRelId: evenFooterRelId,
+    titlePage: titlePage,
+    evenAndOdd: true,
+    breakType: breakType,
+    columns: columns,
+  );
+
   double get contentWidthPt => pageWidthPt - contentLeftPt - contentRightPt;
 
   double get contentHeightPt => pageHeightPt - contentTopPt - contentBottomPt;
+}
+
+/// `w:sectPr/w:type`: where the section starts.
+enum DocSectionType { nextPage, continuous, evenPage, oddPage }
+
+/// A column of a multi-column section.
+class DocColumn {
+  const DocColumn(this.widthPt, this.spacePt);
+
+  final double widthPt;
+
+  /// Gap after the column.
+  final double spacePt;
+}
+
+/// `w:cols`: equal columns ([count] and [spacingPt]) or explicit [columns].
+class DocColumns {
+  const DocColumns({
+    this.count = 1,
+    this.spacingPt = 36,
+    this.separator = false,
+    this.columns = const [],
+  });
+
+  final int count;
+  final double spacingPt;
+
+  /// A rule between the columns (`w:sep`).
+  final bool separator;
+
+  /// Unequal columns (`w:equalWidth="0"`); empty for equal columns.
+  final List<DocColumn> columns;
+
+  int get effectiveCount => columns.isNotEmpty ? columns.length : count;
+
+  /// Left offsets and widths of the columns inside a text area [width] wide.
+  List<(double, double)> layout(double width) {
+    final n = effectiveCount;
+    if (n <= 1) return [(0, width)];
+    if (columns.isNotEmpty) {
+      var total =
+          columns.fold<double>(0, (a, c) => a + c.widthPt) +
+          columns.take(n - 1).fold<double>(0, (a, c) => a + c.spacePt);
+      final scale = total > width ? width / total : 1.0;
+      var x = 0.0;
+      final out = <(double, double)>[];
+      for (var i = 0; i < n; i++) {
+        final w = columns[i].widthPt * scale;
+        out.add((x, w));
+        x += w + columns[i].spacePt * scale;
+      }
+      total = 0;
+      return out;
+    }
+    final gap = spacingPt;
+    final w = (width - gap * (n - 1)) / n;
+    if (w < 24) return [(0, width)];
+    return [for (var i = 0; i < n; i++) (i * (w + gap), w)];
+  }
 }
 
 class DocHeaderFooter {
@@ -246,6 +398,9 @@ class DocRun {
     this.brKind,
     this.field,
     this.link,
+    this.footnoteId,
+    this.endnoteId,
+    this.textBox,
   });
 
   final String text;
@@ -261,6 +416,14 @@ class DocRun {
   /// Hyperlink target: an external URL, or `#bookmark` for an anchor.
   final String? link;
 
+  /// `w:footnoteReference` / `w:endnoteReference`: the id of the note this
+  /// run marks. The mark text is the note's number, set by the paginator.
+  final String? footnoteId;
+  final String? endnoteId;
+
+  /// A text box (`wps:txbx`) drawn at this point.
+  final DocTextBox? textBox;
+
   DocRun withLink(String? target) => DocRun(
     text: text,
     style: style,
@@ -270,9 +433,15 @@ class DocRun {
     brKind: brKind,
     field: field,
     link: target,
+    footnoteId: footnoteId,
+    endnoteId: endnoteId,
+    textBox: textBox,
   );
 
   bool get hasContent =>
+      textBox != null ||
+      footnoteId != null ||
+      endnoteId != null ||
       text.isNotEmpty ||
       image != null ||
       chart != null ||
@@ -302,11 +471,15 @@ class DocImage {
     this.offsetLeftPt = 0,
     this.offsetTopPt = 0,
     this.behindDoc = false,
+    this.float,
   });
 
   final DocImagePlacement placement;
   final double widthPt;
   final double heightPt;
+
+  /// Where an anchored image sits and how text wraps it.
+  final DocFloat? float;
 
   /// The image part path inside the package, or null when it is missing.
   final String? imagePath;
@@ -326,11 +499,13 @@ class DocChart {
     this.wrap = DocWrapType.none,
     this.offsetLeftPt = 0,
     this.offsetTopPt = 0,
+    this.float,
   });
 
   final DocImagePlacement placement;
   final double widthPt;
   final double heightPt;
+  final DocFloat? float;
 
   /// The chart, parsed once.
   final ChartModel model;
@@ -340,3 +515,72 @@ class DocChart {
 }
 
 enum DocWrapType { none, square, topBottom }
+
+/// What an anchored object's position is measured from.
+enum DocRelFrom { page, margin, column, paragraph }
+
+/// `wp:align` of an anchored object.
+enum DocFloatAlign { none, start, center, end }
+
+/// `wp:anchor`: position, wrap and spacing of a floating object. `wrapTight`
+/// and `wrapThrough` are read as [DocWrapType.square].
+class DocFloat {
+  const DocFloat({
+    this.relH = DocRelFrom.column,
+    this.offsetH = 0,
+    this.alignH = DocFloatAlign.none,
+    this.relV = DocRelFrom.paragraph,
+    this.offsetV = 0,
+    this.alignV = DocFloatAlign.none,
+    this.wrap = DocWrapType.none,
+    this.behindDoc = false,
+    this.distLeft = 9,
+    this.distRight = 9,
+    this.distTop = 0,
+    this.distBottom = 0,
+  });
+
+  final DocRelFrom relH;
+  final double offsetH;
+  final DocFloatAlign alignH;
+  final DocRelFrom relV;
+  final double offsetV;
+  final DocFloatAlign alignV;
+  final DocWrapType wrap;
+  final bool behindDoc;
+  final double distLeft;
+  final double distRight;
+  final double distTop;
+  final double distBottom;
+}
+
+/// A text box: a rectangle (optionally filled and outlined) holding blocks.
+class DocTextBox {
+  const DocTextBox({
+    required this.widthPt,
+    required this.heightPt,
+    required this.blocks,
+    this.float,
+    this.fill,
+    this.lineColor,
+    this.lineWidthPt = 0.75,
+    this.insetLeftPt = 7.2,
+    this.insetTopPt = 3.6,
+    this.insetRightPt = 7.2,
+    this.insetBottomPt = 3.6,
+  });
+
+  final double widthPt;
+  final double heightPt;
+  final List<DocBodyBlock> blocks;
+
+  /// Null for an inline text box.
+  final DocFloat? float;
+  final Color? fill;
+  final Color? lineColor;
+  final double lineWidthPt;
+  final double insetLeftPt;
+  final double insetTopPt;
+  final double insetRightPt;
+  final double insetBottomPt;
+}

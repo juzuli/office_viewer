@@ -366,7 +366,7 @@ void main() {
       ]);
     });
 
-    test('footnotes and objects are not shown and are reported', () {
+    test('footnotes are note references; the body is kept as a note', () {
       final doc = _convert(
         _odt(
           '<office:text><text:p>a<text:note text:note-class="footnote">'
@@ -375,8 +375,10 @@ void main() {
           '</office:text>',
         ),
       );
-      expect(_text(_paras(doc.body).single), 'ab');
-      expect(doc.warnings.join(), contains('Footnotes'));
+      // The mark's text is the citation; the paginator numbers it.
+      expect(_text(_paras(doc.body).single), 'a1b');
+      expect(doc.footnotes, hasLength(1));
+      expect(doc.warnings.join(), isNot(contains('Footnotes')));
     });
 
     test('an empty document still has a paragraph', () {

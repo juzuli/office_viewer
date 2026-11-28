@@ -11,3 +11,9 @@ tags:
     # they are skipped in the default suite. CI runs them on an idle runner:
     #   flutter test --tags perf --run-skipped
     skip: "Wall-clock perf budgets; run with --tags perf --run-skipped"
+  fidelity:
+    # Fidelity scoreboard ratchet (tool/fidelity, docs/fidelity.md): renders the
+    # whole corpus, so it is skipped by default. CI runs it on macOS:
+    #   flutter test --tags fidelity --run-skipped
+    skip: "Fidelity scoreboard; run with --tags fidelity --run-skipped"
+    timeout: 4x

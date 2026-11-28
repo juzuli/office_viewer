@@ -158,7 +158,17 @@ class DisplayListPainter {
         if (spare > 0) top += spare;
     }
     for (final p in laid.paras) {
-      canvas.drawParagraph(p.paragraph, Offset(box.left + p.dx, top + p.dy));
+      final origin = Offset(box.left + p.dx, top + p.dy);
+      canvas.drawParagraph(p.paragraph, origin);
+      for (final o in p.overlays) {
+        final clip = o.clip;
+        if (clip != null) {
+          canvas.save();
+          canvas.clipRect(clip.shift(origin));
+        }
+        canvas.drawParagraph(o.paragraph, origin + o.offset);
+        if (clip != null) canvas.restore();
+      }
       final m = p.marker;
       if (m != null) {
         canvas.drawParagraph(m, Offset(box.left + p.markerDx, top + p.dy));

@@ -75,7 +75,14 @@ class DocxTableLayout {
         total += w;
       }
       if (total > 0) {
-        final scale = widthPt / total;
+        // The grid is what Word laid out: keep it, shrinking only a table
+        // that would overflow the text area, or growing one that asks for a
+        // percentage of it (`w:tblW w:type="pct"`).
+        final pct = table.widthPct;
+        final target = pct != null ? widthPt * pct : widthPt;
+        final scale = (pct != null || total > widthPt + 0.5)
+            ? target / total
+            : 1.0;
         return table.columnWidthsPt.map((w) => w * scale).toList();
       }
       return List<double>.from(table.columnWidthsPt);

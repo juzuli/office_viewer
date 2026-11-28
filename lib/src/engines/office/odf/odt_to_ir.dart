@@ -28,9 +28,9 @@ import 'odf_styles.dart';
 /// page), `PAGE`/`NUMPAGES` fields, text-box frames (their paragraphs follow
 /// the anchor paragraph) and sections / indexes (their bodies).
 ///
-/// Not read: footnotes and endnotes, annotations, floating image wrap, charts
-/// and embedded objects, change tracking marks (both versions' text show),
-/// multiple columns. Each kind is counted in the document's warnings.
+/// Not read: annotations, floating image wrap, charts and embedded objects,
+/// change tracking marks (both versions' text show). Each kind is counted in
+/// the document's warnings.
 class OdtConverter {
   OdtConverter(this.package, {ResourceLimits? limits})
     : limits = limits ?? package.limits;
@@ -55,6 +55,10 @@ class OdtConverter {
   final List<DocSection> _sections = [];
   final Map<String, DocHeaderFooter> _headers = {};
   final Map<String, DocHeaderFooter> _footers = {};
+  final List<DocFootnote> _footnotes = [];
+  final List<DocFootnote> _endnotes = [];
+  var _noteSeq = 0;
+  bool _nextContinuous = false;
   String? _currentMaster;
   bool _pageBreakPending = false;
   var _cells = 0;
@@ -91,6 +95,8 @@ class OdtConverter {
       theme: theme,
       headers: _headers,
       footers: _footers,
+      footnotes: _footnotes,
+      endnotes: _endnotes,
       warnings: List.unmodifiable(_warnings),
     );
   }
@@ -131,7 +137,23 @@ class OdtConverter {
                   e.name.local == 'bibliography'
               ? (oKid(e, 'index-body') ?? e)
               : e;
-          _blocks(styles, body, out, list);
+          final cols = e.name.local == 'section' && identical(out, _body)
+              ? _sectionColumns(styles, e)
+              : null;
+          if (cols == null) {
+            _blocks(styles, body, out, list);
+          } else {
+            // Columns apply to a continuous section of their own.
+            if (_body.isNotEmpty) {
+              _sections.add(_sectionFor(_currentMaster));
+              _body.add(DocSectionBreak(_sections.last));
+            }
+            _nextContinuous = true;
+            _blocks(styles, body, out, list);
+            _sections.add(_sectionFor(_currentMaster, columns: cols));
+            _body.add(DocSectionBreak(_sections.last));
+            _nextContinuous = true;
+          }
         case 'soft-page-break' ||
             'tracked-changes' ||
             'sequence-decls' ||
@@ -225,6 +247,8 @@ class OdtConverter {
         borderBottomColor: para.borderBottomColor,
         borderBottomWidthPt: para.borderBottomWidthPt,
         borderBottomSpacePt: para.borderBottomSpacePt,
+        tabs: para.tabs,
+        rtl: para.rtl,
       );
     }
     final breakBefore = props['break-before'] == 'page' || _pageBreakPending;
@@ -252,12 +276,19 @@ class OdtConverter {
     Map<String, String> p,
     Map<String, String> text,
   ) {
-    TextAlign align = TextAlign.left;
+    final wm = p['writing-mode'];
+    final rtl = wm == 'rl-tb' || wm == 'rl' || wm == 'tb-rl';
+    // `start`/`end` follow the paragraph direction; `left`/`right` do not.
+    TextAlign align = rtl ? TextAlign.right : TextAlign.left;
     switch (p['text-align']) {
       case 'center':
         align = TextAlign.center;
-      case 'end' || 'right':
+      case 'end':
+        align = rtl ? TextAlign.left : TextAlign.right;
+      case 'right':
         align = TextAlign.right;
+      case 'left':
+        align = TextAlign.left;
       case 'justify':
         align = TextAlign.justify;
     }
@@ -287,6 +318,51 @@ class OdtConverter {
       borderBottomColor: border?.color,
       borderBottomWidthPt: border?.widthPt ?? 0,
       borderBottomSpacePt: oLength(p['padding-bottom']) ?? 0,
+      tabs: _tabStops(p['@tabs']),
+      rtl: rtl,
+    );
+  }
+
+  /// Decodes the `@tabs` entry [OdfStyle.readProperties] stores.
+  List<TabStop> _tabStops(String? encoded) {
+    if (encoded == null || encoded.isEmpty) return const [];
+    final out = <TabStop>[];
+    for (final entry in encoded.split(';')) {
+      final f = entry.split(':');
+      final pos = oLength(f[0]);
+      if (pos == null) continue;
+      final align = switch (f.length > 1 ? f[1] : 'left') {
+        'center' => TabAlign.center,
+        'right' => TabAlign.right,
+        _ => TabAlign.left,
+      };
+      final leader = f.length > 2 ? f[2] : '';
+      out.add(
+        TabStop(pos, align, switch (leader) {
+          '.' || 'dotted' => TabLeader.dot,
+          '-' || 'dash' || 'long-dash' || 'dot-dash' => TabLeader.hyphen,
+          '_' || 'solid' => TabLeader.underscore,
+          _ => TabLeader.none,
+        }),
+      );
+    }
+    out.sort((a, b) => a.posPt.compareTo(b.posPt));
+    return out;
+  }
+
+  /// The columns a `text:section` asks for, or null for one column.
+  DocColumns? _sectionColumns(OdfStyles styles, XmlElement section) {
+    final enc = styles
+        .find('section', oAttr(section, 'style-name'))
+        ?.section['@columns'];
+    if (enc == null) return null;
+    final f = enc.split(':');
+    final n = int.tryParse(f[0]) ?? 1;
+    if (n < 2) return null;
+    return DocColumns(
+      count: n,
+      spacingPt: (f.length > 1 ? oLength(f[1]) : null) ?? 18,
+      separator: f.length > 2 && f[2] == '1',
     );
   }
 
@@ -330,7 +406,39 @@ class OdtConverter {
     final underline = ul == null ? base.underline : ul != 'none';
     final st = t['text-line-through-style'];
     final strike = st == null ? base.strike : st != 'none';
+    final dstrike = t['text-line-through-type'] == 'double'
+        ? (st != null && st != 'none')
+        : base.doubleStrike;
     final color = oColor(t['color']) ?? base.color;
+    // `fo:background-color` on a text style is a highlight.
+    final bg = t['background-color'];
+    final highlight = bg == null
+        ? base.highlight
+        : (bg == 'transparent' ? null : oColor(bg));
+    final spacing = t['letter-spacing'];
+    final spacingPt = spacing == null
+        ? base.letterSpacingPt
+        : (spacing == 'normal' ? 0.0 : (oLength(spacing) ?? 0.0));
+    final variant = t['font-variant'];
+    final smallCaps = variant == null
+        ? base.smallCaps
+        : variant == 'small-caps';
+    // `style:text-position`: "super 58%", "sub", "33% 58%", "-33%".
+    var vert = base.vertAlign;
+    final pos = t['text-position'];
+    if (pos != null) {
+      final head = pos.trim().split(RegExp(r'\s+')).first;
+      if (head == 'super') {
+        vert = VertAlign.superscript;
+      } else if (head == 'sub') {
+        vert = VertAlign.subscript;
+      } else {
+        final pct = double.tryParse(head.replaceAll('%', ''));
+        vert = pct == null || pct == 0
+            ? VertAlign.baseline
+            : (pct > 0 ? VertAlign.superscript : VertAlign.subscript);
+      }
+    }
     return ComputedRunStyle(
       fontFamily: reg.fontFamily(t) ?? base.fontFamily,
       fontSizePt: size,
@@ -338,7 +446,12 @@ class OdtConverter {
       italic: italic,
       underline: underline,
       strike: strike,
+      doubleStrike: dstrike,
       color: color,
+      highlight: highlight,
+      letterSpacingPt: spacingPt,
+      smallCaps: smallCaps,
+      vertAlign: vert,
     );
   }
 
@@ -539,6 +652,7 @@ class OdtConverter {
     columns(table);
     final rows = <DocTableRow>[];
     final pending = <_Pending?>[];
+    var inHeader = false;
     void rowGroup(XmlElement e) {
       for (final r in oKids(e)) {
         switch (r.name.local) {
@@ -546,14 +660,23 @@ class OdtConverter {
             final rep =
                 (int.tryParse(oAttr(r, 'number-rows-repeated') ?? '') ?? 1)
                     .clamp(1, _maxRepeatedRows);
-            final built = _row(styles, r, widths, pending);
+            final built = _row(styles, r, widths, pending, header: inHeader);
             // Repeated rows exist in tables for identical rows; an empty
             // repeated tail has no cells and costs nothing.
             final times = _rowHasContent(built) ? rep : rep.clamp(1, 20);
             for (var i = 0; i < times; i++) {
-              rows.add(i == 0 ? built : _row(styles, r, widths, pending));
+              rows.add(
+                i == 0
+                    ? built
+                    : _row(styles, r, widths, pending, header: inHeader),
+              );
             }
-          case 'table-header-rows' || 'table-row-group' || 'table-rows':
+          case 'table-header-rows':
+            final saved = inHeader;
+            inHeader = true;
+            rowGroup(r);
+            inHeader = saved;
+          case 'table-row-group' || 'table-rows':
             rowGroup(r);
         }
       }
@@ -571,7 +694,17 @@ class OdtConverter {
         if (widths[i] <= 0) widths[i] = avg;
       }
     }
-    return DocTable(rows: rows, columnWidthsPt: widths);
+    return DocTable(
+      rows: rows,
+      columnWidthsPt: widths,
+      // LibreOffice's default cell padding is about 0.1 cm.
+      cellMargins: const DocCellMargins(
+        left: 2.8,
+        right: 2.8,
+        top: 1.4,
+        bottom: 1.4,
+      ),
+    );
   }
 
   static bool _rowHasContent(DocTableRow row) {
@@ -592,8 +725,9 @@ class OdtConverter {
     OdfStyles styles,
     XmlElement row,
     List<double> widths,
-    List<_Pending?> pending,
-  ) {
+    List<_Pending?> pending, {
+    bool header = false,
+  }) {
     final cells = <DocTableCell>[];
     var col = 0;
     var skip = 0;
@@ -683,6 +817,7 @@ class OdtConverter {
               'bottom' => DocVerticalAlign.bottom,
               _ => DocVerticalAlign.top,
             },
+            margins: _cellPadding(cell),
           ),
         );
         if (rs > 1) {
@@ -697,7 +832,18 @@ class OdtConverter {
         skip = cs - 1;
       }
     }
-    return DocTableRow(cells: cells, heightPt: height);
+    return DocTableRow(cells: cells, heightPt: height, isHeader: header);
+  }
+
+  /// `fo:padding` and its sides on a cell style.
+  static DocCellMargins? _cellPadding(Map<String, String> cell) {
+    final all = oLength(cell['padding']);
+    final l = oLength(cell['padding-left']) ?? all;
+    final r = oLength(cell['padding-right']) ?? all;
+    final t = oLength(cell['padding-top']) ?? all;
+    final b = oLength(cell['padding-bottom']) ?? all;
+    if (l == null && r == null && t == null && b == null) return null;
+    return DocCellMargins(left: l, right: r, top: t, bottom: b);
   }
 
   static double? _spanWidth(List<double> widths, int col, int span) {
@@ -751,7 +897,9 @@ class OdtConverter {
 
   // ---- sections and headers/footers ----------------------------------------
 
-  DocSection _sectionFor(String? masterName) {
+  DocSection _sectionFor(String? masterName, {DocColumns? columns}) {
+    final continuous = _nextContinuous || columns != null;
+    _nextContinuous = false;
     final master =
         _master.masterPages[masterName] ?? _content.masterPages[masterName];
     final layoutName = master?.layoutName;
@@ -761,7 +909,7 @@ class OdtConverter {
             : (_master.pageLayouts[layoutName] ??
                   _content.pageLayouts[layoutName])) ??
         const OdfPageLayout();
-    String? hdr, ftr;
+    String? hdr, ftr, firstHdr, firstFtr, evenHdr, evenFtr;
     var top = layout.marginTopPt;
     var bottom = layout.marginBottomPt;
     if (master != null) {
@@ -775,7 +923,37 @@ class OdtConverter {
         ftr = _headerFor(master.name, footerEl, header: false);
         bottom += (layout.footerHeightPt ?? 14.4) + layout.footerGapPt;
       }
+      // `header-first` / `header-left`: the first page and even (left) pages.
+      final hf = oKid(master.element, 'header-first');
+      final ff = oKid(master.element, 'footer-first');
+      final hl = oKid(master.element, 'header-left');
+      final fl = oKid(master.element, 'footer-left');
+      if (hf != null) {
+        firstHdr = _headerFor('${master.name}_first', hf, header: true);
+      }
+      if (ff != null) {
+        firstFtr = _headerFor('${master.name}_first', ff, header: false);
+      }
+      if (hl != null) {
+        evenHdr = _headerFor('${master.name}_left', hl, header: true);
+      }
+      if (fl != null) {
+        evenFtr = _headerFor('${master.name}_left', fl, header: false);
+      }
+      if (hdr == null && (hf != null || hl != null)) {
+        top += (layout.headerHeightPt ?? 14.4) + layout.headerGapPt;
+      }
+      if (ftr == null && (ff != null || fl != null)) {
+        bottom += (layout.footerHeightPt ?? 14.4) + layout.footerGapPt;
+      }
     }
+    final pageColumns = layout.columnCount > 1
+        ? DocColumns(
+            count: layout.columnCount,
+            spacingPt: layout.columnGapPt,
+            separator: layout.columnSeparator,
+          )
+        : const DocColumns();
     return DocSection.withMargins(
       pageWidthPt: layout.widthPt,
       pageHeightPt: layout.heightPt,
@@ -787,6 +965,16 @@ class OdtConverter {
       footerDistancePt: layout.marginBottomPt,
       headerRelId: hdr,
       footerRelId: ftr,
+      firstHeaderRelId: firstHdr,
+      firstFooterRelId: firstFtr,
+      evenHeaderRelId: evenHdr,
+      evenFooterRelId: evenFtr,
+      titlePage: firstHdr != null || firstFtr != null,
+      evenAndOdd: evenHdr != null || evenFtr != null,
+      breakType: continuous
+          ? DocSectionType.continuous
+          : DocSectionType.nextPage,
+      columns: columns ?? pageColumns,
     );
   }
 
@@ -967,7 +1155,24 @@ class _RunAcc {
           final run = owner._frameRun(styles, c, hoist);
           if (run != null) _special(run);
         case 'note':
-          owner._warnOnce('Footnotes and endnotes are not shown.');
+          final body = oKid(c, 'note-body');
+          if (body == null) break;
+          final endnote = oAttr(c, 'note-class') == 'endnote';
+          final id = '${endnote ? 'e' : 'f'}${owner._noteSeq++}';
+          final blocks = <DocBodyBlock>[];
+          owner._blocks(styles, body, blocks, null);
+          (endnote ? owner._endnotes : owner._footnotes).add(
+            DocFootnote(id: id, blocks: blocks),
+          );
+          _flush();
+          _special(
+            DocRun(
+              text: oPlainText(oKid(c, 'note-citation') ?? c).trim(),
+              style: style,
+              footnoteId: endnote ? null : id,
+              endnoteId: endnote ? id : null,
+            ),
+          );
         case 'annotation' ||
             'annotation-end' ||
             'bookmark' ||

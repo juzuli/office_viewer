@@ -43,6 +43,7 @@ abstract final class Sp {
   static const cFImprint = 0x0854;
   static const cFEmboss = 0x0858;
   static const cCv = 0x6870;
+  static const cDxaSpace = 0x8840;
 
   // Paragraph (sgc 1).
   static const pIstd = 0x4600;
@@ -74,6 +75,7 @@ abstract final class Sp {
   static const pDxaLeft = 0x845E;
   static const pDxaLeft1 = 0x8460;
   static const pJc = 0x2461;
+  static const pFBiDi = 0x2441;
 
   // Table (sgc 5).
   static const tJc90 = 0x5400;
@@ -354,6 +356,9 @@ class CharProps {
   /// Raised/lowered position in half points.
   int? hpsPos;
 
+  /// `sprmCDxaSpace`: character spacing in twips.
+  int? dxaSpace;
+
   /// Character style index (`sprmCIstd`).
   int? istd;
 
@@ -390,6 +395,7 @@ class CharProps {
     ..highlight = highlight
     ..iss = iss
     ..hpsPos = hpsPos
+    ..dxaSpace = dxaSpace
     ..istd = istd
     ..fSpec = fSpec
     ..fData = fData
@@ -420,12 +426,14 @@ class CharProps {
     highlight = top.highlight ?? highlight;
     iss = top.iss ?? iss;
     hpsPos = top.hpsPos ?? hpsPos;
+    dxaSpace = top.dxaSpace ?? dxaSpace;
   }
 
   /// A key that is equal for equal formatting (style caches).
   String get key =>
       '$bold|$italic|$strike|$dstrike|$smallCaps|$caps|$vanish|$ulKind|$hps|'
-      '$ftcAscii|$color|$iss|$highlight|$shadow|$outline|$emboss|$imprint';
+      '$ftcAscii|$color|$iss|$highlight|$shadow|$outline|$emboss|$imprint|'
+      '$dxaSpace';
 }
 
 bool? _toggle(int operand, bool? current) {
@@ -483,6 +491,8 @@ bool applyCharSprm(CharProps c, SprmItem s) {
       c.hps = s.u16;
     case Sp.cHpsPos:
       c.hpsPos = s.i16;
+    case Sp.cDxaSpace:
+      c.dxaSpace = s.i16;
     case Sp.cIss:
       c.iss = s.u8;
     case Sp.cRgFtc0:
@@ -782,6 +792,14 @@ class ParaProps {
 
   /// Outline level 0..8, 9 = body text.
   int? outlineLevel;
+
+  /// `sprmPFBiDi`: a right-to-left paragraph.
+  bool? bidi;
+
+  /// Tab stops by position in twips: `(jc, tlc)` of the `TBD` (jc 0 left,
+  /// 1 centre, 2 right, 3 decimal, 4 bar; tlc 0 none, 1 dot, 2 hyphen,
+  /// 3 underscore, 4 heavy, 5 middle dot).
+  Map<int, (int, int)> tabs = {};
   int? ilfo, ilvl;
   int? itap;
 
@@ -810,6 +828,8 @@ class ParaProps {
     ..lineVal = lineVal
     ..lineMult = lineMult
     ..outlineLevel = outlineLevel
+    ..bidi = bidi
+    ..tabs = Map.of(tabs)
     ..ilfo = ilfo
     ..ilvl = ilvl
     ..itap = itap
@@ -876,14 +896,43 @@ bool applyParaSprm(ParaProps p, SprmItem s) {
       p.borderBottom = Brc.parse80(s.bytes, s.data);
     case Sp.pBrcBottom:
       if (s.dataLength >= 8) p.borderBottom = Brc.parse(s.bytes, s.data);
+    case Sp.pFBiDi:
+      p.bidi = _flag(s);
     case Sp.pChgTabs:
     case Sp.pChgTabsPapx:
+      _applyTabs(p, s);
     case Sp.pIstd:
-      break; // tab stops and style index are not used
+      break; // the style index is applied by the caller
     default:
       return false;
   }
   return true;
+}
+
+/// `sprmPChgTabs`: deletes then adds tab stops ([MS-DOC] 2.6.2).
+void _applyTabs(ParaProps p, SprmItem s) {
+  final b = s.bytes;
+  var o = s.data;
+  final end = s.data + s.dataLength;
+  if (o >= end) return;
+  final del = b[o++];
+  if (o + del * 3 + 1 > end) return;
+  final delPos = <int>[
+    for (var i = 0; i < del; i++) b[o + i * 2] | (b[o + i * 2 + 1] << 8),
+  ];
+  o += del * 3;
+  for (var pos in delPos) {
+    if (pos >= 0x8000) pos -= 0x10000;
+    p.tabs.remove(pos);
+  }
+  final add = b[o++];
+  if (o + add * 3 > end) return;
+  for (var i = 0; i < add; i++) {
+    var pos = b[o + i * 2] | (b[o + i * 2 + 1] << 8);
+    if (pos >= 0x8000) pos -= 0x10000;
+    final tbd = b[o + add * 2 + i];
+    p.tabs[pos] = (tbd & 7, (tbd >> 3) & 7);
+  }
 }
 
 /// Applies the `Prl`s of a paragraph `grpprl` (tables included).

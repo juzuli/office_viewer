@@ -221,6 +221,7 @@ class _DocBuilder {
   final Set<int> _sectionEnds = {};
   final Map<int, NoteRef> _noteByRef = {};
   final Map<int, String> _noteLabel = {};
+  final Set<int> _endnoteCps = {};
   final Map<String, Uint8List> images = {};
   final Map<int, DocImage?> _pictureCache = {};
   final Map<String, CharProps> _charCache = {};
@@ -308,6 +309,7 @@ class _DocBuilder {
     var e = 0;
     for (final r in endnoteRefs) {
       _noteByRef[r.refCp] = r;
+      _endnoteCps.add(r.refCp);
       if (r.auto) _noteLabel[r.refCp] = _roman(++e);
     }
     final bookmarks = parseBookmarks(
@@ -328,6 +330,14 @@ class _DocBuilder {
     final footers = <String, DocHeaderFooter>{};
     final sections = <DocSection>[];
     String? prevHdr, prevFtr, prevFirstHdr, prevFirstFtr;
+    String? prevEvenHdr, prevEvenFtr;
+    // Even/odd pages differ when any section has non-empty even stories.
+    var evenAndOdd = false;
+    for (final hs in headerStories.sections) {
+      for (final r in [hs.evenHeader, hs.evenFooter]) {
+        if (r != null && r.length > 1) evenAndOdd = true;
+      }
+    }
     for (var i = 0; i < sectionInfos.length; i++) {
       final props = sectionInfos[i].props;
       final hs = i < headerStories.sections.length
@@ -350,6 +360,8 @@ class _DocBuilder {
       prevFtr = story(hs.defaultFooter, 'ftr$i', footers, prevFtr);
       prevFirstHdr = story(hs.firstHeader, 'hdrFirst$i', headers, prevFirstHdr);
       prevFirstFtr = story(hs.firstFooter, 'ftrFirst$i', footers, prevFirstFtr);
+      prevEvenHdr = story(hs.evenHeader, 'hdrEven$i', headers, prevEvenHdr);
+      prevEvenFtr = story(hs.evenFooter, 'ftrEven$i', footers, prevEvenFtr);
       sections.add(
         _sectionIr(
           props,
@@ -357,6 +369,9 @@ class _DocBuilder {
           footer: prevFtr,
           firstHeader: props.titlePage ? prevFirstHdr : null,
           firstFooter: props.titlePage ? prevFirstFtr : null,
+          evenHeader: evenAndOdd ? prevEvenHdr : null,
+          evenFooter: evenAndOdd ? prevEvenFtr : null,
+          evenAndOdd: evenAndOdd,
         ),
       );
     }
@@ -365,6 +380,7 @@ class _DocBuilder {
 
     // Footnotes and endnotes.
     final notes = <DocFootnote>[];
+    final endNotes = <DocFootnote>[];
     for (final r in footnoteRefs) {
       final label = _noteLabel[r.refCp] ?? '*';
       final end = r.text.end < pieces.length ? r.text.end : pieces.length;
@@ -377,7 +393,7 @@ class _DocBuilder {
       final label = _noteLabel[r.refCp] ?? '*';
       final end = r.text.end < pieces.length ? r.text.end : pieces.length;
       if (r.text.start >= end) continue;
-      notes.add(
+      endNotes.add(
         DocFootnote(id: label, blocks: _blocks(r.text.start, end, main: false)),
       );
     }
@@ -403,6 +419,7 @@ class _DocBuilder {
       headers: headers,
       footers: footers,
       footnotes: notes,
+      endnotes: endNotes,
       warnings: List.unmodifiable(warnings),
     );
     return DocReadResult(
@@ -430,6 +447,9 @@ class _DocBuilder {
     String? footer,
     String? firstHeader,
     String? firstFooter,
+    String? evenHeader,
+    String? evenFooter,
+    bool evenAndOdd = false,
   }) {
     var w = p.xaPage / 20.0, h = p.yaPage / 20.0;
     if (w <= 0 || h <= 0 || w > 5000 || h > 5000) {
@@ -460,6 +480,19 @@ class _DocBuilder {
       footerRelId: footer,
       firstHeaderRelId: firstHeader,
       firstFooterRelId: firstFooter,
+      evenHeaderRelId: evenHeader,
+      evenFooterRelId: evenFooter,
+      titlePage: p.titlePage,
+      evenAndOdd: evenAndOdd,
+      breakType: switch (p.bkc) {
+        0 => DocSectionType.continuous,
+        3 => DocSectionType.evenPage,
+        4 => DocSectionType.oddPage,
+        _ => DocSectionType.nextPage,
+      },
+      columns: p.columns > 1
+          ? DocColumns(count: p.columns, spacingPt: p.columnSpace / 20.0)
+          : const DocColumns(),
     );
   }
 
@@ -650,7 +683,6 @@ class _DocBuilder {
     var size = (c.hps ?? 20) / 2.0;
     if (size < 1) size = 10;
     if (size > 400) size = 400;
-    if (c.iss == 1 || c.iss == 2) size *= 0.65;
     final color = c.color;
     final style = ComputedRunStyle(
       fontFamily: BundledFonts.resolve(fonts.nameOf(c.ftcAscii)),
@@ -658,7 +690,18 @@ class _DocBuilder {
       bold: c.bold ?? false,
       italic: c.italic ?? false,
       underline: (c.ulKind ?? 0) != 0,
-      strike: (c.strike ?? false) || (c.dstrike ?? false),
+      strike: c.strike ?? false,
+      doubleStrike: c.dstrike ?? false,
+      smallCaps: c.smallCaps ?? false,
+      vertAlign: switch (c.iss) {
+        1 => VertAlign.superscript,
+        2 => VertAlign.subscript,
+        _ => VertAlign.baseline,
+      },
+      letterSpacingPt: (c.dxaSpace ?? 0) / 20.0,
+      highlight: c.highlight == null || c.highlight == autoColor
+          ? null
+          : Color(0xFF000000 | c.highlight!),
       color: color == null || color == autoColor
           ? const Color(0xFF000000)
           : Color(0xFF000000 | color),
@@ -800,7 +843,17 @@ class _DocBuilder {
             if (ref != null) {
               final label = _noteLabel[cp];
               if (label != null) {
-                addText(label, _superscript(c), link);
+                // The paginator numbers the mark and places the note.
+                final isEnd = _endnoteCps.contains(cp);
+                addRun(
+                  DocRun(
+                    text: label,
+                    style: _superscript(c),
+                    link: link,
+                    footnoteId: isEnd ? null : label,
+                    endnoteId: isEnd ? label : null,
+                  ),
+                );
               }
             }
           case 0x08:
@@ -909,12 +962,33 @@ class _DocBuilder {
   }
 
   ComputedParaStyle _paraStyle(ParaProps p) {
+    final rtl = p.bidi ?? false;
+    // In a right-to-left paragraph left/right mean start/end.
     final align = switch (p.jc) {
       1 => TextAlign.center,
-      2 => TextAlign.right,
+      2 => rtl ? TextAlign.left : TextAlign.right,
       3 || 4 => TextAlign.justify,
-      _ => TextAlign.left,
+      _ => rtl ? TextAlign.right : TextAlign.left,
     };
+    final tabs = <TabStop>[
+      for (final e in p.tabs.entries)
+        if (e.value.$1 != 4)
+          TabStop(
+            e.key / 20.0,
+            switch (e.value.$1) {
+              1 => TabAlign.center,
+              2 => TabAlign.right,
+              3 => TabAlign.decimal,
+              _ => TabAlign.left,
+            },
+            switch (e.value.$2) {
+              1 || 5 => TabLeader.dot,
+              2 => TabLeader.hyphen,
+              3 || 4 => TabLeader.underscore,
+              _ => TabLeader.none,
+            },
+          ),
+    ]..sort((a, b) => a.posPt.compareTo(b.posPt));
     var multiple = 1.0;
     double? exact;
     final lv = p.lineVal;
@@ -938,12 +1012,14 @@ class _DocBuilder {
       lineSpacingExactPt: exact,
       spaceBeforePt: (p.before ?? 0) / 20.0,
       spaceAfterPt: (p.after ?? 0) / 20.0,
-      indentLeftPt: (p.left ?? 0) / 20.0,
-      indentRightPt: (p.right ?? 0) / 20.0,
+      indentLeftPt: ((rtl ? p.right : p.left) ?? 0) / 20.0,
+      indentRightPt: ((rtl ? p.left : p.right) ?? 0) / 20.0,
       indentFirstPt: (p.first ?? 0) / 20.0,
       borderBottomColor: bColor,
       borderBottomWidthPt: bWidth,
       borderBottomSpacePt: bColor == null ? 0 : 1,
+      tabs: tabs,
+      rtl: rtl,
     );
   }
 
