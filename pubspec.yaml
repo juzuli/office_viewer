@@ -24,6 +24,10 @@ dependencies:
   crypto: ^3.0.8
   flutter:
     sdk: flutter
+  # The generated web plugin registrant imports it (the web plugin entry point
+  # is lib/office_viewer_web.dart).
+  flutter_web_plugins:
+    sdk: flutter
   meta: ^1.19.0
   pointycastle: ^4.0.0
   xml: ^6.5.0

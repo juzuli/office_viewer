@@ -1,3 +1,5 @@
+import 'package:flutter_web_plugins/flutter_web_plugins.dart' show Registrar;
+
 /// Web plugin entry point (declared in `pubspec.yaml`).
 ///
 /// office_viewer has no web plugin code: pdf.js is loaded lazily from the
@@ -7,5 +9,5 @@ class OfficeViewerWeb {
   const OfficeViewerWeb._();
 
   /// Called by the generated web plugin registrant. Nothing to register.
-  static void registerWith(Object? registrar) {}
+  static void registerWith(Registrar registrar) {}
 }

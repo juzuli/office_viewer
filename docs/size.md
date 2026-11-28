@@ -103,6 +103,7 @@ compressed).
 tool/size/measure.sh                 # Android + macOS, enforcing; builds take ~15 min cold
 tool/size/measure.sh --skip-macos    # Android only
 tool/size/measure.sh --no-enforce    # report only
+tool/size/web_size.sh                # web bundle and pdf.js (lazy) report
 SIZE_WORK=/tmp/size tool/size/measure.sh   # keep the throwaway apps between runs
 ANDROID_BUDGET_BYTES=3000000 IOS_BUDGET_BYTES=4000000 tool/size/measure.sh
 ```
@@ -110,6 +111,42 @@ ANDROID_BUDGET_BYTES=3000000 IOS_BUDGET_BYTES=4000000 tool/size/measure.sh
 Output: `build/size/report.txt`, `summary.json`, per-app build logs and the
 `--analyze-size` JSON. Exit status: 0 within budget, 1 over budget, 3 a build or
 tool failed.
+
+## Web (measured 2026-11-29, P7)
+
+`flutter build web --release` (dart2js, CanvasKit), same blank-versus-with
+method as above (`flutter create --empty --platforms=web`; the "with" app adds
+`office_viewer` and one `OfficeDocumentView`):
+
+| | raw | gzip -9 |
+|---|---:|---:|
+| `main.dart.js`, blank app | 1,736,928 B | 511,531 B |
+| `main.dart.js`, with `office_viewer` | 3,191,097 B | 988,020 B |
+| **Added to every visitor's first load** | **+1,454,169 B** | **+476,489 B** |
+
+The added code is the Office engine, the viewer and the pure-Dart PDF layer; the
+bundled fonts (about 1.1 MB compressed) are Flutter assets, fetched when a
+document needs them.
+
+**pdf.js is lazy and web-only.** It is declared in `pubspec.yaml` with
+`platforms: [web]` (`assets/web/pdfjs/`, pdf.js 6.5.438, Apache-2.0), so Android,
+iOS and macOS builds never contain it (`tool/size/measure.sh` fails if one does),
+and web pages that never open a PDF never download it. On the first PDF:
+
+| fetched | raw | gzip -9 |
+|---|---:|---:|
+| `pdf.min.mjs` | 474,284 B | 136,151 B |
+| `pdf.worker.min.mjs` | 1,271,915 B | 378,396 B |
+| **Total for an ordinary PDF** | **1,746,199 B** | **514,547 B** |
+
+pdf.js then fetches, only when a document needs them, its `cmaps/` (predefined
+CJK CMaps), `standard_fonts/`, `iccs/` and `wasm/` decoders (JPEG 2000, JBIG2,
+colour); all five directories together are 4.6 MB raw. `flutter_bootstrap.js`
+does not preload any of it; the Flutter service worker caches it after the
+first fetch, which makes PDFs work offline on a revisit.
+
+Re-run: `tool/size/web_size.sh` (builds `example_app` for the web and checks the
+lazy-asset layout).
 
 ## Fonts after P3 (measured 2026-11-28)
 
