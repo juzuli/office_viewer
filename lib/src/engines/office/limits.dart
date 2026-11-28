@@ -19,6 +19,8 @@ class ResourceLimits {
     this.maxSlideShapes = 5000,
     this.maxGroupNesting = 64,
     this.maxTableCells = 100000,
+    this.maxSheetCells = 2000000,
+    this.maxCfbEntries = 4096,
     this.imageCacheBytes = 64 * 1024 * 1024,
     this.displayListCacheBytes = 32 * 1024 * 1024,
   });
@@ -52,6 +54,15 @@ class ResourceLimits {
 
   /// Table cells: per DOCX document and per XLSX worksheet.
   final int maxTableCells;
+
+  /// Cells stored by a spreadsheet reader across **all** sheets of one
+  /// workbook (legacy XLS today; CSV/TXT later). [maxTableCells] still caps a
+  /// single sheet.
+  final int maxSheetCells;
+
+  /// Directory entries (streams and storages) in a Compound File Binary
+  /// container.
+  final int maxCfbEntries;
 
   /// Decoded-image memory per open document (UI isolate).
   final int imageCacheBytes;

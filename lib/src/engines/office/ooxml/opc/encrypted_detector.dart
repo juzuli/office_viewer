@@ -1,20 +1,10 @@
 import 'dart:typed_data';
 
 import '../../container/zip_index.dart';
-import 'cfb_directory.dart';
+import '../../container/cfb_reader.dart';
 
 /// Compound File Binary (OLE / legacy Office) magic.
-bool isCfbHeader(Uint8List head) {
-  if (head.length < 8) return false;
-  return head[0] == 0xD0 &&
-      head[1] == 0xCF &&
-      head[2] == 0x11 &&
-      head[3] == 0xE0 &&
-      head[4] == 0xA1 &&
-      head[5] == 0xB1 &&
-      head[6] == 0x1A &&
-      head[7] == 0xE1;
-}
+bool isCfbHeader(Uint8List head) => CfbReader.hasSignature(head);
 
 bool _isZipLocalHeader(Uint8List head) {
   if (head.length < 4) return false;
@@ -43,8 +33,7 @@ EncryptionDetection detectEncryption(Uint8List bytes) {
     // Password-protected OOXML is wrapped in a CFB container that holds the
     // `EncryptionInfo` and `EncryptedPackage` streams; any other CFB is a
     // legacy binary .doc/.xls/.ppt (also the fallback for malformed CFB).
-    final entries = readCfbDirectory(bytes);
-    if (entries != null && cfbHasEncryptedPackage(entries)) {
+    if (sniffCfb(bytes) == CfbKind.encryptedOoxml) {
       return const EncryptionDetection(encrypted: true, legacyOle: false);
     }
     return const EncryptionDetection(encrypted: false, legacyOle: true);
