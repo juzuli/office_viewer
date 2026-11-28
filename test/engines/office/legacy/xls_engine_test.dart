@@ -53,7 +53,7 @@ void main() {
       expect(_open(irm), throwsA(isA<EncryptionUnsupportedError>()));
     });
 
-    test('Word and PowerPoint compound files name their real format', () {
+    test('a Word compound file names its real format', () {
       expect(
         _open(buildCfbFile({'WordDocument': _pattern(50)}), name: 'a.xls'),
         throwsA(
@@ -64,16 +64,20 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('a PowerPoint compound file without a Current User stream is '
+        'PowerPoint 95', () {
       expect(
         _open(
           buildCfbFile({'PowerPoint Document': _pattern(50)}),
           name: 'a.xls',
         ),
         throwsA(
-          isA<FormatMismatchError>().having(
-            (e) => e.actual,
-            'actual',
-            OfficeFormat.ppt,
+          isA<UnsupportedFormatError>().having(
+            (e) => e.message,
+            'message',
+            'PowerPoint 95 is not supported',
           ),
         ),
       );

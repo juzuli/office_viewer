@@ -14,10 +14,14 @@ import '../model/display_list.dart';
 import '../model/part_content.dart';
 import '../ooxml/docx/docx_model.dart';
 import '../ooxml/docx/docx_parser.dart';
+import '../legacy/ppt/ppt_media.dart';
+import '../legacy/ppt/ppt_reader.dart';
+import '../legacy/ppt/ppt_to_ir.dart';
 import '../legacy/xls/xls_to_ir.dart';
 import '../ooxml/opc/encrypted_detector.dart';
 import '../ooxml/opc/package_reader.dart';
 import '../ooxml/pptx/pptx_inheritance.dart';
+import '../ooxml/pptx/pptx_ir.dart';
 import '../ooxml/pptx/pptx_layout.dart';
 import '../ooxml/pptx/pptx_parser.dart';
 import '../ooxml/theme/theme.dart';
@@ -239,11 +243,12 @@ OpenOutcome _openCfb(Uint8List bytes, OpenJob job) {
         actualFormat: OfficeFormat.doc,
       );
     case CfbKind.powerPoint97:
-      return const OpenFailure(
-        'mismatch',
-        'This is a legacy PowerPoint presentation (.ppt), not an OOXML '
-            'package.',
-        actualFormat: OfficeFormat.ppt,
+      final ppt = PptReader(limits: job.limits).readCfb(cfb);
+      final conv = pptToIr(ppt);
+      return _buildPptxFrom(
+        conv.document,
+        mediaZipIndex(conv.media, limits: job.limits),
+        OfficeFormat.ppt,
       );
     case CfbKind.unknown:
       return const OpenFailure(
@@ -314,8 +319,19 @@ OpenSuccess _buildXlsxFrom(
   );
 }
 
-Future<OpenSuccess> _buildPptx(PackageReader package, ZipIndex zip) async {
-  final doc = await const PptxParser().parse(package);
+Future<OpenSuccess> _buildPptx(PackageReader package, ZipIndex zip) async =>
+    _buildPptxFrom(
+      await const PptxParser().parse(package),
+      zip,
+      OfficeFormat.pptx,
+    );
+
+/// Turns a parsed deck IR (OOXML or legacy PPT) into sendable slide content.
+OpenSuccess _buildPptxFrom(
+  PptxDocument doc,
+  ZipIndex zip,
+  OfficeFormat format,
+) {
   final themeXml = doc.theme.themeXml;
   final theme = OfficeTheme(
     colorScheme: themeXml != null
@@ -349,7 +365,7 @@ Future<OpenSuccess> _buildPptx(PackageReader package, ZipIndex zip) async {
   }
   if (families.isEmpty) families.add(BundledFonts.sans);
   return OpenSuccess(
-    format: OfficeFormat.pptx,
+    format: format,
     zip: zip,
     families: families,
     warnings: doc.warnings,

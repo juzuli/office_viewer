@@ -6,8 +6,8 @@ import '../model/part_content.dart';
 import '../paint/prepared_part.dart';
 import 'handle_base.dart';
 
-/// A PPTX deck: one final [SlideContent] per slide, prepared (native paths and
-/// paragraphs) lazily when a tile is requested.
+/// A PPTX (or legacy PPT) deck: one final [SlideContent] per slide, prepared
+/// (native paths and paragraphs) lazily when a tile is requested.
 class PptxHandle extends OfficeSuiteHandle {
   PptxHandle({
     required super.zip,
@@ -15,6 +15,7 @@ class PptxHandle extends OfficeSuiteHandle {
     required super.fonts,
     required this.slides,
     super.renderer,
+    super.format = OfficeFormat.pptx,
   }) : parts = [
          for (var i = 0; i < slides.length; i++)
            PartInfo(
@@ -23,8 +24,7 @@ class PptxHandle extends OfficeSuiteHandle {
              size: slides[i].size,
              name: slides[i].name ?? 'Slide ${i + 1}',
            ),
-       ],
-       super(format: OfficeFormat.pptx);
+       ];
 
   final List<SlideContent> slides;
 

@@ -4,7 +4,7 @@
 |------|--------|---------|
 | `sample.doc` | [Apache POI](https://github.com/apache/poi) `test-data/document/SampleDoc.doc` | Apache License 2.0 |
 | `sample.xls` | [Apache POI](https://github.com/apache/poi) `test-data/spreadsheet/SampleSS.xls` | Apache License 2.0 |
-| `sample.ppt` | [Apache POI](https://github.com/apache/poi) `test-data/slideshow/pictures.ppt` | Apache License 2.0 |
+| `sample.ppt` | [Apache POI](https://github.com/apache/poi) `test-data/slideshow/pictures.ppt` (five slides, one picture each: JPEG, PNG, WMF, PICT, EMF; a master with text) | Apache License 2.0 |
 
 Used by the dev-only oracle (`tool/oracle/office_oxide`: legacy -> OOXML reference conversions for the P5 parity tests) and by the Office engine's legacy-detection tests. The example apps keep their own copies in `assets/`.
 
@@ -30,12 +30,29 @@ committed files equal the writer output).
 The parity gate on a licensed corpus (roadmap P5 done criteria) still needs
 real files from users.
 
+### Synthetic PowerPoint decks
+
+Built by the test PPT writer (`test/engines/office/legacy/ppt/ppt_writer.dart`,
+from [MS-PPT] and [MS-ODRAW]; no third party content, so no external licence).
+
+| File | Covers |
+|------|--------|
+| `synthetic/text_deck.ppt` | Master text styles (title, body with two bullet levels, other), outline title/body placeholders (`OutlineTextRefAtom`), a text box, styled runs (bold, italic, underline, colour), Unicode text (`TextCharsAtom`), a filled and outlined rectangle with text, an ellipse, a hidden slide, a group with two text shapes, a hyperlinked text range, and two edits (slide 2 rewritten, so the persist chain is followed) |
+| `synthetic/shapes_deck.ppt` | Twelve preset shapes (rect, roundRect, ellipse, diamond, triangle, rtTriangle, arrows, line, smiley) with fills, flips and rotations |
+
+Regenerate with `GENERATE_PPT_FIXTURES=1 flutter test
+test/engines/office/legacy/ppt/generate_ppt_fixtures_test.dart` (a test checks
+the committed files equal the writer output).
+
 ## `expected/` (oracle output)
 
 JSON dumps of the Office Oxide conversion of each XLS fixture (sheet names,
 typed cell values, number formats, merges), produced by
 `tool/oracle/office_oxide/regenerate_xls_expected.sh` and compared by
-`test/engines/office/legacy/xls_oracle_parity_test.dart`. Office Oxide is a
+`test/engines/office/legacy/xls_oracle_parity_test.dart`; and of each PPT
+fixture (`*.ppt.json`: slide count, per-slide text paragraphs and shape
+counts), produced by `regenerate_ppt_expected.sh` and compared by
+`test/engines/office/legacy/ppt/ppt_oracle_parity_test.dart`. Office Oxide is a
 dev-time oracle only. It has known gaps on the synthetic files (it garbles
 strings at SST `CONTINUE` boundaries, writes booleans and errors as strings,
 drops merges, hidden sheets and, for some files, number formats, and
