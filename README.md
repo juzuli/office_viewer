@@ -51,19 +51,25 @@ flutter pub add office_viewer
 | **Excel 97–2003 (XLS)** | ✓ | ✓ | Pure-Dart reader |
 | **Word 97–2003 (DOC)** | ✓ | ✓ | Pure-Dart reader |
 | **PowerPoint 97–2003 (PPT)** | ✓ | ✓ | Pure-Dart reader |
+| **OpenDocument text (ODT)** | ✓ | ✓ | Pure-Dart reader (ODF 1.2 / 1.3) |
+| **OpenDocument spreadsheet (ODS)** | ✓ | ✓ | Pure-Dart reader; shows the stored cell text, no formula evaluation |
+| **OpenDocument presentation (ODP)** | ✓ | ✓ | Pure-Dart reader; basic shapes, text and pictures |
+| **Comma-separated values (CSV)** | ✓ | ✓ | CSV and TSV: encoding and delimiter detection, shown as a sheet |
+| **Plain text (TXT)** | ✓ | ✓ | `.txt`, `.text`, `.log`: monospace pages, encoding detection |
 | **Pan / zoom / fit-width** | ✓ | ✓ | |
 | **Password-protected PDF** | ✓ | ✓ | RC4 40/128, AES-128, AES-256; built-in prompt |
-| **Password-protected OOXML / legacy** | prompt, then unsupported | prompt, then unsupported | Decryption is planned |
+| **Password-protected OOXML / legacy** | ✓ | ✓ | Standard and Agile encryption, RC4 and RC4 CryptoAPI (XLS, DOC, PPT); built-in prompt |
 
-How PDF passwords work everywhere: the pure-Dart PDF layer verifies the password and, where the OS renderer cannot unlock a file itself (Android 10 and older, and 11 to 14 without the PDF SDK extension), the page content is decrypted by the Dart layer and drawn by the OS. Encrypted OOXML and legacy files report `PasswordRequiredError` (and `EncryptionUnsupportedError` once a password is tried).
+How PDF passwords work everywhere: the pure-Dart PDF layer verifies the password and, where the OS renderer cannot unlock a file itself (Android 10 and older, and 11 to 14 without the PDF SDK extension), the page content is decrypted by the Dart layer and drawn by the OS. Encrypted Office files are decrypted in Dart too: password-protected DOCX / XLSX / PPTX (Standard and Agile encryption, SHA-1 to SHA-512, integrity check) and XLS / DOC / PPT with RC4 or RC4 CryptoAPI. Without a password they report `PasswordRequiredError` (Excel's default `VelvetSweatshop` password is tried silently for XLSX / XLS), with a wrong one `IncorrectPasswordError`. Rights-managed (IRM) files, extensible encryption, XOR-obfuscated Office 95-era files and encrypted OpenDocument files report `EncryptionUnsupportedError` / `UnsupportedFormatError`.
 
 ### Limitations
 
 - **Mobile first.** Android and iOS are the release targets. macOS builds and runs but is not tested as a product; web, Windows and Linux are not available yet.
-- **OpenDocument / plain text** (ODT / ODS / ODP, CSV / TXT) are not supported yet.
+- **OpenDocument fidelity.** ODT shows text, styles, lists, tables, images and page layout; footnotes, floating-image wrapping, columns and charts are not shown. ODS shows the text the file stores for each cell (no formula evaluation, charts or conditional formats; very large or repeated ranges are clamped to the used extent). ODP draws text boxes, pictures, tables and basic shapes (freeform paths, gradients, notes and animations are skipped). Encrypted OpenDocument files are not supported.
+- **CSV and text.** A CSV is shown as one text sheet: a cell that starts with `=` is shown literally, never evaluated, and a file larger than the cell limit (2 million cells by default) is cut with a "(truncated)" sheet name and a notice row. A `.txt` that is binary (NUL bytes or mostly control characters) is refused as unsupported; Chinese, Japanese and Korean text uses the platform's fallback font.
 - **Older binary formats.** Excel 95 (BIFF5/7), Word 6/95 and PowerPoint 95 are not supported; XLS, DOC and PPT from Office 97–2003 open through pure-Dart readers.
-- **Legacy DOC fidelity.** Floating shapes and text boxes, WordArt, embedded OLE objects (shown as a grey placeholder), EMF/WMF pictures (placeholder), multiple columns, even-page headers, text highlight and revision marks are not rendered; encrypted DOC reports `PasswordRequiredError`. Details in [docs/legacy-readers.md](docs/legacy-readers.md).
-- **Legacy PPT fidelity.** Pictures stored as EMF, WMF or PICT draw as grey placeholders; WordArt, tables and charts are drawn as plain shapes; text hyperlinks are read but not clickable yet; notes, animations and transitions are skipped. Encrypted PPT files report `PasswordRequiredError` (decryption is planned).
+- **Legacy DOC fidelity.** Floating shapes and text boxes, WordArt, embedded OLE objects (shown as a grey placeholder), EMF/WMF pictures (placeholder), multiple columns, even-page headers, text highlight and revision marks are not rendered; RC4-encrypted DOC opens with a password. Details in [docs/legacy-readers.md](docs/legacy-readers.md).
+- **Legacy PPT fidelity.** Pictures stored as EMF, WMF or PICT draw as grey placeholders; WordArt, tables and charts are drawn as plain shapes; text hyperlinks are read but not clickable yet; notes, animations and transitions are skipped. RC4 CryptoAPI-encrypted PPT files open with a password.
 - **Not verified on iOS hardware for 0.1.0.** The iOS code is shared with macOS (CoreGraphics + Swift) and compiles; the release device smoke ran on Android API 24 and 37 and on macOS. See [docs/deviations.md](docs/deviations.md).
 - **Viewing only.** Edit, print, and annotations are out of scope; your app owns the chrome and those workflows.
 - **You open the file.** Pass bytes or a local path after your own download / picker; `content://` and security-scoped URLs are not paths, pass bytes. Cloud open is not built in.
@@ -212,7 +218,7 @@ See the pub sample in [`example/`](example/) and the full Leafpane host in [`exa
 | Engine | Formats | Notes |
 |---|---|---|
 | `PdfEngine` | pdf | OS renderers (Android PdfRenderer, Apple CoreGraphics) plus a pure-Dart PDF layer for structure, passwords, text, links and outline. No bundled PDFium. |
-| `OfficeSuiteEngine` | docx/xlsx/pptx/xls/doc/ppt | Pure Dart OOXML plus pure-Dart XLS (BIFF8), DOC (Word 97–2003) and PPT (PowerPoint 97–2003) readers, drawn in a worker isolate. No native Office binaries. |
+| `OfficeSuiteEngine` | docx/xlsx/pptx/xls/doc/ppt/odt/ods/odp/csv/txt | Pure Dart OOXML plus pure-Dart XLS (BIFF8), DOC (Word 97–2003), PPT (PowerPoint 97–2003), OpenDocument, CSV and plain-text readers and the Office decryption schemes, drawn in a worker isolate. No native Office binaries. |
 
 Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom engines take precedence over the built-ins. `clear()` empties the registry, `resetToDefaults()` restores the built-ins. For a file picker, use `OfficeEngineRegistry.instance.supportedExtensions`. Writing an engine: `package:office_viewer/engine_support.dart` and [docs/engine-contract.md](docs/engine-contract.md). Host tests: `package:office_viewer/testing.dart` (`FakeOfficeEngine`).
 

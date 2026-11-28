@@ -8,6 +8,7 @@ import '../../../source.dart';
 import '../container/cfb_reader.dart';
 import '../container/sniff.dart';
 import '../container/zip_index.dart';
+import '../crypto/ooxml_decrypt.dart';
 import '../fonts/font_families.dart';
 import '../limits.dart';
 import '../model/display_list.dart';
@@ -31,6 +32,13 @@ import '../ooxml/xlsx/xlsx_models.dart';
 import '../ooxml/xlsx/xlsx_parser.dart';
 import '../ooxml/xlsx/xlsx_sheet_index.dart';
 import '../model/text_block.dart';
+import '../odf/odf_package.dart';
+import '../odf/odp_to_ir.dart';
+import '../odf/ods_to_ir.dart';
+import '../odf/odt_to_ir.dart';
+import '../text/csv_reader.dart';
+import '../text/encoding.dart';
+import '../text/txt_reader.dart';
 
 /// What the worker needs to open one document. Plain sendable data.
 class OpenJob {
@@ -38,13 +46,22 @@ class OpenJob {
     required this.source,
     required this.limits,
     required this.maxBytes,
+    this.password,
     this.hasPassword = false,
   });
 
   final DocumentSource source;
   final ResourceLimits limits;
   final int maxBytes;
+
+  /// The password the caller supplied, if any. Sent to the worker like the
+  /// rest of the job and used only for the one attempt.
+  final String? password;
+
+  /// Set by callers that only know a password was supplied (not its value).
   final bool hasPassword;
+
+  bool get _passwordGiven => password != null || hasPassword;
 }
 
 /// The worker's answer: either an [OpenSuccess] or an [OpenFailure]. Failures
@@ -96,7 +113,7 @@ class OpenFailure extends OpenOutcome {
   });
 
   /// `corrupt`, `limit`, `unsupported`, `encryptionUnsupported`, `mismatch`,
-  /// `password`, `unavailable` or `unexpected`.
+  /// `password`, `incorrectPassword`, `unavailable` or `unexpected`.
   final String kind;
   final String message;
   final String? limit;
@@ -124,6 +141,8 @@ class OpenFailure extends OpenOutcome {
         );
       case 'password':
         return const PasswordRequiredError();
+      case 'incorrectPassword':
+        return const IncorrectPasswordError();
       case 'unavailable':
         return EngineUnavailableError(message);
       case 'corrupt':
@@ -152,6 +171,8 @@ Future<OpenOutcome> runOpenPipeline(OpenJob job) async {
     return OpenFailure('encryptionUnsupported', e.message);
   } on UnsupportedFormatError catch (e) {
     return OpenFailure('unsupported', e.message);
+  } on IncorrectPasswordError {
+    return const OpenFailure('incorrectPassword', 'The password is incorrect.');
   } on PasswordRequiredError {
     return const OpenFailure('password', 'Document is password protected.');
   } on EngineUnavailableError catch (e) {
@@ -170,27 +191,54 @@ Future<OpenOutcome> _open(OpenJob job) async {
     job.source,
     options: OpenOptions(maxBytes: job.maxBytes),
   );
+  return _openBytes(bytes, job);
+}
 
-  switch (sniffContainer(bytes)) {
+Future<OpenOutcome> _openBytes(
+  Uint8List bytes,
+  OpenJob job, {
+  bool decrypted = false,
+}) async {
+  final container = sniffContainer(bytes);
+  switch (container) {
     case FileContainer.cfb:
+      if (decrypted) {
+        return const OpenFailure(
+          'corrupt',
+          'The decrypted package is not a valid OOXML package.',
+        );
+      }
       return _openCfb(bytes, job);
     case FileContainer.zip:
       break;
     case FileContainer.text:
     case FileContainer.unknown:
+      if (decrypted) {
+        return const OpenFailure(
+          'corrupt',
+          'The decrypted package is not a valid OOXML package.',
+        );
+      }
+      final text = _openText(bytes, job, container);
+      if (text != null) return text;
       return const OpenFailure('corrupt', 'Invalid ZIP package.');
   }
 
   // The zip is read exactly once: the central directory only.
   final zip = ZipIndex.parse(bytes, limits: job.limits, maxBytes: job.maxBytes);
   if (detectZipEncryption(zip).encrypted) {
-    return job.hasPassword
+    // An encrypted-package wrapper stored in a zip rather than a compound
+    // file: not a form Office writes.
+    return job._passwordGiven
         ? const OpenFailure(
             'encryptionUnsupported',
-            'Password-protected Office documents are not supported yet.',
+            'Encrypted packages stored in a zip container are not supported.',
           )
         : const OpenFailure('password', 'Document is password protected.');
   }
+
+  // OpenDocument: a zip whose `mimetype` says so.
+  if (OdfPackage.looksLikeOdf(zip)) return _openOdf(zip, job);
 
   final package = PackageReader.fromIndex(zip);
   final format = _sniffFormat(package, job.source.fileName);
@@ -213,32 +261,89 @@ Future<OpenOutcome> _open(OpenJob job) async {
   }
 }
 
+/// An OpenDocument package: ODT to the document IR, ODS to the sheet IR, ODP
+/// to the slide IR.
+OpenOutcome _openOdf(ZipIndex zip, OpenJob job) {
+  final pkg = OdfPackage.open(
+    zip,
+    limits: job.limits,
+    fileName: job.source.fileName,
+  );
+  switch (pkg.kind) {
+    case OdfKind.text:
+      return _buildDocxFrom(OdtConverter(pkg).convert(), zip, OfficeFormat.odt);
+    case OdfKind.spreadsheet:
+      return _buildXlsxFrom(OdsConverter(pkg).convert(), zip, OfficeFormat.ods);
+    case OdfKind.presentation:
+      return _buildPptxFrom(OdpConverter(pkg).convert(), zip, OfficeFormat.odp);
+  }
+}
+
+/// CSV/TSV and plain text, chosen by the declared type (file name, then MIME
+/// type); an undeclared file that looks like text is plain text. Null when
+/// the declared type is some other format (the caller reports a corrupt
+/// package).
+OpenOutcome? _openText(Uint8List bytes, OpenJob job, FileContainer container) {
+  var declared = OfficeFormat.fromName(job.source.fileName);
+  if (declared == OfficeFormat.unknown) {
+    declared = OfficeFormat.fromMimeType(job.source.mimeType);
+  }
+  if (declared == OfficeFormat.unknown && container == FileContainer.text) {
+    declared = OfficeFormat.txt;
+  }
+  switch (declared) {
+    case OfficeFormat.csv:
+      final decoded = decodeText(bytes);
+      TxtReader.rejectBinary(decoded.text);
+      final csv = CsvReader(limits: job.limits).readText(
+        decoded.text,
+        fileName: job.source.fileName,
+        encoding: decoded.encoding,
+      );
+      return _buildXlsxFrom(
+        csv.workbook,
+        ZipIndex.empty(limits: job.limits),
+        OfficeFormat.csv,
+      );
+    case OfficeFormat.txt:
+      final txt = TxtReader(limits: job.limits).read(bytes);
+      return _buildDocxFrom(
+        txt.document,
+        ZipIndex.empty(limits: job.limits),
+        OfficeFormat.txt,
+      );
+    default:
+      return null;
+  }
+}
+
 /// A compound file: password-protected OOXML, IRM, or a legacy binary
 /// document, told apart by its stream names ([sniffCfb]).
-OpenOutcome _openCfb(Uint8List bytes, OpenJob job) {
+Future<OpenOutcome> _openCfb(Uint8List bytes, OpenJob job) async {
   final cfb = CfbReader.parse(bytes, limits: job.limits);
   switch (cfb.kind) {
     case CfbKind.encryptedOoxml:
-      return job.hasPassword
-          ? const OpenFailure(
-              'encryptionUnsupported',
-              'Password-protected Office documents are not supported yet.',
-            )
-          : const OpenFailure('password', 'Document is password protected.');
+      return _openEncryptedOoxml(cfb, job);
     case CfbKind.rightsManaged:
       return const OpenFailure(
         'encryptionUnsupported',
         'Rights-managed (IRM) Office documents are not supported.',
       );
     case CfbKind.excel97:
-      final workbook = XlsReader(limits: job.limits).readCfb(cfb);
+      final workbook = XlsReader(
+        limits: job.limits,
+        password: job.password,
+      ).readCfb(cfb);
       return _buildXlsxFrom(
         workbook,
         ZipIndex.empty(limits: job.limits),
         OfficeFormat.xls,
       );
     case CfbKind.word97:
-      final doc = DocReader(limits: job.limits).readCfb(cfb);
+      final doc = DocReader(
+        limits: job.limits,
+        password: job.password,
+      ).readCfb(cfb);
       final images = doc.imageZip();
       return _buildDocxFrom(
         doc.document,
@@ -248,7 +353,10 @@ OpenOutcome _openCfb(Uint8List bytes, OpenJob job) {
         OfficeFormat.doc,
       );
     case CfbKind.powerPoint97:
-      final ppt = PptReader(limits: job.limits).readCfb(cfb);
+      final ppt = PptReader(
+        limits: job.limits,
+        password: job.password,
+      ).readCfb(cfb);
       final conv = pptToIr(ppt);
       return _buildPptxFrom(
         conv.document,
@@ -262,6 +370,38 @@ OpenOutcome _openCfb(Uint8List bytes, OpenJob job) {
             'document).',
       );
   }
+}
+
+/// A password-protected OOXML package: decrypt it ([decryptOoxmlPackage]) and
+/// open the plain zip through the normal pipeline.
+///
+/// Without a password the default Excel password `VelvetSweatshop` is tried
+/// silently (roadmap Q9) unless the name says Word or PowerPoint; if it does
+/// not fit, the open fails with a password request.
+Future<OpenOutcome> _openEncryptedOoxml(CfbReader cfb, OpenJob job) async {
+  final given = job.password;
+  final named = OfficeFormat.fromName(job.source.fileName);
+  final Uint8List plain;
+  if (given == null) {
+    if (named == OfficeFormat.docx || named == OfficeFormat.pptx) {
+      return const OpenFailure('password', 'Document is password protected.');
+    }
+    try {
+      plain = decryptOoxmlPackage(cfb, velvetSweatshop, limits: job.limits);
+    } on IncorrectPasswordError {
+      return const OpenFailure('password', 'Document is password protected.');
+    }
+  } else {
+    try {
+      plain = decryptOoxmlPackage(cfb, given, limits: job.limits);
+    } on IncorrectPasswordError {
+      return const OpenFailure(
+        'incorrectPassword',
+        'The password is incorrect.',
+      );
+    }
+  }
+  return _openBytes(plain, job, decrypted: true);
 }
 
 OfficeFormat? _sniffFormat(PackageReader package, String? fileName) {

@@ -19,7 +19,7 @@ void main() {
       expect(e.isAvailable, isTrue);
     });
 
-    test('OfficeSuiteEngine claims OOXML and legacy XLS, DOC and PPT', () {
+    test('OfficeSuiteEngine claims OOXML, legacy XLS, DOC and PPT, OpenDocument and the text formats', () {
       final e = OfficeSuiteEngine();
       expect(e, isA<OfficeEngine>());
       expect(e.id, 'office');
@@ -30,6 +30,11 @@ void main() {
         OfficeFormat.xls,
         OfficeFormat.doc,
         OfficeFormat.ppt,
+        OfficeFormat.csv,
+        OfficeFormat.txt,
+        OfficeFormat.odt,
+        OfficeFormat.ods,
+        OfficeFormat.odp,
       });
       expect(e.supports(OfficeFormat.xls), isTrue);
       expect(e.supports(OfficeFormat.doc), isTrue);

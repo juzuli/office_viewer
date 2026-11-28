@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../../../../errors.dart';
 import '../../container/cfb_reader.dart';
+import '../../crypto/legacy_streams.dart';
 import '../../limits.dart';
 import '../../ooxml/xlsx/cell_ref.dart';
 import '../../ooxml/xlsx/xlsx_models.dart';
@@ -29,17 +30,23 @@ import 'xf_styles.dart';
 /// (cached values are shown).
 ///
 /// Errors are typed: BIFF5/7 is [UnsupportedFormatError], an encrypted
-/// workbook is [PasswordRequiredError] (RC4; XOR obfuscation is
-/// unsupported), a damaged file is [CorruptDocumentError] and breaches of
+/// workbook is decrypted with [password] (RC4 and RC4 CryptoAPI, see
+/// `decryptXlsStream`; the default Excel password `VelvetSweatshop` is tried
+/// when none is given) and fails with [PasswordRequiredError] /
+/// [IncorrectPasswordError] (XOR obfuscation is unsupported), a damaged file is [CorruptDocumentError] and breaches of
 /// [ResourceLimits] ([ResourceLimits.maxTableCells], `maxSheetCells`,
 /// `maxMergedRanges`, `maxCfbEntries`) are [ResourceLimitError].
 class XlsReader {
   XlsReader({
     this.limits = ResourceLimits.defaults,
     this.includeHidden = false,
+    this.password,
   });
 
   final ResourceLimits limits;
+
+  /// The password for an encrypted workbook. Not stored beyond the read.
+  final String? password;
 
   /// Keep hidden and very hidden sheets (flagged [XlsxSheet.hidden]). By
   /// default they are left out, like the OOXML parser does.
@@ -65,7 +72,8 @@ class XlsReader {
   /// Reads a raw BIFF8 workbook stream.
   XlsxWorkbook readStream(Uint8List stream) {
     try {
-      return _Run(this, stream).run();
+      final plain = decryptXlsStream(stream, password: password);
+      return _Run(this, plain, decrypted: !identical(plain, stream)).run();
     } on RangeError catch (e, st) {
       throw CorruptDocumentError(
         'Damaged Excel workbook.',
@@ -85,10 +93,14 @@ class _SheetInfo {
 }
 
 class _Run {
-  _Run(this.owner, this.stream);
+  _Run(this.owner, this.stream, {this.decrypted = false});
 
   final XlsReader owner;
   final Uint8List stream;
+
+  /// The stream was decrypted by [decryptXlsStream]; its `FILEPASS` is
+  /// already dealt with.
+  final bool decrypted;
   ResourceLimits get limits => owner.limits;
 
   final warnings = <String>[];
@@ -186,7 +198,9 @@ class _Run {
   void _globalRecord(BiffRecord r) {
     switch (r.id) {
       case BiffId.filePass:
-        // wEncryptionType: 0 XOR obfuscation, 1 RC4 / CryptoAPI.
+        if (decrypted) break;
+        // Unreachable for a stream that went through decryptXlsStream, kept
+        // as a guard. wEncryptionType: 0 XOR obfuscation, 1 RC4 / CryptoAPI.
         final type = r.data.length >= 2 ? r.data[0] | (r.data[1] << 8) : 1;
         if (type == 0) {
           throw const UnsupportedFormatError(

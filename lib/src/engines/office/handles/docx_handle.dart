@@ -23,6 +23,7 @@ class DocxHandle extends OfficeSuiteHandle {
     required super.zip,
     required super.limits,
     required super.fonts,
+    super.warnings,
     required DocxDocument document,
     super.format = OfficeFormat.docx,
     super.renderer,

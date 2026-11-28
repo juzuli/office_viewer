@@ -110,11 +110,6 @@ class OfficeEngineRegistry {
   }
 
   static String _unsupportedMessage(OfficeFormat format) => switch (format) {
-    OfficeFormat.odt ||
-    OfficeFormat.ods ||
-    OfficeFormat.odp ||
-    OfficeFormat.csv ||
-    OfficeFormat.txt => '.${format.name} files are not supported yet.',
     OfficeFormat.unknown => 'Unrecognised document type.',
     _ => 'No engine supports ${format.name}.',
   };

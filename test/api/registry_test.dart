@@ -209,19 +209,25 @@ void main() {
         throwsA(isA<EngineUnavailableError>()),
       );
       expect(
-        () => OfficeEngineRegistry.withDefaults().pick(OfficeFormat.odt),
+        () => OfficeEngineRegistry.withDefaults().pick(OfficeFormat.unknown),
         throwsA(isA<UnsupportedFormatError>()),
       );
     });
 
-    test('planned formats explain that they are not supported yet', () {
+    test('every named format has a built-in engine; only unknown is not '
+        'supported', () {
+      final reg = OfficeEngineRegistry.withDefaults();
+      for (final f in OfficeFormat.values) {
+        if (f == OfficeFormat.unknown) continue;
+        expect(reg.pick(f), isNotNull, reason: f.name);
+      }
       expect(
-        () => OfficeEngineRegistry.withDefaults().pick(OfficeFormat.odt),
+        () => reg.pick(OfficeFormat.unknown),
         throwsA(
           isA<UnsupportedFormatError>().having(
             (e) => e.message,
             'm',
-            contains('not supported yet'),
+            'Unrecognised document type.',
           ),
         ),
       );

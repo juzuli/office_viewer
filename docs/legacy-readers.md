@@ -9,7 +9,7 @@ limits, fonts and viewer with its OOXML sibling.
 ```
 bytes -> sniffContainer (zip | cfb | text)
          cfb -> CfbReader.parse -> cfb.kind (sniffCfb)
-                encryptedOoxml -> PasswordRequiredError
+                encryptedOoxml -> decrypt (docs/formats-p8.md) -> the zip pipeline
                 rightsManaged  -> EncryptionUnsupportedError
                 excel97        -> XlsReader -> XlsxWorkbook -> XlsxSheetIndex -> XlsxTilePainter
                 word97         -> DocReader -> DocxDocument -> DocxPaginator (progressive pages)
@@ -77,7 +77,7 @@ little-endian reads), `decodeCp1252`, `decodeCodePage` (1252 default, 28591,
 | Record | Handling |
 |---|---|
 | `BOF`/`EOF`, nested substreams | Globals and worksheet substreams; nested chart substreams are skipped (warning). BIFF5/7 (`vers` 0x0500) and BIFF2-4: `UnsupportedFormatError('Excel 95 (BIFF5/7) is not supported')` |
-| `FILEPASS` | RC4/CryptoAPI: `PasswordRequiredError` (decryption is P8). XOR obfuscation: `UnsupportedFormatError` (roadmap section 5) |
+| `FILEPASS` | RC4 / RC4 CryptoAPI: decrypted up front by `decryptXlsStream` (see [formats-p8.md](formats-p8.md)); no password: `VelvetSweatshop` is tried, else `PasswordRequiredError`; wrong password `IncorrectPasswordError`. XOR obfuscation: `UnsupportedFormatError` (roadmap section 5) |
 | `BOUNDSHEET8` | Name, hidden / very hidden (left out unless `includeHidden`, then `XlsxSheet.hidden`), sheet offset. Chart sheets and macro sheets are skipped with a warning |
 | `SST` + `CONTINUE` | Strings split across records (flags byte repeated), rich-text runs and phonetic data skipped, counts treated as untrusted |
 | `FONT`, `FORMAT`, `XF`, `PALETTE` | Fonts (id 4 skipped), custom number formats (built-ins resolve through `number_format.dart`), alignment, wrap, borders, solid fills, palette colours. Pattern fills other than solid are recorded but not painted |
@@ -146,8 +146,8 @@ Files: `ppt_records.dart` (record types, placeholder map), `ppt_text.dart`
 
 | Structure | Handling |
 |---|---|
-| `Current User` | `headerToken` `0xF3D1C4DF` -> `PasswordRequiredError`; any other unknown token is corrupt; **no `Current User` stream = PowerPoint 95**: `UnsupportedFormatError('PowerPoint 95 is not supported')` |
-| `UserEditAtom` chain, `PersistDirectoryAtom` | Followed from `offsetToCurrentEdit` through `offsetLastEdit`; directories merged **newest first**, so a slide rewritten by a later edit wins. A loop in the chain, a bad atom, more than 4096 edits: `CorruptDocumentError`. A non-zero `encryptSessionPersistIdRef` or a `CryptSession10Container` persist entry: `PasswordRequiredError` |
+| `Current User` | `headerToken` `0xF3D1C4DF` -> encrypted (decrypted with the password, else `PasswordRequiredError`); any other unknown token is corrupt; **no `Current User` stream = PowerPoint 95**: `UnsupportedFormatError('PowerPoint 95 is not supported')` |
+| `UserEditAtom` chain, `PersistDirectoryAtom` | Followed from `offsetToCurrentEdit` through `offsetLastEdit`; directories merged **newest first**, so a slide rewritten by a later edit wins. A loop in the chain, a bad atom, more than 4096 edits: `CorruptDocumentError`. A non-zero `encryptSessionPersistIdRef` names the `CryptSession10Container` that starts the decryption (each persist object and each picture, see [formats-p8.md](formats-p8.md)); a session record in a file not flagged encrypted is `PasswordRequiredError` |
 | `DocumentContainer` | `DocumentAtom` slide size (master units, 576/in, to points), `FontCollection` (`FontEntityAtom` names), `ExObjList` hyperlinks (`ExHyperlinkAtom` id to the target `CString`, or the location as `#...`), the drawing group's BStore |
 | `SlideListWithText` | Instance 0: slides in order (`SlidePersistAtom` -> persist id, slide id) plus the outline texts that follow each; instance 1: masters; notes (2) are skipped. A slide whose persist entry is missing is skipped with a warning; more than 5000 slides: `ResourceLimitError('maxSlides')` |
 | `SlideContainer` | `SlideAtom` (master id, `fMasterObjects`/`fMasterScheme`/`fMasterBackground`), `SlideShowSlideInfoAtom` hidden flag, `ColorSchemeAtom`, `PPDrawing`. A slide that follows the master scheme uses the master's colours; one that follows the master background has none of its own |
@@ -176,7 +176,7 @@ Files: `ppt_records.dart` (record types, placeholder map), `ppt_text.dart`
 * **Outline text index** is taken as 0-based into the texts of the slide's set; this follows the specification but is covered by synthetic files only (the one real fixture has no text on its slides).
 * Dash styles and arrowheads are read (`PptLine.dash`) but the IR's outline has neither.
 * Glyphs outside the bundled fonts (CJK, ...) fall back to the platform font; in tests they show as boxes.
-* Encrypted files are not decrypted (P8); PowerPoint 95 is rejected.
+* PowerPoint 95 is rejected. Encrypted files need the password (RC4 CryptoAPI only).
 
 Limits: `maxSlideShapes` (per slide, counting groups), `maxGroupNesting`,
 `maxCfbEntries`, stream size bounded by `maxUncompressedBytes`, at most 5000
@@ -199,7 +199,7 @@ Files: `fib.dart`, `piece_table.dart`, `fkp.dart`, `sprm.dart`, `stsh.dart`
 
 | Structure | Handling |
 |---|---|
-| `FibBase`, `FibRgLw97`, `FibRgFcLcb97` | `nFib` below 0x00C1 (Word 6/95, magic `0xA5DC`): `UnsupportedFormatError('Word 6/95 is not supported')`. `fWhichTblStm` picks `0Table`/`1Table`; `fEncrypted` (RC4/CryptoAPI): `PasswordRequiredError` (decryption is P8); with `fObfuscated` (XOR): `UnsupportedFormatError`. Story lengths (`ccpText`, footnotes, headers, endnotes) and the location pairs used are read; a FIB that does not fit is `CorruptDocumentError` |
+| `FibBase`, `FibRgLw97`, `FibRgFcLcb97` | `nFib` below 0x00C1 (Word 6/95, magic `0xA5DC`): `UnsupportedFormatError('Word 6/95 is not supported')`. `fWhichTblStm` picks `0Table`/`1Table`; `fEncrypted` (RC4/CryptoAPI): decrypted with the password (`decryptDocStreams`), else `PasswordRequiredError`; with `fObfuscated` (XOR): `UnsupportedFormatError`. Story lengths (`ccpText`, footnotes, headers, endnotes) and the location pairs used are read; a FIB that does not fit is `CorruptDocumentError` |
 | CLX / `PlcPcd` | `Prc` arrays and `Pcd` pieces: 8-bit compressed pieces (Windows-1252 with the [MS-DOC] 2.4.1 table, undefined bytes map to themselves) and UTF-16 pieces, mixed, in any file order (fast saves). The CP to file offset map drives the FKP lookups. `prm1` (CLX `Prc`) is applied to a piece's text; `prm0` is not decoded. Text longer than the stream is corrupt |
 | `PlcfBteChpx` / `PlcfBtePapx`, FKPs | `CHPX` and `PAPX` runs by file offset (binary search; `PAPX` looked up at the paragraph mark, so paragraphs spread over pieces work). Both `PapxInFkp` size forms, `sprmPHugePapx` (Data stream). Pages past the end are skipped with a warning |
 | sprm walker | Operand sizes by `spra`, variable operands (incl. `sprmTDefTable`'s 2-byte size and `sprmPChgTabs`' 255 form); unknown opcodes are skipped by size and counted (`DocReadResult.unknownSprms`, one warning) |
@@ -253,7 +253,7 @@ tables are bounded by the stream size; style chains are cut at 64.
 * Only Windows-1252 is used for 8-bit pieces (Far East code pages and Mac
   text show wrong glyphs); right-to-left and complex-script formatting
   (`sprmCFBiDi`, the `Bi` variants) is ignored.
-* Decryption (RC4/CryptoAPI) is P8; XOR obfuscation is unsupported.
+* RC4/CryptoAPI decryption needs the password; XOR obfuscation is unsupported.
 * Real-world coverage is thin: two real files (Apache POI `SampleDoc.doc` and
   an Apple `textutil` file) plus writer-built synthetic ones. The list,
   header, footnote, bookmark and picture paths have not been checked against

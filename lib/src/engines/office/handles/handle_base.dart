@@ -24,6 +24,7 @@ abstract class OfficeSuiteHandle extends OfficeDocumentHandle {
     required this.zip,
     required this.limits,
     required this.fonts,
+    this.warnings = const [],
     TileRenderer? renderer,
   }) : images = ImageStore(zip: zip, limits: limits),
        preparedParts = PreparedPartCache(
@@ -36,6 +37,10 @@ abstract class OfficeSuiteHandle extends OfficeDocumentHandle {
 
   final ZipIndex zip;
   final ResourceLimits limits;
+
+  /// Non-fatal findings from reading the document (skipped features, a CSV
+  /// cut at the cell limit, ...). Plain text for logs or a host's UI.
+  final List<String> warnings;
   final FontRegistry fonts;
 
   /// Decoded images of this document only.
