@@ -502,6 +502,7 @@ Uint8List buildPpt(
   PptDoc doc, {
   int edits = 1,
   int editedSlide = 0,
+  SlideSpec? editedSlideSpec,
   bool encryptedToken = false,
   bool encryptedUserEdit = false,
   bool omitCurrentUser = false,
@@ -708,7 +709,7 @@ Uint8List buildPpt(
     } else if (doc.slides.isNotEmpty) {
       final i = editedSlide;
       entries[3 + i] = w.length;
-      w.add(slideRecord(doc.slides[i]));
+      w.add(slideRecord(editedSlideSpec ?? doc.slides[i]));
     }
     final dirOffset = w.length;
     w.add(persistDirectory(entries));
