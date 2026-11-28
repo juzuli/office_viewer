@@ -35,6 +35,29 @@ class ComputedRunStyle {
   final double letterSpacingPt;
   final bool smallCaps;
   final VertAlign vertAlign;
+
+  ComputedRunStyle copyWith({
+    String? fontFamily,
+    double? fontSizePt,
+    bool? bold,
+    bool? italic,
+    bool? underline,
+    Color? color,
+    VertAlign? vertAlign,
+  }) => ComputedRunStyle(
+    fontFamily: fontFamily ?? this.fontFamily,
+    fontSizePt: fontSizePt ?? this.fontSizePt,
+    bold: bold ?? this.bold,
+    italic: italic ?? this.italic,
+    underline: underline ?? this.underline,
+    color: color ?? this.color,
+    strike: strike,
+    doubleStrike: doubleStrike,
+    highlight: highlight,
+    letterSpacingPt: letterSpacingPt,
+    smallCaps: smallCaps,
+    vertAlign: vertAlign ?? this.vertAlign,
+  );
 }
 
 /// Baseline shift of a run (`w:vertAlign`, DOC `sprmCIss`, ODF

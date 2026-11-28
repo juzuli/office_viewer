@@ -640,12 +640,23 @@ void main() {
       w.main.endPara();
       final doc = readDoc(w).document;
       expect(texts(doc.body), ['A claim1 and another2', 'Endi']);
-      expect(doc.footnotes.map((f) => f.id), ['1', '2', 'i']);
+      expect(doc.footnotes.map((f) => f.id), ['1', '2']);
+      expect(doc.endnotes.map((f) => f.id), ['i']);
       expect(doc.footnotes.map((f) => texts(f.blocks).join()), [
         'Source one.',
         'Source two.',
+      ]);
+      expect(doc.endnotes.map((f) => texts(f.blocks).join()), [
         'Endnote text.',
       ]);
+      // The marks are note references, so the paginator can place the notes.
+      final refs = doc.body
+          .whereType<DocParagraph>()
+          .expand((p) => p.runs)
+          .where((r) => r.footnoteId != null || r.endnoteId != null)
+          .map((r) => r.footnoteId ?? r.endnoteId)
+          .toList();
+      expect(refs, ['1', '2', 'i']);
     });
 
     test('bookmarks: names and ranges, hidden ones flagged', () {

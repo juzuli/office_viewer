@@ -221,6 +221,7 @@ class _DocBuilder {
   final Set<int> _sectionEnds = {};
   final Map<int, NoteRef> _noteByRef = {};
   final Map<int, String> _noteLabel = {};
+  final Set<int> _endnoteCps = {};
   final Map<String, Uint8List> images = {};
   final Map<int, DocImage?> _pictureCache = {};
   final Map<String, CharProps> _charCache = {};
@@ -308,6 +309,7 @@ class _DocBuilder {
     var e = 0;
     for (final r in endnoteRefs) {
       _noteByRef[r.refCp] = r;
+      _endnoteCps.add(r.refCp);
       if (r.auto) _noteLabel[r.refCp] = _roman(++e);
     }
     final bookmarks = parseBookmarks(
@@ -365,6 +367,7 @@ class _DocBuilder {
 
     // Footnotes and endnotes.
     final notes = <DocFootnote>[];
+    final endNotes = <DocFootnote>[];
     for (final r in footnoteRefs) {
       final label = _noteLabel[r.refCp] ?? '*';
       final end = r.text.end < pieces.length ? r.text.end : pieces.length;
@@ -377,7 +380,7 @@ class _DocBuilder {
       final label = _noteLabel[r.refCp] ?? '*';
       final end = r.text.end < pieces.length ? r.text.end : pieces.length;
       if (r.text.start >= end) continue;
-      notes.add(
+      endNotes.add(
         DocFootnote(id: label, blocks: _blocks(r.text.start, end, main: false)),
       );
     }
@@ -403,6 +406,7 @@ class _DocBuilder {
       headers: headers,
       footers: footers,
       footnotes: notes,
+      endnotes: endNotes,
       warnings: List.unmodifiable(warnings),
     );
     return DocReadResult(
@@ -800,7 +804,17 @@ class _DocBuilder {
             if (ref != null) {
               final label = _noteLabel[cp];
               if (label != null) {
-                addText(label, _superscript(c), link);
+                // The paginator numbers the mark and places the note.
+                final isEnd = _endnoteCps.contains(cp);
+                addRun(
+                  DocRun(
+                    text: label,
+                    style: _superscript(c),
+                    link: link,
+                    footnoteId: isEnd ? null : label,
+                    endnoteId: isEnd ? label : null,
+                  ),
+                );
               }
             }
           case 0x08:

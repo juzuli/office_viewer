@@ -565,7 +565,7 @@ OpenSuccess _buildDocxFrom(
   for (final f in doc.footers.values) {
     runs(f.blocks);
   }
-  for (final f in doc.footnotes) {
+  for (final f in [...doc.footnotes, ...doc.endnotes]) {
     runs(f.blocks);
   }
   if (families.isEmpty) families.add(BundledFonts.sans);

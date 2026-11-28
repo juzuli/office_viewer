@@ -28,6 +28,7 @@ class DocxDocument {
     this.headers = const {},
     this.footers = const {},
     this.footnotes = const [],
+    this.endnotes = const [],
     this.warnings = const [],
     this.mediaByRelId = const {},
   });
@@ -40,6 +41,9 @@ class DocxDocument {
   final Map<String, DocHeaderFooter> headers;
   final Map<String, DocHeaderFooter> footers;
   final List<DocFootnote> footnotes;
+
+  /// Endnotes, printed after the last body content.
+  final List<DocFootnote> endnotes;
   final List<String> warnings;
 
   /// Relationship id → image part path (from document part rels). The bytes
@@ -293,6 +297,8 @@ class DocRun {
     this.brKind,
     this.field,
     this.link,
+    this.footnoteId,
+    this.endnoteId,
   });
 
   final String text;
@@ -308,6 +314,11 @@ class DocRun {
   /// Hyperlink target: an external URL, or `#bookmark` for an anchor.
   final String? link;
 
+  /// `w:footnoteReference` / `w:endnoteReference`: the id of the note this
+  /// run marks. The mark text is the note's number, set by the paginator.
+  final String? footnoteId;
+  final String? endnoteId;
+
   DocRun withLink(String? target) => DocRun(
     text: text,
     style: style,
@@ -317,9 +328,13 @@ class DocRun {
     brKind: brKind,
     field: field,
     link: target,
+    footnoteId: footnoteId,
+    endnoteId: endnoteId,
   );
 
   bool get hasContent =>
+      footnoteId != null ||
+      endnoteId != null ||
       text.isNotEmpty ||
       image != null ||
       chart != null ||

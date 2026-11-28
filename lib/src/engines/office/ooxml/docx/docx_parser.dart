@@ -25,6 +25,8 @@ const _relFooter =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer';
 const _relFootnotes =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes';
+const _relEndnotes =
+    'http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes';
 const _relOfficeDocument =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
@@ -128,6 +130,23 @@ class DocxParser {
       }
     }
 
+    final endnotes = <DocFootnote>[];
+    for (final r in docRels.items) {
+      if (r.type == _relEndnotes && !r.external) {
+        final path = _resolvePartTarget(mainPart, r.target);
+        endnotes.addAll(
+          _parseFootnotes(
+            path,
+            package,
+            styleSheet,
+            mediaByRelId,
+            warnings,
+            element: 'endnote',
+          ),
+        );
+      }
+    }
+
     XmlDocument docXml;
     try {
       docXml = XmlDocument.parse(documentText);
@@ -209,6 +228,7 @@ class DocxParser {
       headers: headers,
       footers: footers,
       footnotes: footnotes,
+      endnotes: endnotes,
       warnings: warnings,
       mediaByRelId: mediaByRelId,
     );
@@ -364,15 +384,16 @@ class DocxParser {
     PackageReader package,
     DocxStyleSheet sheet,
     Map<String, String> media,
-    List<String> warnings,
-  ) {
+    List<String> warnings, {
+    String element = 'footnote',
+  }) {
     final text = package.readPartUtf8(path);
     if (text == null) return const [];
     final out = <DocFootnote>[];
     try {
       final doc = XmlDocument.parse(text);
       for (final fn in doc.descendants.whereType<XmlElement>()) {
-        if (fn.name.local != 'footnote') continue;
+        if (fn.name.local != element) continue;
         final id = docxAttr(fn, 'id');
         if (id == null || id == '-1' || id == '0') continue;
         final blocks = <DocBodyBlock>[];
@@ -524,6 +545,10 @@ class DocxParser {
           if (branch != null) addChildren(branch);
         } else if (local == 't') {
           out.add(DocRun(text: child.innerText, style: style));
+        } else if (local == 'footnoteReference') {
+          out.add(DocRun(footnoteId: docxAttr(child, 'id'), style: style));
+        } else if (local == 'endnoteReference') {
+          out.add(DocRun(endnoteId: docxAttr(child, 'id'), style: style));
         } else if (local == 'tab') {
           out.add(DocRun(tab: true, style: style));
         } else if (local == 'br') {

@@ -48,6 +48,7 @@ class DocHeading {
 /// bumps their `revision`.
 class DocxPaginator {
   DocxPaginator(this.doc, this.fonts) {
+    _numberNotes();
     _sectionIndex = 0;
     _startPage(force: true);
   }
@@ -78,6 +79,16 @@ class DocxPaginator {
   int _published = 0;
 
   _TableState? _table;
+
+  // Footnotes: numbers by order of reference, the notes of the page being
+  // filled and the height they take at its bottom.
+  final Map<String, int> _noteNumber = {};
+  final Map<String, int> _endnoteNumber = {};
+  final Map<String, DocFootnote> _noteById = {};
+  final Map<String, DocFootnote> _endnoteById = {};
+  final List<String> _pageNotes = [];
+  double _reserve = 0;
+  final Map<(String, double), double> _noteHeights = {};
 
   /// `(page, opIndex, builder)`: ops that mention `NUMPAGES`.
   final List<_Fixup> _fixups = [];
@@ -171,9 +182,15 @@ class DocxPaginator {
         )
       : doc.sections[math.min(_sectionIndex, doc.sections.length - 1)];
 
-  double get _bottom => _sec.pageHeightPt - _sec.contentBottomPt;
+  /// The bottom of the text area, above the footnotes of the page.
+  double get _bottom => _pageBottom - _reserve;
+
+  double get _pageBottom => _sec.pageHeightPt - _sec.contentBottomPt;
 
   void _startPage({bool force = false}) {
+    if (pages.isNotEmpty) _emitNotes();
+    _reserve = 0;
+    _pageNotes.clear();
     _sec = _sectionNow();
     _page = PageContent(
       size: ui.Size(_sec.pageWidthPt, _sec.pageHeightPt),
@@ -288,11 +305,9 @@ class DocxPaginator {
 
   // --- paragraphs ------------------------------------------------------------
 
-  ({TextPara para, bool usesTotal, bool usesPage}) _textPara(
-    DocParagraph p, {
-    required int pageNumber,
-    int? total,
-  }) {
+  ({TextPara para, bool usesTotal, bool usesPage, List<(int, String)> refs})
+  _textPara(DocParagraph p, {required int pageNumber, int? total}) {
+    final refs = <(int, String)>[];
     final text = StringBuffer();
     final runs = <StyledRun>[];
     final links = <LinkSpan>[];
@@ -332,6 +347,22 @@ class DocxPaginator {
     }
 
     for (final r in p.runs) {
+      final noteId = r.footnoteId ?? r.endnoteId;
+      if (noteId != null) {
+        final isFoot = r.footnoteId != null;
+        final n = (isFoot ? _noteNumber : _endnoteNumber)[noteId];
+        if (n != null) {
+          if (isFoot) refs.add((text.length, noteId));
+          add(
+            isFoot ? '$n' : _roman(n),
+            r.style.vertAlign == VertAlign.baseline
+                ? r.style.copyWith(vertAlign: VertAlign.superscript)
+                : r.style,
+            null,
+          );
+        }
+        continue;
+      }
       final field = r.field;
       if (field != null) {
         final instr = field.instruction.toUpperCase();
@@ -395,6 +426,7 @@ class DocxPaginator {
       ),
       usesTotal: usesTotal,
       usesPage: usesPage,
+      refs: refs,
     );
   }
 
@@ -406,6 +438,202 @@ class DocxPaginator {
     } finally {
       laid.dispose();
     }
+  }
+
+  /// Line heights plus, for each line, the footnotes referenced on it.
+  (List<double>, List<List<String>>) _measureWithNotes(
+    TextPara para,
+    double width,
+    List<(int, String)> refs,
+  ) {
+    final laid = layoutTextBlock(TextBlock(paras: [para]), width, fonts);
+    try {
+      final paragraph = laid.paras.first.paragraph;
+      final heights = lineHeights(paragraph);
+      final notes = List.generate(heights.length, (_) => <String>[]);
+      final shift = para.style.indentFirstPt > 0.5 ? 1 : 0;
+      for (final (offset, id) in refs) {
+        final line = paragraph.getLineNumberAt(offset + shift) ?? 0;
+        notes[line.clamp(0, notes.length - 1)].add(id);
+      }
+      return (heights, notes);
+    } finally {
+      laid.dispose();
+    }
+  }
+
+  // --- footnotes and endnotes ---------------------------------------------------
+
+  static const double _noteSeparatorH = 12;
+
+  /// Numbers the notes in the order they are referenced (body, tables).
+  void _numberNotes() {
+    for (final f in doc.footnotes) {
+      _noteById[f.id] = f;
+    }
+    for (final f in doc.endnotes) {
+      _endnoteById[f.id] = f;
+    }
+    void walk(List<DocBodyBlock> blocks) {
+      for (final b in blocks) {
+        switch (b) {
+          case DocParagraph():
+            for (final r in b.runs) {
+              final fid = r.footnoteId;
+              if (fid != null && _noteById.containsKey(fid)) {
+                _noteNumber.putIfAbsent(fid, () => _noteNumber.length + 1);
+              }
+              final eid = r.endnoteId;
+              if (eid != null && _endnoteById.containsKey(eid)) {
+                _endnoteNumber.putIfAbsent(
+                  eid,
+                  () => _endnoteNumber.length + 1,
+                );
+              }
+            }
+          case DocTable():
+            for (final row in b.rows) {
+              for (final c in row.cells) {
+                walk(c.blocks);
+              }
+            }
+          case DocSectionBreak():
+            break;
+        }
+      }
+    }
+
+    walk(doc.body);
+  }
+
+  String _roman(int n) {
+    const marks = [
+      (1000, 'm'),
+      (900, 'cm'),
+      (500, 'd'),
+      (400, 'cd'),
+      (100, 'c'),
+      (90, 'xc'),
+      (50, 'l'),
+      (40, 'xl'),
+      (10, 'x'),
+      (9, 'ix'),
+      (5, 'v'),
+      (4, 'iv'),
+      (1, 'i'),
+    ];
+    final b = StringBuffer();
+    var v = n;
+    for (final (value, sym) in marks) {
+      while (v >= value) {
+        b.write(sym);
+        v -= value;
+      }
+    }
+    return b.toString();
+  }
+
+  /// The paragraphs of a note: its mark (superscript) then its text.
+  List<TextPara> _noteParas(DocFootnote note, String label) {
+    final out = <TextPara>[];
+    var first = true;
+    for (final b in note.blocks) {
+      if (b is! DocParagraph) continue;
+      var runs = b.runs;
+      if (first) {
+        first = false;
+        final base = runs.isNotEmpty
+            ? runs.first.style
+            : const ComputedRunStyle();
+        final mark = DocRun(
+          text: label,
+          style: base.copyWith(vertAlign: VertAlign.superscript),
+        );
+        final lead = b.runs.map((r) => r.text).join().startsWith(RegExp(r'\s'))
+            ? const <DocRun>[]
+            : [DocRun(text: ' ', style: base)];
+        runs = [mark, ...lead, ...runs];
+      }
+      final r = _textPara(
+        DocParagraph(runs: runs, pStyleId: b.pStyleId, paraStyle: b.paraStyle),
+        pageNumber: _page.index + 1,
+      );
+      if (r.para.text.trim().isEmpty) continue;
+      out.add(r.para);
+    }
+    return out;
+  }
+
+  /// Height of footnote [id] at the current text width.
+  double _noteHeight(String id) {
+    final note = _noteById[id];
+    if (note == null) return 0;
+    final w = _sec.contentWidthPt;
+    return _noteHeights.putIfAbsent((id, w), () {
+      var h = 0.0;
+      for (final p in _noteParas(note, '${_noteNumber[id]}')) {
+        h += _measure(p, w).fold<double>(0, (a, v) => a + v);
+      }
+      return math.min(h, _sec.contentHeightPt * 0.4);
+    });
+  }
+
+  /// What reserving the notes [ids] (those not yet on the page) costs.
+  double _noteCost(Iterable<String> ids) {
+    var cost = 0.0;
+    var first = _pageNotes.isEmpty;
+    final seen = <String>{};
+    for (final id in ids) {
+      if (_pageNotes.contains(id) || !seen.add(id)) continue;
+      cost += _noteHeight(id) + (first ? _noteSeparatorH : 0);
+      first = false;
+    }
+    return cost;
+  }
+
+  void _addPageNotes(Iterable<String> ids) {
+    final cost = _noteCost(ids);
+    for (final id in ids) {
+      if (!_pageNotes.contains(id)) _pageNotes.add(id);
+    }
+    _reserve += cost;
+  }
+
+  /// Draws the footnotes of the page being finished at its bottom.
+  void _emitNotes() {
+    if (_pageNotes.isEmpty) return;
+    final paras = <TextPara>[];
+    for (final id in _pageNotes) {
+      final note = _noteById[id];
+      if (note != null) paras.addAll(_noteParas(note, '${_noteNumber[id]}'));
+    }
+    if (paras.isEmpty) return;
+    final w = _sec.contentWidthPt;
+    var h = 0.0;
+    for (final p in paras) {
+      h += _measure(p, w).fold<double>(0, (a, v) => a + v);
+    }
+    h = math.min(h, math.max(0.0, _reserve - _noteSeparatorH));
+    final top = _pageBottom - h;
+    _page.ops
+      ..add(
+        FillRectOp(
+          ui.Rect.fromLTWH(
+            _sec.contentLeftPt,
+            top - 6,
+            math.min(144, w * 0.4),
+            0.5,
+          ),
+          const ui.Color(0xFF000000),
+        ),
+      )
+      ..add(
+        TextOp(
+          TextBlock(paras: paras, vAlign: TextVAlign.top),
+          ui.Rect.fromLTWH(_sec.contentLeftPt, top, w, h),
+        ),
+      );
+    _pageNotes.clear();
   }
 
   bool _contextualSuppress(DocParagraph? a, DocParagraph? b) {
@@ -546,14 +774,20 @@ class DocxPaginator {
     var builtFor = _page.index + 1;
     var built = _textPara(src, pageNumber: builtFor);
     var para = built.para;
-    final heights = _measure(para, width);
+    final measured = _measureWithNotes(para, width, built.refs);
+    final heights = measured.$1;
+    final lineNotes = measured.$2;
     final n = heights.length;
     var i = 0;
     while (i < n) {
       final avail = _bottom - _y;
       var k = 0;
       var sum = 0.0;
-      while (i + k < n && sum + heights[i + k] <= avail + 0.01) {
+      while (i + k < n) {
+        final cost = _noteCost([
+          for (var j = 0; j <= k; j++) ...lineNotes[i + j],
+        ]);
+        if (sum + heights[i + k] + cost > avail + 0.01) break;
         sum += heights[i + k];
         k++;
       }
@@ -593,6 +827,7 @@ class DocxPaginator {
           box,
         ),
       );
+      _addPageNotes([for (var j = 0; j < k; j++) ...lineNotes[i + j]]);
       _pageHasBody = true;
       if (built.usesTotal && whole) {
         // NUMPAGES inside body text: patched in [finalize].
@@ -802,7 +1037,11 @@ class DocxPaginator {
       if (b is DocParagraph) {
         final r = _textPara(b, pageNumber: _page.index + 1);
         final lines = _measure(r.para, inner);
-        flow.add(_FlowItem.paragraph(r.para, lines, b));
+        flow.add(
+          _FlowItem.paragraph(r.para, lines, b, [
+            for (final (_, id) in r.refs) id,
+          ]),
+        );
         contentH += lines.fold<double>(0, (a, v) => a + v);
       } else if (b is DocTable && depth < _maxNestedTables) {
         final (ops, h) = _tableLocal(b, inner, depth + 1);
@@ -932,6 +1171,7 @@ class DocxPaginator {
         for (final name in it.source?.bookmarks ?? const <String>[]) {
           anchors.putIfAbsent(name, () => DocAnchor(_page.index, top));
         }
+        if (it.notes.isNotEmpty) _addPageNotes(it.notes);
       }
     }
   }
@@ -1110,52 +1350,59 @@ class DocxPaginator {
   // --- end of body -----------------------------------------------------------
 
   void _finishBody() {
-    _footnotes();
+    _endnotes();
+    _emitNotes();
     _finished = true;
   }
 
-  void _footnotes() {
-    if (doc.footnotes.isEmpty) return;
-    final paras = <TextPara>[];
-    for (final fn in doc.footnotes) {
-      for (final b in fn.blocks) {
+  /// Endnotes follow the last body content, after a separator.
+  void _endnotes() {
+    if (_endnoteNumber.isEmpty) return;
+    final ids = _endnoteNumber.keys.toList()
+      ..sort((a, b) => _endnoteNumber[a]!.compareTo(_endnoteNumber[b]!));
+    _ensureSpace(36);
+    _y += 8;
+    _page.ops.add(
+      FillRectOp(
+        ui.Rect.fromLTWH(
+          _sec.contentLeftPt,
+          _y,
+          math.min(144, _sec.contentWidthPt * 0.4),
+          0.5,
+        ),
+        const ui.Color(0xFF000000),
+      ),
+    );
+    _y += 6;
+    for (final id in ids) {
+      final note = _endnoteById[id]!;
+      var first = true;
+      for (final b in note.blocks) {
         if (b is! DocParagraph) continue;
-        final r = _textPara(b, pageNumber: _page.index + 1);
-        if (r.para.text.trim().isEmpty) continue;
-        final label = '${fn.id}. ';
-        paras.add(
-          TextPara(
-            text: '$label${r.para.text}',
-            runs: [
-              StyledRun(
-                start: 0,
-                end: label.length + r.para.text.length,
-                style: ComputedRunStyle(
-                  fontFamily: r.para.firstStyle.fontFamily,
-                  fontSizePt: 9,
-                  color: r.para.firstStyle.color,
-                ),
-              ),
-            ],
-            style: const ComputedParaStyle(lineSpacingMultiple: 1.1),
+        var runs = b.runs;
+        if (first) {
+          first = false;
+          final base = runs.isNotEmpty
+              ? runs.first.style
+              : const ComputedRunStyle();
+          runs = [
+            DocRun(
+              text: _roman(_endnoteNumber[id]!),
+              style: base.copyWith(vertAlign: VertAlign.superscript),
+            ),
+            DocRun(text: ' ', style: base),
+            ...runs,
+          ];
+        }
+        _paragraph(
+          DocParagraph(
+            runs: runs,
+            pStyleId: b.pStyleId,
+            paraStyle: b.paraStyle,
           ),
         );
       }
     }
-    if (paras.isEmpty) return;
-    final w = _sec.contentWidthPt;
-    var h = 0.0;
-    for (final p in paras) {
-      h += _measure(p, w).fold<double>(0, (a, v) => a + v);
-    }
-    h = math.min(h, _sec.contentHeightPt);
-    if (_y + h > _bottom && _pageHasBody) _newPage();
-    _page.ops.add(
-      TextOp(
-        TextBlock(paras: paras, vAlign: TextVAlign.bottom),
-        ui.Rect.fromLTWH(_sec.contentLeftPt, _bottom - h, w, h),
-      ),
-    );
   }
 
   /// Settles `NUMPAGES` now that the page count is known: patches the
@@ -1247,14 +1494,22 @@ class _TCell {
 }
 
 class _FlowItem {
-  _FlowItem.paragraph(TextPara p, this.lines, DocParagraph this.source)
-    : para = p,
+  _FlowItem.paragraph(
+    TextPara p,
+    this.lines,
+    DocParagraph this.source,
+    this.notes,
+  ) : para = p,
       ops = null,
       height = 0;
   _FlowItem.nested(this.ops, this.height)
     : para = null,
       lines = const [],
-      source = null;
+      source = null,
+      notes = const [];
+
+  /// Footnotes referenced in the paragraph.
+  final List<String> notes;
 
   final TextPara? para;
   final List<double> lines;
