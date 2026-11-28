@@ -6,6 +6,8 @@ import 'dart:ui' show Color, TextAlign;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/src/engines/office/limits.dart';
+import 'package:office_viewer/src/engines/office/model/style.dart'
+    show VertAlign;
 import 'package:office_viewer/src/engines/office/ooxml/docx/docx_model.dart';
 import 'package:office_viewer/src/errors.dart';
 
@@ -146,7 +148,7 @@ void main() {
       expect(runs[1].style.color, const Color(0xFF123456));
     });
 
-    test('superscript shrinks, caps upper-cases', () {
+    test('superscript is a baseline shift, caps upper-cases', () {
       final w = DocWriter();
       w.main
         ..run('abc', chpx: caps())
@@ -154,7 +156,7 @@ void main() {
         ..endPara();
       final runs = (readDoc(w).document.body.first as DocParagraph).runs;
       expect(runs[0].text, 'ABC');
-      expect(runs[1].style.fontSizePt, lessThan(runs[0].style.fontSizePt));
+      expect(runs[1].style.vertAlign, VertAlign.superscript);
     });
 
     test('toggle 0x81 inverts the style value', () {
