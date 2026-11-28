@@ -119,32 +119,40 @@ class PdfEngine extends OfficeEngine {
           maxBytes: options.maxBytes,
         );
       } on PdfBackendException catch (e, st) {
-        // Without native password support the backend can only say "needs a
-        // password"; the Dart layer decrypts and rewrites the file instead.
+        // Without native password support the backend can only say "may need
+        // a password" (it also says so for a file that merely mentions
+        // /Encrypt, or whose user password is empty): the Dart layer decrypts
+        // and rewrites the file instead. With no password given it is asked
+        // to try the empty one, which opens owner-only documents silently.
         final password = options.password;
-        if (e.code == PdfBackendErrorCode.passwordRequired &&
-            !caps.supportsNativePassword &&
-            password != null) {
-          plainBytes = await _structure.decryptToPlainPdf(
-            source,
-            password,
-            cancel: options.cancel,
-          );
-          if (plainBytes == null) {
-            throw EncryptionUnsupportedError(
-              'This device cannot open password-protected PDFs yet: the '
-              'operating system renderer has no password support here.',
-              cause: e,
-              stackTrace: st,
-            );
-          }
-          opened = await backend.openDocument(
-            bytes: plainBytes,
-            maxBytes: options.maxBytes,
-          );
-        } else {
+        if (e.code != PdfBackendErrorCode.passwordRequired ||
+            caps.supportsNativePassword) {
           rethrow;
         }
+        try {
+          plainBytes = await _structure.decryptToPlainPdf(
+            source,
+            password ?? '',
+            cancel: options.cancel,
+          );
+        } on IncorrectPasswordError {
+          // The empty password does not unlock it: ask the user.
+          if (password == null) throw const PasswordRequiredError();
+          rethrow;
+        }
+        if (plainBytes == null) {
+          if (password == null) throw const PasswordRequiredError();
+          throw EncryptionUnsupportedError(
+            'This device cannot open password-protected PDFs yet: the '
+            'operating system renderer has no password support here.',
+            cause: e,
+            stackTrace: st,
+          );
+        }
+        opened = await backend.openDocument(
+          bytes: plainBytes,
+          maxBytes: options.maxBytes,
+        );
       }
     } on PdfBackendException catch (e, st) {
       throw _mapOpenError(e, st, hasPassword: options.password != null);

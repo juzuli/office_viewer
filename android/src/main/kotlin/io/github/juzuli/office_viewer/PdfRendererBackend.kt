@@ -3,7 +3,6 @@ package io.github.juzuli.office_viewer
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Rect
 import android.os.ParcelFileDescriptor
 import java.io.File
@@ -161,6 +160,15 @@ class PdfRendererBackend(private val context: Context) : PdfHostApi {
 
         var first: NativePdfDocument? = null
         try {
+            // Without native password support, an encrypted or headerless file
+            // must not reach the PdfRenderer constructor (see EncryptionProbe).
+            if (!mode.supportsPassword && !EncryptionProbe.hasPdfHeader(file)) {
+                // A failing constructor poisons PdfRenderer on these devices.
+                throw PdfBackendError("corrupt", "Not a PDF (no %PDF- header).")
+            }
+            if (!mode.supportsPassword && EncryptionProbe.mightBeEncrypted(file)) {
+                throw PdfBackendError("password_required", "The PDF may be password protected.")
+            }
             first = openRenderer(file, request.password)
             val count = first.pageCount
             if (count <= 0) throw PdfBackendError("corrupt", "The PDF has no pages.")
@@ -279,14 +287,22 @@ class PdfRendererBackend(private val context: Context) : PdfHostApi {
         try {
             bitmap = bitmaps.acquire(w, h)
             bitmap.eraseColor(Color.WHITE)
-            val matrix = Matrix().apply {
-                setScale(scale.toFloat(), scale.toFloat())
-                postTranslate((-request.left * scale).toFloat(), (-request.top * scale).toFloat())
-            }
             val clip = Rect(0, 0, w, h)
             doc.pool.use { renderer ->
                 if (job.isCancelled) throw PdfBackendError("cancelled", "The tile request was cancelled.")
                 renderer.openPage(request.page.toInt()).use { page ->
+                    // Display point (points, after rotation) -> pixel: scale and
+                    // translate; on old Android also undo the page rotation the
+                    // renderer would otherwise ignore (see RotationFix).
+                    val rotation = if (RotationFix.needed) {
+                        doc.rotations.getOrPut(request.page.toInt()) { RotationFix.measure(page) }
+                    } else {
+                        0
+                    }
+                    val matrix = RotationFix.displayToPage(
+                        rotation, page.width, page.height, scale.toFloat(), scale.toFloat(),
+                        request.left.toFloat(), request.top.toFloat(),
+                    )
                     page.render(bitmap, clip, matrix)
                 }
             }
@@ -311,6 +327,9 @@ class PdfRendererBackend(private val context: Context) : PdfHostApi {
 
     private inner class PdfDocumentState(val id: Long, val pageCount: Int, val pool: RendererPool) {
         val jobs: MutableSet<TileJob> = ConcurrentHashMap.newKeySet()
+
+        /** Measured `/Rotate` per page, on devices that need [RotationFix]. */
+        val rotations = ConcurrentHashMap<Int, Int>()
     }
 
     companion object {

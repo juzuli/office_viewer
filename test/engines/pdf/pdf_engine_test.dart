@@ -316,6 +316,37 @@ void main() {
       expect(tile.width, 256);
     });
 
+    test('no password: the empty one is tried (owner-only files)', () async {
+      final provider = _DecryptingProvider(
+        expected: '',
+        plain: Uint8List.fromList('%PDF-1.7 plain'.codeUnits),
+      );
+      final e = PdfEngine(backend: backend, structure: provider);
+      final h = await e.open(_file);
+      addTearDown(h.close);
+      expect(provider.passwords, ['']);
+      expect(h.parts, isNotEmpty);
+    });
+
+    test('no password: a user password still means a prompt', () async {
+      final provider = _DecryptingProvider(
+        expected: 'open-sesame',
+        plain: Uint8List(1),
+      );
+      final e = PdfEngine(backend: backend, structure: provider);
+      await expectLater(
+        e.open(_file),
+        throwsA(
+          isA<PasswordRequiredError>().having(
+            (e) => e is IncorrectPasswordError,
+            'incorrect',
+            isFalse,
+          ),
+        ),
+      );
+      expect(provider.passwords, ['']);
+    });
+
     test('the Dart verifier\'s wrong-password error is surfaced', () async {
       final provider = _DecryptingProvider(
         expected: 'other',
@@ -672,6 +703,7 @@ class _DecryptingProvider extends PdfStructureProvider {
   final String expected;
   final Uint8List plain;
   int decryptCalls = 0;
+  final List<String> passwords = [];
   bool openedWithPlain = false;
 
   @override
@@ -681,6 +713,7 @@ class _DecryptingProvider extends PdfStructureProvider {
     CancellationToken cancel = CancellationToken.none,
   }) async {
     decryptCalls++;
+    passwords.add(password);
     if (password != expected) throw const IncorrectPasswordError();
     return plain;
   }

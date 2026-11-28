@@ -20,12 +20,20 @@ final class NativePdfBackend implements PdfRenderBackend {
 
   Future<PdfBackendCapabilities>? _capabilities;
 
+  /// Known after the first [capabilities] call, so [renderTile] can send its
+  /// request without an extra async hop (a `cancel` issued right after must
+  /// not overtake the request it targets).
+  TilePixelFormat? _format;
+
   @override
   Future<PdfBackendCapabilities> capabilities() {
     final cached = _capabilities;
     if (cached != null) return cached;
     final fresh = _guard(() async {
       final info = await _api.info();
+      _format = info.pixelFormat == 1
+          ? TilePixelFormat.bgra8888
+          : TilePixelFormat.rgba8888;
       return PdfBackendCapabilities(
         supportsNativePassword: info.supportsNativePassword,
         maxConcurrentRenders: info.maxConcurrentRenders.clamp(1, 8),
@@ -82,7 +90,7 @@ final class NativePdfBackend implements PdfRenderBackend {
     required int requestId,
   }) {
     return _guard(() async {
-      final format = (await capabilities()).pixelFormat;
+      final format = _format ?? (await capabilities()).pixelFormat;
       final tile = await _api.renderTile(
         PdfTileRequest(
           docId: docId,

@@ -32,14 +32,17 @@ abstract class PdfStructureProvider {
   /// password-protected document into a plain PDF the OS renderer can open,
   /// by decrypting every object and rewriting the file without `/Encrypt`.
   ///
-  /// Called when the backend reports that the document needs a password and
-  /// [password] was supplied. Return the plain PDF bytes (the engine hands
+  /// Called when the backend reports that the document may need a password.
+  /// [password] is what the user typed, or `''` on the first attempt (so
+  /// documents whose user password is empty, "owner-only" files, open without
+  /// a prompt). The backend's probe can be a false positive: for a file that
+  /// is not encrypted, return the original bytes. Return the plain PDF bytes (the engine hands
   /// them to the backend, which keeps them in a private temp file that is
   /// deleted when the document closes), or null when this provider cannot
   /// unlock the file.
   ///
   /// Throws `IncorrectPasswordError` when [password] does not unlock the
-  /// document, and `EncryptionUnsupportedError` for security handlers it does
+  /// document (for `''` the engine turns it into `PasswordRequiredError`), and `EncryptionUnsupportedError` for security handlers it does
   /// not implement. Read the source with `readSourceBytes` from
   /// `engine_support.dart`.
   Future<Uint8List?> decryptToPlainPdf(
