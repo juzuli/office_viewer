@@ -42,6 +42,7 @@ class OfficeViewOptions {
     this.zoomSteps,
     this.pointsToLogicalPixels,
     this.panEnabled = true,
+    this.directionalPanLock = true,
     this.zoomEnabled = true,
     this.doubleTapZoomEnabled = true,
     this.selectionEnabled = true,
@@ -86,6 +87,17 @@ class OfficeViewOptions {
   /// When false, dragging does not move the document. Programmatic
   /// navigation still works.
   final bool panEnabled;
+
+  /// Keeps a drag on the axis it starts along, so a vertical scroll by thumb
+  /// (rarely a straight line) does not drift sideways. A drag that starts
+  /// within about 35 degrees of the scrolling axis, or 30 degrees of the
+  /// other one, moves along that axis only until the finger lifts, and so
+  /// does its fling; a clearly diagonal drag pans freely. Pinch zoom is never
+  /// locked.
+  ///
+  /// Independently of this, a drag never moves the document sideways when it
+  /// does not overflow sideways (fit width), and likewise vertically.
+  final bool directionalPanLock;
 
   /// When false, pinch and Ctrl+wheel do not zoom. `setZoom` still works.
   final bool zoomEnabled;
@@ -146,6 +158,7 @@ class OfficeViewOptions {
     List<double>? zoomSteps,
     double? pointsToLogicalPixels,
     bool? panEnabled,
+    bool? directionalPanLock,
     bool? zoomEnabled,
     bool? doubleTapZoomEnabled,
     bool? selectionEnabled,
@@ -170,6 +183,7 @@ class OfficeViewOptions {
       pointsToLogicalPixels:
           pointsToLogicalPixels ?? this.pointsToLogicalPixels,
       panEnabled: panEnabled ?? this.panEnabled,
+      directionalPanLock: directionalPanLock ?? this.directionalPanLock,
       zoomEnabled: zoomEnabled ?? this.zoomEnabled,
       doubleTapZoomEnabled: doubleTapZoomEnabled ?? this.doubleTapZoomEnabled,
       selectionEnabled: selectionEnabled ?? this.selectionEnabled,
@@ -199,6 +213,7 @@ class OfficeViewOptions {
       listEquals(other.zoomSteps, zoomSteps) &&
       other.pointsToLogicalPixels == pointsToLogicalPixels &&
       other.panEnabled == panEnabled &&
+      other.directionalPanLock == directionalPanLock &&
       other.zoomEnabled == zoomEnabled &&
       other.doubleTapZoomEnabled == doubleTapZoomEnabled &&
       other.selectionEnabled == selectionEnabled &&
@@ -223,6 +238,7 @@ class OfficeViewOptions {
     zoomSteps == null ? null : Object.hashAll(zoomSteps!),
     pointsToLogicalPixels,
     panEnabled,
+    directionalPanLock,
     zoomEnabled,
     doubleTapZoomEnabled,
     selectionEnabled,

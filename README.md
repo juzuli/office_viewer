@@ -231,6 +231,7 @@ controller.lockZoom(); // lockPan(), setInteraction(panEnabled: false)
 | `minZoom` / `maxZoom` | Zoom range as a `ZoomLevel` | `fitPage` / `percent(500)` |
 | `initialZoom` | Where a document opens | pages and slides fit the width (at most 150%), sheets 100% |
 | `panEnabled`, `zoomEnabled`, `doubleTapZoomEnabled` | Gesture locks | `true` |
+| `directionalPanLock` | A drag that starts mostly vertical (or horizontal) stays on that axis until the finger lifts, so a thumb's arc does not drift sideways; clearly diagonal drags and pinches move freely. Documents never shift sideways when nothing overflows sideways | `true` |
 | `selectionEnabled`, `linksEnabled`, `keyboardEnabled`, `wheelEnabled`, `scrollbarsEnabled` | Feature toggles | `true` |
 | `tileCacheBytes` | Rendered-tile cache budget | 64 MB on phones, 192 MB on desktop |
 | `maxPageDevicePxPerPoint` / `maxSheetDevicePxPerPoint` | Sharpest level of detail rendered | `8` / `4` |

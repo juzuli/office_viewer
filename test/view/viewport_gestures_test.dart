@@ -56,6 +56,45 @@ Future<void> _wheel(
   await tester.pump();
 }
 
+/// Drags from [start] in [steps] equal moves of [step], pumping a frame after
+/// each, and calls [during] after every move (before the finger lifts).
+Future<void> _drag(
+  WidgetTester tester,
+  Offset start,
+  Offset step, {
+  int steps = 6,
+  void Function()? during,
+  bool release = true,
+}) async {
+  final g = await tester.startGesture(start);
+  await tester.pump();
+  for (var i = 0; i < steps; i++) {
+    await g.moveBy(step);
+    await tester.pump(const Duration(milliseconds: 16));
+    during?.call();
+  }
+  if (release) {
+    await g.up();
+    await tester.pumpAndSettle();
+  }
+}
+
+/// Zooms to [percent] and centres the view on the middle of part 1, so a drag
+/// can move either way along both axes.
+Future<void> _zoomToMiddle(ViewHarness h, double percent) async {
+  h.controller.setZoom(ZoomLevel.percent(percent));
+  await h.tester.pumpAndSettle();
+  final vp = h.viewport;
+  final t = vp.transform;
+  final mid = vp.layout!.partRect(1).center;
+  final origin = mid - Offset(200 / t.scale, 300 / t.scale);
+  vp.jumpTo(t.withOrigin(vp.clampOrigin(origin, t.scale)));
+  await h.tester.pump();
+  final (lo, hi) = vp.originBounds(t.scale);
+  expect(hi.dx - lo.dx, greaterThan(100), reason: 'wider than the view');
+  expect(vp.transform.origin.dx, inExclusiveRange(lo.dx, hi.dx));
+}
+
 void main() {
   group('pinch', () {
     testWidgets('two fingers zoom around the point between them', (
@@ -289,9 +328,10 @@ void main() {
         fileName: 'b.xlsx',
       );
       final before = h.viewport.transform.origin;
+      // Clearly diagonal (37 degrees off vertical), so it is not axis-locked.
       await tester.flingFrom(
         const Offset(300, 500),
-        const Offset(-100, -200),
+        const Offset(-150, -200),
         2000,
       );
       await tester.pumpAndSettle();
@@ -329,6 +369,212 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(h.viewport.transform, before);
+    });
+  });
+
+  group('drag direction', () {
+    testWidgets('fit width: a slanted vertical drag never moves sideways, '
+        'not even while the finger is down', (tester) async {
+      final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 10));
+      final x0 = h.viewport.transform.origin.dx;
+      final y0 = h.viewport.transform.origin.dy;
+      // About 17 degrees off vertical: a thumb's arc.
+      await _drag(
+        tester,
+        const Offset(150, 500),
+        const Offset(12, -40),
+        during: () => expect(
+          h.viewport.transform.origin.dx,
+          closeTo(x0, 1e-9),
+          reason: 'no sideways stretch during the drag',
+        ),
+      );
+      expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9));
+      expect(h.viewport.transform.origin.dy, greaterThan(y0));
+    });
+
+    testWidgets('fit width: even a diagonal drag or fling stays vertical', (
+      tester,
+    ) async {
+      final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 10));
+      final x0 = h.viewport.transform.origin.dx;
+      await _drag(
+        tester,
+        const Offset(100, 500),
+        const Offset(30, -30),
+        during: () => expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9)),
+      );
+      await tester.flingFrom(
+        const Offset(100, 500),
+        const Offset(120, -120),
+        2500,
+      );
+      await tester.pumpAndSettle();
+      expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9));
+    });
+
+    testWidgets('zoomed in: a mostly vertical drag is locked to vertical', (
+      tester,
+    ) async {
+      final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 4));
+      await _zoomToMiddle(h, 250);
+      final x0 = h.viewport.transform.origin.dx;
+      final y0 = h.viewport.transform.origin.dy;
+      await _drag(
+        tester,
+        const Offset(150, 450),
+        const Offset(14, -45),
+        during: () => expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9)),
+      );
+      expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9));
+      expect(h.viewport.transform.origin.dy, greaterThan(y0));
+    });
+
+    testWidgets('zoomed in: a mostly horizontal drag is locked to horizontal', (
+      tester,
+    ) async {
+      final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 4));
+      await _zoomToMiddle(h, 250);
+      final x0 = h.viewport.transform.origin.dx;
+      final y0 = h.viewport.transform.origin.dy;
+      await _drag(
+        tester,
+        const Offset(300, 300),
+        const Offset(-45, 12),
+        during: () => expect(h.viewport.transform.origin.dy, closeTo(y0, 1e-9)),
+      );
+      expect(h.viewport.transform.origin.dy, closeTo(y0, 1e-9));
+      expect(h.viewport.transform.origin.dx, greaterThan(x0));
+    });
+
+    testWidgets('zoomed in: a clearly diagonal drag pans both ways', (
+      tester,
+    ) async {
+      final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 4));
+      await _zoomToMiddle(h, 250);
+      final o0 = h.viewport.transform.origin;
+      final s = h.viewport.transform.scale;
+      await _drag(tester, const Offset(300, 450), const Offset(-30, -30));
+      final o = h.viewport.transform.origin;
+      expect((o.dx - o0.dx) * s, closeTo(180, 2));
+      expect((o.dy - o0.dy) * s, closeTo(180, 2));
+    });
+
+    testWidgets('zoomed in: the lock holds until the finger lifts', (
+      tester,
+    ) async {
+      final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 4));
+      await _zoomToMiddle(h, 250);
+      final x0 = h.viewport.transform.origin.dx;
+      final g = await tester.startGesture(const Offset(200, 450));
+      await tester.pump();
+      for (var i = 0; i < 3; i++) {
+        await g.moveBy(const Offset(0, -30));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // Now sideways without lifting: still locked to vertical.
+      for (var i = 0; i < 3; i++) {
+        await g.moveBy(const Offset(-40, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9));
+      }
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9));
+      // A new drag decides again: this one is horizontal.
+      await _drag(tester, const Offset(300, 300), const Offset(-40, 0));
+      expect(h.viewport.transform.origin.dx, greaterThan(x0));
+    });
+
+    testWidgets('zoomed in: a slanted fling glides along its axis only', (
+      tester,
+    ) async {
+      final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 4));
+      await _zoomToMiddle(h, 250);
+      final x0 = h.viewport.transform.origin.dx;
+      final y0 = h.viewport.transform.origin.dy;
+      await tester.flingFrom(
+        const Offset(200, 450),
+        const Offset(40, -150),
+        2500,
+      );
+      await tester.pumpAndSettle();
+      expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9));
+      expect(h.viewport.transform.origin.dy, greaterThan(y0));
+    });
+
+    testWidgets('directionalPanLock: false pans freely when zoomed, but still '
+        'never sideways at fit width', (tester) async {
+      final h = await pumpView(
+        tester,
+        engine: FakeOfficeEngine(partCount: 4),
+        options: const OfficeViewOptions(directionalPanLock: false),
+      );
+      final xFit = h.viewport.transform.origin.dx;
+      await _drag(tester, const Offset(150, 500), const Offset(14, -45));
+      expect(h.viewport.transform.origin.dx, closeTo(xFit, 1e-9));
+      await _zoomToMiddle(h, 250);
+      final x0 = h.viewport.transform.origin.dx;
+      await _drag(tester, const Offset(150, 450), const Offset(14, -45));
+      expect(h.viewport.transform.origin.dx, lessThan(x0));
+    });
+
+    testWidgets('a slanted two-finger trackpad scroll stays on its axis', (
+      tester,
+    ) async {
+      final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 4));
+      await _zoomToMiddle(h, 250);
+      final x0 = h.viewport.transform.origin.dx;
+      final y0 = h.viewport.transform.origin.dy;
+      final pad = TestPointer(7, PointerDeviceKind.trackpad);
+      const at = Offset(200, 300);
+      await tester.sendEventToBinding(pad.panZoomStart(at));
+      await tester.pump();
+      for (var i = 1; i <= 8; i++) {
+        await tester.sendEventToBinding(
+          pad.panZoomUpdate(at, pan: Offset(4.0 * i, -14.0 * i)),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9));
+      }
+      await tester.sendEventToBinding(pad.panZoomEnd());
+      await tester.pumpAndSettle();
+      expect(h.viewport.transform.origin.dx, closeTo(x0, 1e-9));
+      expect(h.viewport.transform.origin.dy, greaterThan(y0));
+    });
+
+    testWidgets('a pinch is never axis-locked', (tester) async {
+      final h = await pumpView(tester, engine: FakeOfficeEngine(partCount: 3));
+      await _zoomToMiddle(h, 200);
+      // A pinch whose centre also travels diagonally keeps the content under
+      // the fingers.
+      const c0 = Offset(200, 300);
+      final doc = h.viewport.transform.viewportToDoc(c0);
+      _ptr += 2;
+      final a = await tester.startGesture(
+        c0 - const Offset(30, 0),
+        pointer: _ptr,
+      );
+      final b = await tester.startGesture(
+        c0 + const Offset(30, 0),
+        pointer: _ptr + 1,
+      );
+      await tester.pump();
+      var c = c0;
+      for (var i = 1; i <= 6; i++) {
+        c = c0 + Offset(8.0 * i, 10.0 * i);
+        final span = 30 + 8.0 * i;
+        await a.moveTo(c - Offset(span, 0));
+        await b.moveTo(c + Offset(span, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(
+        (h.viewport.transform.docToViewport(doc) - c).distance,
+        lessThan(2.5),
+      );
+      await a.up();
+      await b.up();
+      await tester.pumpAndSettle();
     });
   });
 

@@ -60,6 +60,9 @@ class _TweenMotion extends _Motion {
   bool get isFling => snapping;
 }
 
+/// The axis a drag is held to (see `OfficeViewOptions.directionalPanLock`).
+enum _PanLock { undecided, vertical, horizontal, free }
+
 class _FlingMotion extends _Motion {
   _FlingMotion({
     required ViewportTransform start,
@@ -173,6 +176,10 @@ class ViewportController extends ChangeNotifier
   bool _gPan = true;
   bool _gZoom = true;
   bool _gZoomed = false;
+  // Which axes the drag may move along, and the direction it is locked to.
+  bool _gCanX = true;
+  bool _gCanY = true;
+  _PanLock _gLock = _PanLock.free;
 
   // ---------------------------------------------------------------------------
   // Read access
@@ -738,6 +745,7 @@ class ViewportController extends ChangeNotifier
     _gPan = panEnabled;
     _gZoom = zoomEnabled;
     _gZoomed = false;
+    _resetPanAxes();
     notifyListeners();
   }
 
@@ -748,7 +756,64 @@ class ViewportController extends ChangeNotifier
     _gStart = _t;
     _gFocal0 = focal;
     _gFocal = focal;
+    _resetPanAxes();
   }
+
+  /// Decides afresh, at the current scale, which axes a drag may move along.
+  /// An axis the content does not overflow stays put (no sideways stretch at
+  /// fit width), except the strip's scrolling axis, which keeps its bounce.
+  void _resetPanAxes() {
+    final (lo, hi) = originBounds(_gStart.scale);
+    final l = _layout;
+    final main = l is StripLayout ? l.axis : null;
+    _gCanX = hi.dx - lo.dx > 0.5 || main == Axis.horizontal;
+    _gCanY = hi.dy - lo.dy > 0.5 || main == Axis.vertical;
+    _gLock = options.directionalPanLock ? _PanLock.undecided : _PanLock.free;
+  }
+
+  /// The part of a drag (or fling) [d] the view follows: blocked axes drop
+  /// out and, with [OfficeViewOptions.directionalPanLock], a drag that
+  /// starts along an axis stays on it until the finger lifts.
+  Offset _lockPan(Offset d, {bool decide = true}) {
+    final dx = _gCanX ? d.dx : 0.0;
+    final dy = _gCanY ? d.dy : 0.0;
+    if (!_gCanX || !_gCanY) return Offset(dx, dy);
+    if (decide &&
+        _gLock == _PanLock.undecided &&
+        d.distance >= _lockDecisionDistance) {
+      _gLock = _decideLock(d);
+    }
+    return switch (_gLock) {
+      _PanLock.vertical => Offset(0, dy),
+      _PanLock.horizontal => Offset(dx, 0),
+      _PanLock.free => Offset(dx, dy),
+      // Too short to tell yet: follow the larger component only.
+      _PanLock.undecided =>
+        dx.abs() >= dy.abs() ? Offset(dx, 0) : Offset(0, dy),
+    };
+  }
+
+  _PanLock _decideLock(Offset d) {
+    final l = _layout;
+    final main = l is StripLayout ? l.axis : null;
+    // The strip's own scrolling axis gets the wider cone.
+    final vTan = main == Axis.vertical ? _mainLockTan : _crossLockTan;
+    final hTan = main == Axis.horizontal ? _mainLockTan : _crossLockTan;
+    final ax = d.dx.abs();
+    final ay = d.dy.abs();
+    if (ax <= ay * vTan) return _PanLock.vertical;
+    if (ay <= ax * hTan) return _PanLock.horizontal;
+    return _PanLock.free;
+  }
+
+  /// tan(35°): a drag within 35 degrees of the scrolling axis locks to it.
+  static const double _mainLockTan = 0.7;
+
+  /// tan(30°): the cone around the other axis.
+  static const double _crossLockTan = 0.577;
+
+  /// How far (logical px) a drag travels before its direction is decided.
+  static const double _lockDecisionDistance = 10;
 
   /// Whether part [part] fits the viewport along the main axis (so a paged
   /// view treats it like a page of a pager).
@@ -777,7 +842,11 @@ class ViewportController extends ChangeNotifier
         _zoomTarget = null;
       }
     }
-    if (_gPan) t = t.panned(focal - _gFocal0);
+    if (_gPan) {
+      // A pinch follows the fingers exactly; a plain drag keeps its axis.
+      final d = focal - _gFocal0;
+      t = t.panned(_gZoomed ? d : _lockPan(d));
+    }
     if (!_gZoomed && !_gPan) return;
     t = t.withOrigin(_rubberOrigin(t.origin, t.scale));
     _t = t;
@@ -788,6 +857,8 @@ class ViewportController extends ChangeNotifier
   void interactionEnd(Offset velocity) {
     if (!_gesturing) return;
     _gesturing = false;
+    // The fling keeps the drag's axis.
+    if (!_gZoomed) velocity = _lockPan(velocity, decide: false);
     final l = _layout!;
     var t = _t;
     final s = _clampScale(t.scale);
