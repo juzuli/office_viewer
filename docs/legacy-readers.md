@@ -126,7 +126,7 @@ DOC will use for pictures. It knows nothing about PowerPoint: host records
 | `odraw_properties.dart` | `OdProperties`: merged primary/secondary/tertiary `OfficeArtFOPT` tables; simple, BLIP-id and complex properties; packed boolean groups (`flag(group, mask)` is null unless the "use" bit is set); typed access to fill type/colour/opacity, line colour/width/dash, rotation, crop, text insets/anchor, adjust values, geometry text, gradient stops; `OdColorRef` (RGB, scheme, system and palette flavours) |
 | `odraw_shapes.dart` | `OdDrawingParser.parse(dgContainer)` -> `OdDrawing` (patriarch group, background shape, shape count). `OdShape`: `OfficeArtFSP` type and flags (group, child, patriarch, deleted, flipH/V, connector, background, hidden), `OfficeArtChildAnchor` (`OdRect`, left/top/right/bottom i32), raw `ClientAnchor`, `OfficeArtFSPGR` child space, raw `ClientData`/`ClientTextbox`, members of a group. `OdRect.fromPptClientAnchor` reads PowerPoint's `SmallRectStruct` (top, left, right, bottom i16) or `RectStruct` (i32). More than `maxSlideShapes` shapes or groups nested deeper than `maxGroupNesting` is a `ResourceLimitError` |
 | `odraw_shape_types.dart` | `odShapeTypePreset(msospt)`: the MSOSPT-to-DrawingML preset name table (rect, roundRect, ellipse, triangle, diamond, arrows, lines and connectors, callouts, flowchart, stars, action buttons, ...). Freeform, WordArt and host controls map to null (drawn as their bounds) |
-| `odraw_blip.dart` | `OdBlipStore.read` (`OfficeArtBStoreContainer`, `OfficeArtFBSE` with embedded BLIPs or `foDelay` into the delay stream), `readBlip`: PNG, JPEG (RGB and CMYK records), DIB (given a `BITMAPFILEHEADER`, palette and `BI_BITFIELDS` accounted for), TIFF, and EMF/WMF/PICT (inflated; `isPlaceholder`: the painter draws a grey box) |
+| `odraw_blip.dart` | `OdBlipStore.read` (`OfficeArtBStoreContainer`, `OfficeArtFBSE` with embedded BLIPs or `foDelay` into the delay stream), `readBlip`: PNG, JPEG (RGB and CMYK records), DIB (given a `BITMAPFILEHEADER`, palette and `BI_BITFIELDS` accounted for), TIFF, and EMF/WMF/PICT (inflated). `isPlaceholder` is true for PICT and TIFF only (the painter draws a grey box); EMF and WMF are rendered by the image store's metafile player ([metafiles.md](metafiles.md)) |
 
 ## PPT (`lib/src/engines/office/legacy/ppt/`)
 
@@ -173,7 +173,7 @@ Files: `ppt_records.dart` (record types, placeholder map), `ppt_text.dart`
 
 ### Known gaps (PPT)
 
-* **Pictures:** EMF, WMF and PICT draw as grey placeholders (Flutter cannot decode them); CMYK JPEGs are not converted; picture fills (fill types 2 and 3) are not applied (crop is).
+* **Pictures:** EMF and WMF are drawn by the pure-Dart metafile player ([metafiles.md](metafiles.md); EMF+-only pictures stay placeholders); PICT and TIFF draw as grey placeholders (nothing decodes them); CMYK JPEGs are not converted; picture fills (fill types 2 and 3) are not applied (crop is).
 * **Text layout is the PPTX layout's:** the PPT text frame insets and anchor are not read (PowerPoint defaults apply, and titles / subtitles centre vertically), autofit, tab stops, text direction, super/subscript, shadow/emboss and strike are read or ignored but not drawn.
 * **Not read:** notes, handout masters, title-master layout switching (a slide uses the master its `masterIdRef` names), animations, transitions, tables that are not an exact rectangle grid (those draw as groups), charts and OLE objects (their preview picture is drawn if it is a picture frame), WordArt effects (the text is shown as plain text), field codes in text (`*` markers on master placeholders; date/slide-number fields are not expanded), PowerPoint 2007+ extensions in `TextCFException`/`TextPFException`.
 * **Body-placeholder text** is resolved by the reader (see above), so a PPT body placeholder never picks up OOXML-style layout inheritance.
@@ -217,7 +217,7 @@ Files: `fib.dart`, `piece_table.dart`, `fkp.dart`, `sprm.dart`, `stsh.dart`
 | Headers and footers | `PlcfHdd`: six stories per section after the six separator stories (even/default header and footer, first-page header and footer). A section with empty stories inherits the previous section's ("link to previous"). Default, first-page (only when the section has a title page) and even-page stories reach the IR; even and odd pages differ when any section has a non-empty even story. Headers carry fields (page numbers) |
 | Footnotes and endnotes | `PlcffndRef`/`PlcffndTxt` and `PlcfendRef`/`PlcfendTxt`: the reference mark is shown as a superscript number (endnotes as roman numerals; custom marks as typed) and the notes are listed through `DocxDocument.footnotes` / `endnotes`; the mark is a note reference run, so the paginator numbers it and places the note at the foot of the page that references it (endnotes after the body) |
 | Bookmarks | `SttbfBkmk`, `PlcfBkf`, `PlcfBkl`: names and CP ranges in `DocReadResult.bookmarks` (hidden `_Toc...` ones flagged). The IR has no anchor targets, so they are not used further |
-| Pictures | `sprmCPicLocation` -> `PICF` in the Data stream -> `OfficeArtFBSE`/BLIP: PNG and JPEG are kept as they are, DIB gets a BMP header, EMF/WMF/PICT/TIFF are a grey placeholder (with a warning). Size is `dxaGoal`/`dyaGoal` scaled by `mx`/`my`. OLE objects use their cached preview when it is a bitmap, else a placeholder. Only the OfficeArt records a picture needs are parsed here (the general OfficeArt reader belongs to PPT). Images reach the image store through an in-memory stored zip (`imageZip()`, paths `word/media/imageN.ext`), so nothing downstream changed |
+| Pictures | `sprmCPicLocation` -> `PICF` in the Data stream -> `OfficeArtFBSE`/BLIP: PNG and JPEG are kept as they are, DIB gets a BMP header, EMF and WMF are kept (inflated when the BLIP is compressed; the metafile player draws them, see [metafiles.md](metafiles.md)), PICT and TIFF are a grey placeholder (with a warning). Size is `dxaGoal`/`dyaGoal` scaled by `mx`/`my`. OLE objects use their cached preview when it is a bitmap, else a placeholder. Only the OfficeArt records a picture needs are parsed here (the general OfficeArt reader belongs to PPT). Images reach the image store through an in-memory stored zip (`imageZip()`, paths `word/media/imageN.ext`), so nothing downstream changed |
 | Tables | Rows end at the `sprmPFTtp` mark; cells at `0x07` marks. One grid is built from every row's boundaries (3-twip tolerance), horizontal merges (`fFirstMerged`/`fMerged`) become `gridSpan`, vertical merges `DocVMerge`, with widths, row height, borders, cell borders and shading. Nested tables (`sprmPItap` above 1) are flattened into the enclosing cell's paragraphs. `maxTableCells` bounds cells |
 
 IR mapping notes: a `DocParagraph` carries its resolved `ComputedParaStyle`
@@ -238,8 +238,8 @@ tables are bounded by the stream size; style chains are cut at 64.
 
 * No floating shapes, text boxes, drawing canvases, WordArt or `PlcSpaMom`
   anchored pictures (the `0x08` anchor is skipped and counted in one warning).
-* EMF/WMF/PICT/TIFF pictures and OLE objects without a bitmap preview are
-  placeholders. No charts.
+* PICT/TIFF pictures and OLE objects without a bitmap preview are
+  placeholders (EMF and WMF pictures are drawn). No charts.
 * Unequal columns and column separators are not read (equal columns only);
   no line numbers, page borders, paragraph borders other than the bottom one,
   frames, drop caps or section page-number formats and restarts.

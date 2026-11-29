@@ -7,6 +7,7 @@ import 'package:office_viewer/src/engines/office/office_internals.dart';
 
 import '../../helpers/png.dart';
 import '../../helpers/tile_pixels.dart';
+import '../../metafile/metafile_writer.dart' show EmfWriter;
 import 'ppt_writer.dart';
 
 Future<OfficeDocumentHandle> _open(
@@ -102,7 +103,7 @@ void main() {
     });
 
     test(
-      'metafile pictures are drawn as placeholders, not as errors',
+      'a broken metafile picture is drawn as a placeholder, not an error',
       () async {
         final bytes = buildPpt(
           PptDoc(
@@ -118,6 +119,29 @@ void main() {
         expect(await nonWhitePixels(tile), greaterThan(1000));
       },
     );
+
+    test('an EMF picture BLIP is rendered at its anchor', () async {
+      final emf =
+          (EmfWriter()
+                ..createBrush(1, 0, rgb(0, 160, 0))
+                ..selectObject(1)
+                ..selectObject(EmfWriter.stock(8))
+                ..rectangle(0, 0, 100, 100))
+              .build();
+      final bytes = buildPpt(
+        PptDoc(
+          blips: [BlipSpec.emf(emf)],
+          slides: [
+            SlideSpec(shapes: [ShapeSpec.picture((800, 800, 3200, 2400), 1)]),
+          ],
+        ),
+      );
+      final handle = await _open(bytes);
+      addTearDown(handle.close);
+      final tile = await _render(handle, 0);
+      expect(await pixelAt(tile, 250, 200), (0, 160, 0));
+      expect(await pixelAt(tile, 20, 20), (255, 255, 255));
+    });
 
     test('errors are typed', () async {
       await expectLater(

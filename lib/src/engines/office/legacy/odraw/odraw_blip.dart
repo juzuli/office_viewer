@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-
+import '../../../../support/inflate.dart';
 import '../legacy_common.dart';
 import 'odraw_records.dart';
 
@@ -21,9 +20,9 @@ enum OdBlipFormat {
   /// File extension used for the extracted part (a DIB becomes a `.bmp`).
   final String extension;
 
-  /// Flutter cannot decode these; the painter draws a placeholder.
-  bool get isPlaceholder =>
-      this == emf || this == wmf || this == pict || this == tiff;
+  /// Nothing can decode these (PICT, TIFF); the painter draws a placeholder.
+  /// EMF and WMF are rendered by the image store's metafile player.
+  bool get isPlaceholder => this == pict || this == tiff;
 }
 
 /// One picture. [data] is ready to hand to an image decoder (a DIB gets a
@@ -185,13 +184,9 @@ OdBlip? readBlip(OdRecord rec, {int maxBytes = 64 << 20}) {
       if (compression == 0) {
         if (cbSize > maxBytes) return null;
         try {
-          final out = const ZLibDecoder().decodeBytes(body);
-          if (out.length > maxBytes || out.length != cbSize) return null;
-          return OdBlip(
-            format: format,
-            data: Uint8List.fromList(out),
-            uid: uid,
-          );
+          final out = zlibDecode(body, maxBytes: cbSize, sizeHint: cbSize);
+          if (out.length != cbSize) return null;
+          return OdBlip(format: format, data: out, uid: uid);
         } catch (_) {
           return null;
         }

@@ -184,7 +184,7 @@ void main() {
       });
     });
 
-    test('EMF, WMF, TIFF and corrupt images are placeholders', () async {
+    test('corrupt EMF, TIFF and corrupt images are placeholders', () async {
       final store = _store({
         'x.emf': Uint8List.fromList([1, 0, 0, 0, 1, 2, 3]),
         'x.tiff': Uint8List.fromList([0x49, 0x49, 0x2A, 0, 0, 0, 0, 0]),

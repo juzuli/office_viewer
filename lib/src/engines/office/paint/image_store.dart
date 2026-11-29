@@ -8,7 +8,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../../support/isolate_runner.dart';
 import '../container/zip_index.dart';
+import '../fonts/font_registry.dart';
 import '../limits.dart';
+import '../metafile/metafile.dart';
+import '../metafile/metafile_renderer.dart';
 import '../model/display_list.dart';
 
 /// A decoded image on loan from the [ImageStore]. [release] it when the tile
@@ -21,7 +24,7 @@ class ImageLease {
   final ImageStore _store;
   bool _released = false;
 
-  /// The decoded image, or null for a placeholder (EMF/WMF/TIFF, corrupt or
+  /// The decoded image, or null for a placeholder (TIFF, PICT, corrupt or
   /// over-budget images): draw a grey box instead.
   ui.Image? get image => _entry.image;
 
@@ -56,24 +59,31 @@ class _Entry {
 /// source), bounded by `ResourceLimits.imageCacheBytes` with an LRU, and
 /// disposed on [dispose].
 ///
-/// EMF, WMF and TIFF (which Flutter cannot decode) and corrupt images are
-/// placeholders ([ImageLease.image] is null).
+/// EMF and WMF pictures (also gzip-compressed `.emz` / `.wmz`) are parsed in
+/// pure Dart and rendered at the bucketed target width (see
+/// `metafile/metafile_renderer.dart`); the parsed model is cached so zooming
+/// re-renders without re-parsing. TIFF and PICT (which Flutter cannot
+/// decode) and corrupt images are placeholders ([ImageLease.image] is null).
 class ImageStore {
   /// [useImageDescriptor] picks the decode path: `ImageDescriptor.encoded`
   /// (reads the source size without decoding) or `instantiateImageCodec`.
   /// It defaults to the codec path on the web, where `ImageDescriptor.encoded`
   /// cannot report `width`/`height` (the getters throw `UnsupportedError`).
+  /// [fonts] resolves the typefaces metafile text names.
   ImageStore({
     required ZipIndex zip,
     ResourceLimits? limits,
     bool? useImageDescriptor,
+    FontRegistry? fonts,
   }) : _zip = zip,
        limits = limits ?? zip.limits,
-       _useDescriptor = useImageDescriptor ?? !kIsWeb;
+       _useDescriptor = useImageDescriptor ?? !kIsWeb,
+       _fonts = fonts ?? FontRegistry.instance;
 
   final ZipIndex _zip;
   final ResourceLimits limits;
   final bool _useDescriptor;
+  final FontRegistry _fonts;
 
   // path -> entries, most recent last (insertion order == recency).
   final LinkedHashMap<String, _Entry> _entries = LinkedHashMap();
@@ -82,9 +92,21 @@ class ImageStore {
   int _used = 0;
   bool _disposed = false;
 
+  // Parsed metafiles by path, most recent last.
+  final LinkedHashMap<String, Metafile> _metafiles = LinkedHashMap();
+  int _metafileBytes = 0;
+
   /// Largest raw compressed entry inflated on the UI isolate; bigger ones go
   /// to a worker so a large photo never stalls a frame.
   static const int _inlineInflateLimit = 96 * 1024;
+
+  /// Largest metafile parsed on the UI isolate; bigger ones are parsed on a
+  /// worker (inline on the web, which has no isolates).
+  static const int _inlineMetafileLimit = 128 * 1024;
+
+  /// Parsed metafile models kept (count and approximate bytes).
+  static const int _metafileCacheEntries = 8;
+  static const int _metafileCacheBytes = 32 * 1024 * 1024;
 
   /// Decoded bytes currently held.
   int get usedBytes => _used;
@@ -92,31 +114,52 @@ class ImageStore {
   /// Decoded images currently cached (diagnostics and tests).
   int get cachedCount => _entries.length;
 
-  /// How many images were ever decoded (tests: "decoded once").
+  /// How many images were ever decoded (tests: "decoded once"); a metafile
+  /// render counts as a decode.
   int decodeCount = 0;
+
+  /// How many metafiles were parsed (tests: "parsed once").
+  int metafileParseCount = 0;
 
   bool get isDisposed => _disposed;
 
-  /// Whether [path] is a format Flutter cannot decode.
+  /// Whether [path] is a format nothing here can decode (TIFF, PICT): a
+  /// placeholder.
   static bool isUnsupportedFormat(String path, [Uint8List? head]) {
     final p = path.toLowerCase();
-    if (p.endsWith('.emf') ||
-        p.endsWith('.wmf') ||
-        p.endsWith('.tif') ||
+    if (p.endsWith('.tif') ||
         p.endsWith('.tiff') ||
-        p.endsWith('.emz') ||
-        p.endsWith('.wmz')) {
+        p.endsWith('.pict') ||
+        p.endsWith('.pct')) {
       return true;
     }
     if (head != null && head.length >= 4) {
-      // TIFF magic, EMF record header (type 1, " EMF" at 40), WMF placeable.
-      if ((head[0] == 0x49 && head[1] == 0x49 && head[2] == 0x2A) ||
-          (head[0] == 0x4D && head[1] == 0x4D && head[3] == 0x2A) ||
-          (head[0] == 0xD7 && head[1] == 0xCD && head[2] == 0xC6)) {
+      // TIFF magic, little-endian "II*\0" or big-endian "MM\0*".
+      if ((head[0] == 0x49 &&
+              head[1] == 0x49 &&
+              head[2] == 0x2A &&
+              head[3] == 0) ||
+          (head[0] == 0x4D &&
+              head[1] == 0x4D &&
+              head[2] == 0 &&
+              head[3] == 0x2A)) {
         return true;
       }
     }
     return false;
+  }
+
+  /// Whether [path] (or the bytes [head]) is an EMF / WMF picture, plain or
+  /// gzip-compressed (`.emz` / `.wmz`).
+  static bool isMetafile(String path, [Uint8List? head]) {
+    final p = path.toLowerCase();
+    if (p.endsWith('.emf') ||
+        p.endsWith('.wmf') ||
+        p.endsWith('.emz') ||
+        p.endsWith('.wmz')) {
+      return true;
+    }
+    return head != null && sniffMetafile(head) != null;
   }
 
   /// Resolves [ref] decoded for a destination about [targetWidthPx] wide.
@@ -156,6 +199,12 @@ class ImageStore {
   }
 
   Future<_Entry> _decode(String path, int width) async {
+    final parsed = _metafiles[path];
+    if (parsed != null) {
+      _metafiles.remove(path);
+      _metafiles[path] = parsed;
+      return _renderMetafile(path, parsed, width);
+    }
     final Uint8List data;
     try {
       final raw = _zip.rawEntry(path);
@@ -178,6 +227,7 @@ class ImageStore {
       return _Entry(null, 0, 0);
     }
     if (_disposed) return _Entry(null, 0, 0);
+    if (isMetafile(path, data)) return _decodeMetafile(path, data, width);
     if (isUnsupportedFormat(path, data)) {
       _placeholders.add(path);
       return _Entry(null, 0, 0);
@@ -286,6 +336,84 @@ class ImageStore {
     }
   }
 
+  /// Parses an EMF / WMF (on a worker when it is large), caches the model
+  /// and renders it.
+  Future<_Entry> _decodeMetafile(String path, Uint8List data, int width) async {
+    final p = path.toLowerCase();
+    final gzip = p.endsWith('.emz') || p.endsWith('.wmz') || isGzip(data);
+    final lim = limits;
+    Metafile? mf;
+    try {
+      if (data.length > _inlineMetafileLimit) {
+        final copy = Uint8List.fromList(data);
+        mf = await runOffUiIsolate(
+          () => readMetafile(copy, limits: lim, gzip: gzip),
+        );
+      } else {
+        mf = readMetafile(data, limits: lim, gzip: gzip);
+      }
+    } catch (_) {
+      mf = null;
+    }
+    metafileParseCount++;
+    if (_disposed) return _Entry(null, 0, 0);
+    if (mf == null) {
+      _placeholders.add(path);
+      return _Entry(null, 0, 0);
+    }
+    _rememberMetafile(path, mf);
+    return _renderMetafile(path, mf, width);
+  }
+
+  void _rememberMetafile(String path, Metafile mf) {
+    final old = _metafiles.remove(path);
+    if (old != null) _metafileBytes -= old.byteSize;
+    _metafiles[path] = mf;
+    _metafileBytes += mf.byteSize;
+    while (_metafiles.length > 1 &&
+        (_metafiles.length > _metafileCacheEntries ||
+            _metafileBytes > _metafileCacheBytes)) {
+      final key = _metafiles.keys.first;
+      _metafileBytes -= _metafiles.remove(key)!.byteSize;
+    }
+  }
+
+  /// Renders [mf] [want] pixels wide (capped at [maxMetafileRenderSide] and
+  /// shrunk until it fits the cache budget), height from its aspect.
+  Future<_Entry> _renderMetafile(String path, Metafile mf, int want) async {
+    final aspect = mf.aspect;
+    var w = math.min(want, maxMetafileRenderSide);
+    var h = math.max(1, (w * aspect).round());
+    if (h > maxMetafileRenderSide) {
+      h = maxMetafileRenderSide;
+      w = math.max(1, (h / aspect).round());
+    }
+    while (w * h * 4 > limits.imageCacheBytes && w > 1) {
+      w = (w * 0.7).floor();
+      h = math.max(1, (w * aspect).round());
+    }
+    final image = await renderMetafile(mf, width: w, height: h, fonts: _fonts);
+    decodeCount++;
+    if (image == null) {
+      _placeholders.add(path);
+      return _Entry(null, 0, 0);
+    }
+    if (_disposed) {
+      image.dispose();
+      return _Entry(null, 0, 0);
+    }
+    // A vector picture renders sharper when asked wider, so the entry keeps
+    // the width it was rendered at. A render capped below the request (size
+    // cap or budget) cannot get sharper and satisfies every request.
+    final entry = _Entry(
+      image,
+      image.width * image.height * 4,
+      w < want ? 1 << 30 : w,
+    );
+    _store(path, entry);
+    return entry;
+  }
+
   void _store(String path, _Entry entry) {
     final old = _entries.remove(path);
     if (old != null) _retire(old);
@@ -310,8 +438,11 @@ class ImageStore {
     if (e.evicted && e.pins <= 0) e.disposeImage();
   }
 
-  /// Drops decoded images no lease holds (memory pressure).
+  /// Drops decoded images no lease holds and the parsed metafiles (memory
+  /// pressure).
   void trim() {
+    _metafiles.clear();
+    _metafileBytes = 0;
     for (final path in _entries.keys.toList()) {
       final e = _entries[path]!;
       if (e.pins <= 0) {
@@ -331,5 +462,7 @@ class ImageStore {
     }
     _entries.clear();
     _used = 0;
+    _metafiles.clear();
+    _metafileBytes = 0;
   }
 }

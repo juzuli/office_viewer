@@ -1,5 +1,8 @@
 import 'dart:typed_data';
 
+import '../odraw/odraw_blip.dart';
+import '../odraw/odraw_records.dart';
+
 /// An inline picture read from the `Data` stream.
 class DocPicture {
   const DocPicture({
@@ -13,13 +16,14 @@ class DocPicture {
   final double widthPt;
   final double heightPt;
 
-  /// The image file (PNG, JPEG or BMP) when Flutter can decode it.
+  /// The image file (PNG, JPEG, BMP, EMF or WMF) when it can be drawn.
   final Uint8List? bytes;
 
-  /// `png`, `jpg` or `bmp`, matching [bytes].
+  /// `png`, `jpg`, `bmp`, `emf` or `wmf`, matching [bytes].
   final String? extension;
 
-  /// `bitmap`, or `metafile` (EMF/WMF/PICT) / `unknown` for placeholders.
+  /// `bitmap` or `metafile` (EMF/WMF with [bytes]; PICT without), or
+  /// `unknown` for placeholders.
   final String kind;
 }
 
@@ -29,8 +33,9 @@ class DocPicture {
 /// here (`OfficeArtFBSE`, BLIP records); the general OfficeArt reader belongs
 /// to the PowerPoint reader.
 ///
-/// Returns null when the data is not a picture; an EMF/WMF/PICT picture comes
-/// back as a placeholder ([DocPicture.kind] `metafile`) with its size.
+/// Returns null when the data is not a picture. EMF and WMF pictures come
+/// back with their (inflated) bytes; a PICT picture as a placeholder
+/// ([DocPicture.kind] `metafile`, no bytes) with its size.
 DocPicture? readPicture(Uint8List data, int fc, {int maxBytes = 64 << 20}) {
   if (fc < 0 || fc + 68 > data.length) return null;
   final d = ByteData.sublistView(data);
@@ -67,7 +72,7 @@ DocPicture? readPicture(Uint8List data, int fc, {int maxBytes = 64 << 20}) {
     heightPt: h,
     bytes: blip.bytes,
     extension: blip.extension,
-    kind: 'bitmap',
+    kind: blip.kind,
   );
 }
 
@@ -129,6 +134,11 @@ _Blip? _parseBlip(Uint8List data, int pos, int end, int maxBytes) {
   switch (type) {
     case 0xF01A: // EMF
     case 0xF01B: // WMF
+      // The shared BLIP reader inflates a compressed metafile.
+      final rec = OdRecords.at(data, pos, end);
+      final blip = rec == null ? null : readBlip(rec, maxBytes: maxBytes);
+      if (blip == null) return _Blip(null, null, 'metafile');
+      return _Blip(blip.data, blip.format.extension, 'metafile');
     case 0xF01C: // PICT
       return _Blip(null, null, 'metafile');
     case 0xF01D: // JPEG

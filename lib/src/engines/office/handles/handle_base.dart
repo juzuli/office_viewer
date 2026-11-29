@@ -32,7 +32,7 @@ abstract class OfficeSuiteHandle extends OfficeDocumentHandle {
     required this.fonts,
     this.warnings = const [],
     TileRenderer? renderer,
-  }) : images = ImageStore(zip: zip, limits: limits),
+  }) : images = ImageStore(zip: zip, limits: limits, fonts: fonts),
        preparedParts = PreparedPartCache(
          maxBytes: limits.displayListCacheBytes,
        ),

@@ -6,7 +6,10 @@ import '../../errors.dart';
 /// field name in `limit`, the observed value in `actual` and the cap in `max`
 /// (see [limitBreach]). The two cache budgets ([imageCacheBytes],
 /// [displayListCacheBytes]) bound memory instead of failing a document: they
-/// evict (and degrade, for a single item larger than the whole budget).
+/// evict (and degrade, for a single item larger than the whole budget). The
+/// metafile limits ([maxMetafileRecords], [maxMetafileObjects],
+/// [maxMetafileSaveDepth], [maxMetafilePolyPoints]) never fail a document
+/// either: a picture that breaks one is drawn as a placeholder.
 class ResourceLimits {
   const ResourceLimits({
     this.maxCompressedBytes = 100 * 1024 * 1024,
@@ -21,6 +24,10 @@ class ResourceLimits {
     this.maxTableCells = 100000,
     this.maxSheetCells = 2000000,
     this.maxCfbEntries = 4096,
+    this.maxMetafileRecords = 1000000,
+    this.maxMetafileObjects = 65535,
+    this.maxMetafileSaveDepth = 1024,
+    this.maxMetafilePolyPoints = 1000000,
     this.imageCacheBytes = 64 * 1024 * 1024,
     this.displayListCacheBytes = 32 * 1024 * 1024,
   });
@@ -63,6 +70,20 @@ class ResourceLimits {
   /// Directory entries (streams and storages) in a Compound File Binary
   /// container.
   final int maxCfbEntries;
+
+  /// Records read from one EMF / WMF picture.
+  final int maxMetafileRecords;
+
+  /// Object-table slots of one EMF / WMF picture (the declared table size
+  /// and every object index).
+  final int maxMetafileObjects;
+
+  /// `SaveDC` nesting in one EMF / WMF picture.
+  final int maxMetafileSaveDepth;
+
+  /// Points in one poly record (polygon, polyline, Bezier, poly-polygon) of
+  /// an EMF / WMF picture.
+  final int maxMetafilePolyPoints;
 
   /// Decoded-image memory per open document (UI isolate).
   final int imageCacheBytes;

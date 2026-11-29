@@ -1,10 +1,9 @@
 import 'dart:typed_data';
 import 'dart:ui' show Color, TextAlign;
 
-import 'package:archive/archive.dart';
-
 import '../../../../errors.dart';
 import '../../container/cfb_reader.dart';
+import '../../container/stored_zip.dart';
 import '../../crypto/legacy_streams.dart';
 import '../../fonts/font_families.dart';
 import '../../limits.dart';
@@ -62,11 +61,7 @@ class DocReadResult {
   /// Entries are stored (not deflated).
   Uint8List? imageZip() {
     if (images.isEmpty) return null;
-    final archive = Archive();
-    for (final e in images.entries) {
-      archive.addFile(ArchiveFile.noCompress(e.key, e.value.length, e.value));
-    }
-    return Uint8List.fromList(ZipEncoder().encode(archive));
+    return buildStoredZip(images);
   }
 }
 
@@ -82,7 +77,8 @@ class DocReadResult {
 /// character/paragraph/table/section `sprm`s, styles with inheritance, list
 /// numbering, fields (results shown; `HYPERLINK` becomes a link; `PAGE` /
 /// `NUMPAGES` stay live), headers and footers, footnotes and endnotes,
-/// bookmarks and inline pictures (PNG, JPEG, DIB; EMF/WMF are placeholders).
+/// bookmarks and inline pictures (PNG, JPEG, DIB, EMF, WMF; PICT is a
+/// placeholder).
 ///
 /// Errors are typed: Word 6/95 is [UnsupportedFormatError], an RC4/CryptoAPI
 /// encrypted file is decrypted with [password] ([PasswordRequiredError] /

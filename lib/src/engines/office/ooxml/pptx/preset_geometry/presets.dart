@@ -68,6 +68,11 @@ class _Geo {
   double get ls => math.max(w, h);
 
   /// The adjust value [name] (default [def]) clamped to `[lo, hi]`.
+  ///
+  /// Never inlined: some 180 builders call it, and inlining the map lookup
+  /// into each one cost about 100 KB of compiled code for no measurable
+  /// speed (a preset path is built once per shape layout).
+  @pragma('vm:never-inline')
   double a(String name, double def, [double lo = 0, double hi = 100000]) {
     final v = adj[name] ?? def;
     return v < lo ? lo : (v > hi ? hi : v);

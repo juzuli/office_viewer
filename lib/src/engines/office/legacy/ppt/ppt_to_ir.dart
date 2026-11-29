@@ -5,7 +5,6 @@ import '../../model/style.dart';
 import '../../ooxml/drawing/shapes.dart';
 import '../../ooxml/pptx/pptx_ir.dart';
 import '../../ooxml/pptx/pptx_master_styles.dart';
-import '../odraw/odraw_blip.dart';
 import 'ppt_model.dart';
 import 'ppt_records.dart';
 
@@ -408,7 +407,3 @@ String? _link(String? raw) {
   }
   return raw;
 }
-
-/// The BLIP formats the painter cannot draw (placeholders), for callers that
-/// want to report them.
-bool pptBlipIsPlaceholder(OdBlip blip) => blip.format.isPlaceholder;

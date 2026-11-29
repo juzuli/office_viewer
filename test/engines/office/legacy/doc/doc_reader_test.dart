@@ -709,7 +709,7 @@ void main() {
       expect(r.imageZip(), isNotNull);
     });
 
-    test('JPEG is kept, DIB becomes a BMP, EMF is a placeholder', () {
+    test('JPEG is kept, DIB becomes a BMP, a broken EMF is a placeholder', () {
       final jpeg = Uint8List.fromList([
         0xFF,
         0xD8,

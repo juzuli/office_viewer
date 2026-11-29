@@ -5,7 +5,43 @@ app adds **at most 3 MB to the Android arm64 download and at most 4 MB on iOS**.
 `tool/size/measure.sh` enforces it (exit status 1 when over) and the
 `size-budget` workflow runs it on every pull request that touches the package.
 
-## Result for 0.1.0 (measured 2026-11-29)
+## Current result (measured 2026-11-29, after P6–P9 and the EMF/WMF player)
+
+Same method as below (`tool/size/measure.sh`, Flutter 3.47.3, a blank app
+versus the same app with `office_viewer` added).
+
+| | added (raw) | **added (compressed)** | budget |
+|---|---:|---:|---|
+| Android arm64 download estimate (zlib-9) | +6,498,954 B | **+2,978,888 B (2.98 MB)** | 3,000,000 B: **pass, 21 KB headroom** |
+| iOS arm64 `Runner.app` | +6,936,855 B | **+3,148,643 B (3.15 MB)** | 4,000,000 B: **pass, 0.85 MB headroom** |
+
+Android components (compressed): Dart AOT +1,863,155, fonts +1,095,306, dex
++15,594, other Flutter assets +4,820. iOS: Dart AOT +1,985,144, fonts
++1,095,306, runner binary with the Swift plugin +61,079, the rest under 7 KB.
+
+P6–P9 (search, selection, links, thumbnails, web/desktop, CSV/TXT/ODF,
+decryption, the fidelity work) and the EMF/WMF player took Android from 2.68
+to 3.20 MB, over budget. Three changes brought it back without removing a
+feature:
+
+| Change | Android saving (compressed) |
+|---|---:|
+| `archive` is no longer a dependency: the package inflates zip entries, OfficeArt pictures and `.emz` / `.wmz` with its own decoder (`lib/src/support/inflate.dart`, shared with the PDF filters), computes CRC-32 itself and writes stored zips with `buildStoredZip`. `archive` stays a dev dependency for test fixtures | about 180 KB |
+| The preset-shape helpers (`_Geo.a`, the `PathBuilder` verbs, `arcParam`, `polygon`, ...) carry `@pragma('vm:never-inline')`: inlined into some 180 builders they cost 90 KB of instructions | about 37 KB |
+| The legacy TrueType `kern` tables of OV Sans and OV Serif are dropped: HarfBuzz uses the `GPOS` kerning, so text renders pixel for pixel the same (checked on kerning pairs in all 8 files) | about 21 KB |
+
+Dart AOT instructions now: `office_viewer` 1,962,916 B (40.8%), `flutter`
+1,578,968 B (32.8%), then `dart:core`, `dart:ui` and the rest; the largest
+`office_viewer` libraries are the preset shapes (126 KB), the metafile player
+(68 KB), the DOCX parser, chart painter, ODP converter and DOCX paginator
+(60 to 66 KB each).
+
+**Android headroom is 21 KB.** Anything that adds code or font coverage must
+pay for itself; the next candidates are a data-driven preset-shape table
+(the shapes are still about 50 KB compressed of code), and `xml` with
+`petitparser` (83 KB of instructions).
+
+## Result for 0.1.0 at P2c (historical)
 
 Flutter 3.47.3 / Dart 3.13.3, macOS arm64 host. `tool/size/measure.sh` creates
 two throwaway apps outside the repository (so `example_app`, its sample
@@ -105,9 +141,9 @@ excluded and `flutter pub publish --dry-run` reports a 3 MB archive (3,724,501 B
 files: fonts 1.1 MB, screenshots 1.3 MB, the example's samples 1.0 MB), none of
 which reaches an app other than the fonts.
 
-### Where the next growth will come from
+### Where the next growth will come from (written at P2c)
 
-Headroom is 0.32 MB on Android. P6 (search, selection, links, thumbnails), P7
+Headroom was 0.32 MB on Android then (21 KB now, see the current result above). P6 (search, selection, links, thumbnails), P7
 (web, desktop) and P8 (CSV / TXT / ODF / OOXML decryption) add Dart code; every
 change that touches `lib/`, `assets/`, `android/` or `darwin/` runs the gate. If
 it goes red first look at: the Dart AOT per-package table above, any new

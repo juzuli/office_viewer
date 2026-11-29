@@ -124,10 +124,14 @@ class PathData {
 }
 
 /// Builds a [PathData].
+// The path verbs are never inlined: the preset shapes alone call them from
+// some 180 builders, and inlined list growth in each cost far more code than
+// a call costs time.
 class PathBuilder {
   final List<int> _verbs = [];
   final List<double> _coords = [];
 
+  @pragma('vm:never-inline')
   void moveTo(double x, double y) {
     _verbs.add(PathVerb.moveTo);
     _coords
@@ -135,6 +139,7 @@ class PathBuilder {
       ..add(y);
   }
 
+  @pragma('vm:never-inline')
   void lineTo(double x, double y) {
     _verbs.add(PathVerb.lineTo);
     _coords
@@ -142,6 +147,7 @@ class PathBuilder {
       ..add(y);
   }
 
+  @pragma('vm:never-inline')
   void quadTo(double x1, double y1, double x, double y) {
     _verbs.add(PathVerb.quadTo);
     _coords
@@ -151,6 +157,7 @@ class PathBuilder {
       ..add(y);
   }
 
+  @pragma('vm:never-inline')
   void cubicTo(double x1, double y1, double x2, double y2, double x, double y) {
     _verbs.add(PathVerb.cubicTo);
     _coords
@@ -162,10 +169,12 @@ class PathBuilder {
       ..add(y);
   }
 
+  @pragma('vm:never-inline')
   void close() => _verbs.add(PathVerb.close);
 
   /// Appends a circular arc about ([cx], [cy]) from [start] sweeping [sweep]
   /// radians, as cubic segments (continuing from the current point).
+  @pragma('vm:never-inline')
   void arc(double cx, double cy, double r, double start, double sweep) {
     final n = math.max(1, (sweep.abs() / (math.pi / 2)).ceil());
     final step = sweep / n;

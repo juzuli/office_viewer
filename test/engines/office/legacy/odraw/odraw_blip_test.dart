@@ -71,11 +71,15 @@ void main() {
       );
     });
 
-    test('EMF stored uncompressed is a placeholder format', () {
+    test('EMF stored uncompressed is kept as it is (not a placeholder)', () {
       final emf = List.generate(60, (i) => i);
       final b = readBlip(_at(BlipSpec.emf(emf).record))!;
       expect(b.format, OdBlipFormat.emf);
-      expect(b.format.isPlaceholder, isTrue);
+      // EMF and WMF are drawn by the metafile player; PICT and TIFF are not.
+      expect(b.format.isPlaceholder, isFalse);
+      expect(OdBlipFormat.wmf.isPlaceholder, isFalse);
+      expect(OdBlipFormat.pict.isPlaceholder, isTrue);
+      expect(OdBlipFormat.tiff.isPlaceholder, isTrue);
       expect(b.data, emf);
     });
 

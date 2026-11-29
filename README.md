@@ -1,4 +1,4 @@
-A Flutter package to view **PDF, Word, Excel and PowerPoint** documents (including the legacy `.doc`, `.xls` and `.ppt` formats) on Android, iOS, macOS, Windows and the web (Linux: Office formats only). **One package, no engine registration, no platform setup, about 3 MB added to your download** (2.7 MB on Android, 3.3 MB on iOS).
+A Flutter package to view **PDF, Word, Excel and PowerPoint** documents (including the legacy `.doc`, `.xls` and `.ppt` formats) on Android, iOS, macOS, Windows and the web (Linux: Office formats only). **One package, no engine registration, no platform setup, about 3 MB added to your download** (2.98 MB on Android, 3.15 MB on iOS).
 
 ```bash
 flutter pub add office_viewer
@@ -89,8 +89,8 @@ How PDF passwords work everywhere: the pure-Dart PDF layer verifies the password
 - **OpenDocument fidelity.** ODT shows text, styles, lists, tables, images and page layout; footnotes, floating-image wrapping, columns and charts are not shown. ODS shows the text the file stores for each cell (no formula evaluation, charts or conditional formats; very large or repeated ranges are clamped to the used extent). ODP draws text boxes, pictures, tables and basic shapes (freeform paths, gradients, notes and animations are skipped). Encrypted OpenDocument files are not supported.
 - **CSV and text.** A CSV is shown as one text sheet: a cell that starts with `=` is shown literally, never evaluated, and a file larger than the cell limit (2 million cells by default) is cut with a "(truncated)" sheet name and a notice row. A `.txt` that is binary (NUL bytes or mostly control characters) is refused as unsupported; Chinese, Japanese and Korean text uses the platform's fallback font.
 - **Older binary formats.** Excel 95 (BIFF5/7), Word 6/95 and PowerPoint 95 are not supported; XLS, DOC and PPT from Office 97–2003 open through pure-Dart readers.
-- **Legacy DOC fidelity.** Floating shapes and text boxes, WordArt, embedded OLE objects (shown as a grey placeholder), EMF/WMF pictures (placeholder), multiple columns, even-page headers, text highlight and revision marks are not rendered; RC4-encrypted DOC opens with a password. Details in [docs/legacy-readers.md](docs/legacy-readers.md).
-- **Legacy PPT fidelity.** Pictures stored as EMF, WMF or PICT draw as grey placeholders; WordArt, tables and charts are drawn as plain shapes; text and shape hyperlinks (URL and slide jumps) are clickable; notes, animations and transitions are skipped. RC4 CryptoAPI-encrypted PPT files open with a password.
+- **Legacy DOC fidelity.** Floating shapes and text boxes, WordArt, embedded OLE objects (shown as a grey placeholder), PICT and TIFF pictures (placeholder), multiple columns, even-page headers, text highlight and revision marks are not rendered; EMF and WMF pictures are drawn; RC4-encrypted DOC opens with a password. Details in [docs/legacy-readers.md](docs/legacy-readers.md).
+- **Legacy PPT fidelity.** EMF and WMF pictures are drawn by a pure-Dart metafile player (EMF+ records are not interpreted, so an EMF+-only picture stays a placeholder; see [docs/metafiles.md](docs/metafiles.md)); pictures stored as PICT or TIFF draw as grey placeholders; WordArt, tables and charts are drawn as plain shapes; text and shape hyperlinks (URL and slide jumps) are clickable; notes, animations and transitions are skipped. RC4 CryptoAPI-encrypted PPT files open with a password.
 - **Viewing only.** Edit, print, and annotations are out of scope; your app owns the chrome and those workflows.
 - **You open the file.** Pass bytes or a local path after your own download / picker; `content://` and security-scoped URLs are not paths, pass bytes. Cloud open is not built in.
 - **Large sheets.** Huge workbooks can pressure mid-range phones; sheet extent is clamped and tiles are culled.
@@ -259,7 +259,7 @@ Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom e
 
 ## Size
 
-Measured by [`tool/size/measure.sh`](tool/size/measure.sh) (a blank Flutter app versus the same app with only `office_viewer` added; Android arm64 release): **+2.68 MB download (+4.8 MB APK) on Android, +3.27 MB compressed (+7.2 MB installed) on iOS**. The budget is 3 MB added download on Android and 4 MB on iOS. Breakdown and history: [docs/size.md](docs/size.md). For comparison the 0.0.x four-package stack added about 10.8 MB. On the **web** it adds about 0.48 MB gzip to `main.dart.js`; pdf.js (about 0.51 MB gzip) is a web-only asset fetched on the first PDF, never part of mobile builds.
+Measured by [`tool/size/measure.sh`](tool/size/measure.sh) (a blank Flutter app versus the same app with only `office_viewer` added; Android arm64 release): **+2.98 MB download (+5.6 MB APK) on Android, +3.15 MB compressed (+6.9 MB installed) on iOS**. The budget is 3 MB added download on Android and 4 MB on iOS. Breakdown and history: [docs/size.md](docs/size.md). For comparison the 0.0.x four-package stack added about 10.8 MB. On the **web** it adds about 0.48 MB gzip to `main.dart.js`; pdf.js (about 0.51 MB gzip) is a web-only asset fetched on the first PDF, never part of mobile builds.
 
 ## Migrating
 

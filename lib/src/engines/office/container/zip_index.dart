@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:meta/meta.dart';
 
 import '../../../errors.dart';
+import '../../../support/inflate.dart';
 import '../../../support/web_safe_int.dart';
 import '../limits.dart';
 
@@ -290,31 +290,24 @@ class ZipIndex {
         'Zip entry "${e.name}" has ${out.length} bytes, header says ${e.size}.',
       );
     }
-    if (e.crc32 != 0 && getCrc32(out) != e.crc32) {
+    if (e.crc32 != 0 && crc32(out) != e.crc32) {
       throw CorruptDocumentError('CRC mismatch in zip entry "${e.name}".');
     }
     return out;
   }
 
   static Uint8List _inflate(Uint8List raw, ZipEntryInfo e) {
-    final sink = OutputMemoryStream(size: e.size > 0 ? e.size : null);
     try {
-      final inflate = Inflate.lazy(InputMemoryStream(raw), output: sink);
-      // Block by block, so a stream that outgrows its declared size is
+      // Capped at the declared size, so a stream that outgrows it is
       // stopped instead of filling memory.
-      while (inflate.inflateBlock()) {
-        if (sink.length > e.size) {
-          throw CorruptDocumentError(
-            'Zip entry "${e.name}" inflates past its declared size.',
-          );
-        }
-      }
-    } on ArchiveException catch (ex) {
+      return inflateRaw(raw, maxBytes: e.size, sizeHint: e.size);
+    } on InflateLimitException {
+      throw CorruptDocumentError(
+        'Zip entry "${e.name}" inflates past its declared size.',
+      );
+    } on FormatException catch (ex) {
       throw CorruptDocumentError('Cannot inflate "${e.name}": ${ex.message}');
-    } on RangeError catch (ex) {
-      throw CorruptDocumentError('Cannot inflate "${e.name}": $ex');
     }
-    return sink.getBytes();
   }
 
   static int _findEocd(Uint8List b) {

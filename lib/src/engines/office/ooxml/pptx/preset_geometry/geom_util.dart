@@ -9,6 +9,7 @@ import '../../../model/path_data.dart';
 /// screen = positive), as cubic segments. When [move] is true the path first
 /// moves to the arc's start, otherwise it continues from the current point
 /// (which must be the arc's start).
+@pragma('vm:never-inline')
 void arcParam(
   PathBuilder b,
   double cx,
@@ -43,6 +44,7 @@ double visualToParam(double angle, double rx, double ry) =>
 
 /// An elliptical arc by visual angles ([start], [sweep] in radians); the
 /// sweep is carried over to parametric angles unchanged in sign and extent.
+@pragma('vm:never-inline')
 void arcVisual(
   PathBuilder b,
   double cx,
@@ -77,6 +79,7 @@ void arcVisual(
 }
 
 /// A closed polygon through [pts] (`x0, y0, x1, y1, …`).
+@pragma('vm:never-inline')
 void polygon(PathBuilder b, List<double> pts) {
   if (pts.length < 4) return;
   b.moveTo(pts[0], pts[1]);
@@ -87,6 +90,7 @@ void polygon(PathBuilder b, List<double> pts) {
 }
 
 /// A closed ellipse subpath.
+@pragma('vm:never-inline')
 void ellipseSub(
   PathBuilder b,
   double cx,
@@ -110,6 +114,7 @@ void ellipseSub(
 
 /// A closed polygon whose vertices listed in [rounded] are rounded with
 /// [radius] (each vertex's two edges are trimmed and joined by a quadratic).
+@pragma('vm:never-inline')
 void roundedPolygon(
   PathBuilder b,
   List<double> pts,

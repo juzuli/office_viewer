@@ -3,6 +3,8 @@
 // instructions, header stories, pictures.
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:office_viewer/src/engines/office/legacy/doc/fields.dart';
 import 'package:office_viewer/src/engines/office/legacy/doc/fib.dart';
@@ -725,7 +727,7 @@ void main() {
   });
 
   group('picture records', () {
-    test('PNG in an FBSE, DIB wrapping and a metafile placeholder', () {
+    test('PNG in an FBSE, DIB wrapping and a broken metafile placeholder', () {
       final w = DocWriter();
       final png = solidPng(1, 2, 3);
       final at = w.addPicture(png, widthPt: 50, heightPt: 25);
@@ -740,6 +742,29 @@ void main() {
       final emf = readPicture(w.buildStreams().data, emfAt)!;
       expect(emf.kind, 'metafile');
       expect(emf.bytes, isNull);
+    });
+
+    test('an EMF picture keeps its (inflated) bytes', () {
+      final emf = List.generate(120, (i) => i & 0xFF);
+      final z = const ZLibEncoder().encode(emf);
+      final w = DocWriter();
+      // The metafile BLIP header after the UID: cbSize, rcBounds, ptSize,
+      // cbSave, compression (0 = deflate), filter.
+      final at = w.addPicture(
+        _b([
+          ...u32le(emf.length),
+          ...List.filled(24, 0),
+          ...u32le(z.length),
+          0,
+          0xFE,
+          ...z,
+        ]),
+        blipType: 0xF01A,
+      );
+      final pic = readPicture(w.buildStreams().data, at)!;
+      expect(pic.kind, 'metafile');
+      expect(pic.extension, 'emf');
+      expect(pic.bytes, emf);
     });
 
     test('bad offsets and sizes return null', () {

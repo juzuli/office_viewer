@@ -81,7 +81,10 @@ def make_options():
     opts.notdef_outline = True
     opts.glyph_names = False
     opts.drop_tables += ["DSIG", "FFTM", "prep", "fpgm", "cvt ", "gasp"]
-    opts.legacy_kern = True
+    # GPOS carries the kerning HarfBuzz applies; the legacy TrueType `kern`
+    # table is then never read, so it is dropped (False drops it only where
+    # GPOS exists).
+    opts.legacy_kern = False
     return opts
 
 
@@ -182,7 +185,7 @@ def write_provenance(out, rows, total_raw, total_gz):
         "All files are **modified versions** of SIL OFL 1.1 fonts (see `OFL.txt`):",
         "subset to Latin, Latin Extended-A/B, Greek, Cyrillic, general punctuation,",
         "currency, letterlike, arrows, maths, box drawing and geometric symbols;",
-        "TrueType hinting dropped; layout features limited to `kern liga clig ccmp locl mark mkmk`;",
+        "TrueType hinting dropped; layout features limited to `kern liga clig ccmp locl mark mkmk`; the legacy `kern` table dropped where `GPOS` kerns;",
         "and **renamed**, because the OFL Reserved Font Names (\"Liberation\", \"Arimo\",",
         "\"Tinos\", \"Cousine\", \"Carlito\") may not be used by a modified version",
         "(the Carlito derivative is therefore named \"OV Humanist Metric\", not \"... Carlito ...\").",
