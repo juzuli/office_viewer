@@ -60,7 +60,7 @@ jobs:
   # its conversion tests run here and skip everywhere else.
   macos:
     name: macOS (goldens + oracle)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Read pinned Flutter version
@@ -126,7 +126,7 @@ jobs:
 
   macos-build:
     name: macOS (build + smoke)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Read pinned Flutter version

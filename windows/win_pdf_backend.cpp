@@ -458,7 +458,7 @@ class WinPdfBackend::Impl {
               .GetPixelDataAsync(wi::BitmapPixelFormat::Bgra8,
                                  wi::BitmapAlphaMode::Premultiplied,
                                  wi::BitmapTransform(),
-                                 wi::ExifOrientationMode::IgnoreExif,
+                                 wi::ExifOrientationMode::IgnoreExifOrientation,
                                  wi::ColorManagementMode::DoNotColorManage)
               .get();
       winrt::com_array<uint8_t> pixels = provider.DetachPixelData();

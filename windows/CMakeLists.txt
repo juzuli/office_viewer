@@ -39,6 +39,11 @@ add_library(${PLUGIN_NAME} SHARED
 # application-level CMakeLists.txt.
 apply_standard_settings(${PLUGIN_NAME})
 
+# C++/WinRT needs C++20: below it, it falls back to <experimental/coroutine>,
+# which current MSVC rejects (STL1011). The standard settings ask for C++17;
+# CMake builds with the higher of the two.
+target_compile_features(${PLUGIN_NAME} PRIVATE cxx_std_20)
+
 # The standard settings treat warnings as errors; the WinRT headers and the
 # generated Pigeon code are not warning-clean at /W4.
 target_compile_options(${PLUGIN_NAME} PRIVATE /WX- /wd4100 /wd4244 /wd4267)
