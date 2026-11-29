@@ -49,24 +49,41 @@ Dart AOT instruction bytes per package in the with-app (4,179,460 B in all;
 delta is framework code the viewer pulls in (gestures, painting, Material
 widgets of the default states) and snapshot data.
 
-### macOS release (the iOS proxy)
+### iOS release (`flutter build ios --release --no-codesign`, measured 2026-11-29)
 
-iOS cannot be packaged on the maintainer's host (Xcode 16.2 on macOS 27: the
-asset-catalog step fails), so **iOS itself was not measured**. The shared Swift
-code and the Flutter engine linkage are the same as on iOS, so the arm64 slices
-of the macOS `.app` are the proxy (`flutter build macos --release` builds a
-universal binary; the script thins to arm64 before compressing).
+Xcode 27.2 on macOS 27 builds iOS (Xcode 16.2 could not: its asset-catalog step
+failed), so the gate now measures the arm64 `Runner.app` itself.
+
+| | blank | with office_viewer | added |
+|---|---:|---:|---:|
+| `Runner.app` (raw, roughly the installed size) | 13,805,906 B | 21,048,985 B | +7,243,079 B (7.24 MB) |
+| **`Runner.app` compressed (zlib-9 per file)** | | | **+3,274,865 B (3.27 MB)** |
+| Budget | | | 4,000,000 B: **pass, 0.73 MB headroom** |
+
+Breakdown of the compressed added bytes: Dart AOT (`App.framework/App`)
++2,090,534, fonts +1,115,895, runner binary with the Swift plugin +61,082, other
+Flutter assets +5,062, signing and resources under 3 KB. The App Store encrypts
+executables, which compresses less than zlib-9 here, so the real download sits
+between the compressed and raw figures; the App Store Connect size report of a
+real upload is the final word.
+
+### macOS release (formerly the iOS proxy)
+
+Before iOS could be built, the arm64 slices of the macOS `.app` stood in for it
+(`flutter build macos --release` builds a universal binary; the script thins to
+arm64 before compressing). The proxy read **0.48 MB low** against the real iOS
+build, almost all of it Dart AOT (iOS +2.09 MB, macOS arm64 +1.61 MB). The
+script still gates on the proxy, but only when iOS cannot be built on the host.
 
 | | raw added | compressed added |
 |---|---:|---:|
 | macOS `.app`, universal (arm64 + x86_64) | +10,327,362 B | +4,512,100 B |
-| macOS `.app`, arm64 slices (**iOS proxy**) | +6,067,522 B | **+2,797,048 B (2.80 MB)** |
+| macOS `.app`, arm64 slices (former iOS proxy) | +6,067,522 B | **+2,797,048 B (2.80 MB)** |
 | Budget | | 4,000,000 B: **pass** |
 
-Components of the arm64 proxy: Dart AOT +1,610,772 compressed (`App.framework`),
+Components of the arm64 slices: Dart AOT +1,610,772 compressed (`App.framework`),
 fonts +1,115,895, runner binary with the Swift plugin +62,901, everything else
-under 10 KB. Run `tool/size/measure.sh` on a host that can build iOS (or in CI)
-and read the iOS `Runner.app` numbers before announcing an iOS figure.
+under 10 KB.
 
 ### Against the P0 baseline
 
@@ -100,8 +117,8 @@ compressed).
 ### Re-running
 
 ```bash
-tool/size/measure.sh                 # Android + macOS, enforcing; builds take ~15 min cold
-tool/size/measure.sh --skip-macos    # Android only
+tool/size/measure.sh                 # Android + iOS + macOS, enforcing; builds take ~20 min cold
+tool/size/measure.sh --skip-ios --skip-macos    # Android only
 tool/size/measure.sh --no-enforce    # report only
 tool/size/web_size.sh                # web bundle and pdf.js (lazy) report
 SIZE_WORK=/tmp/size tool/size/measure.sh   # keep the throwaway apps between runs
@@ -176,7 +193,7 @@ Dart OOXML, 20 bundled fonts) and compares them. This is the "before" picture fo
 the roadmap target of at most 3 MB added Android arm64 download and at most
 4 MB added iOS size (`docs/roadmap-0.1.md`).
 
-Re-run: `tool/size/measure.sh [--skip-android] [--skip-ios] [--skip-blank]`
+Re-run: `tool/size/measure.sh [--skip-android] [--skip-ios] [--skip-macos] [--skip-blank]`
 (slow on the first run; output in `build/size/`, override with `SIZE_OUT`). The
 `size-budget` workflow runs it warn-only.
 

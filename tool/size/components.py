@@ -3,6 +3,7 @@
 
   components.py android <apk> <out.json>   per-component raw / compressed sizes
   components.py macos   <app> <out.json>   same for a macOS .app (arm64 slices)
+  components.py ios     <app> <out.json>   same for an iOS Runner.app (arm64 only)
   components.py budget  <summary.json>     print the budget table, exit 1 if over
 
 "compressed" = sum over entries of zlib level 9, which approximates what a
@@ -87,7 +88,25 @@ def macos_key(rel):
     return "resources_and_frameworks_other"
 
 
-def macos(app_path):
+def ios_key(rel):
+    if re.search(r"office_viewer/assets/fonts/.*\.(ttf|otf)$", rel):
+        return "fonts"
+    if "flutter_assets" in rel:
+        return "other_flutter_assets"
+    if rel == "Frameworks/App.framework/App":
+        return "dart_aot"
+    if rel == "Frameworks/Flutter.framework/Flutter":
+        return "flutter_engine"
+    if rel == "Runner":
+        return "runner_binary (incl. plugin Swift)"
+    if "_CodeSignature" in rel:
+        return "signing"
+    if rel.startswith("Frameworks/") and "Flutter.framework" not in rel and "App.framework" not in rel:
+        return "plugin_frameworks"
+    return "resources_and_frameworks_other"
+
+
+def macos(app_path, key=macos_key):
     rows = collections.defaultdict(lambda: [0, 0, 0, 0])  # raw, comp, rawThin, compThin
     seen = set()
     for dp, _dn, fn in os.walk(app_path):
@@ -99,7 +118,7 @@ def macos(app_path):
             seen.add(real)
             data = open(p, "rb").read()
             thin = thin_arm64(data)
-            r = rows[macos_key(os.path.relpath(p, app_path))]
+            r = rows[key(os.path.relpath(p, app_path))]
             r[0] += len(data)
             r[1] += comp(data)
             r[2] += len(thin)
@@ -135,18 +154,30 @@ def budget(path):
             failed.append("android")
     else:
         print("  Android: not measured")
+    i = s.get("ios")
+    if i:
+        delta = i["delta_compressed"]
+        lim = i["budget_bytes"]
+        ok = delta <= lim
+        print("  iOS arm64 added (Runner.app, compressed): %d B (%s)  budget %d B (%s)  %s"
+              % (delta, mb(delta), lim, mb(lim), "OK" if ok else "OVER BUDGET"))
+        if not ok:
+            failed.append("ios")
+    else:
+        print("  iOS: not measured (no iOS platform on this host); the macOS arm64 proxy gates instead")
     m = s.get("macos")
     if m:
         delta = m["delta_compressed_arm64"]
         lim = m["budget_bytes"]
         ok = delta <= lim
-        print("  iOS proxy (macOS arm64 slices) added: %d B (%s)  budget %d B (%s)  %s"
-              % (delta, mb(delta), lim, mb(lim), "OK" if ok else "OVER BUDGET"))
-        if not ok:
+        # The proxy only gates when iOS itself could not be built.
+        print("  macOS arm64 slices added (iOS proxy%s): %d B (%s)  budget %d B (%s)  %s"
+              % ("" if not i else ", informational", delta, mb(delta), lim, mb(lim),
+                 "OK" if ok else "OVER BUDGET"))
+        if not ok and not i:
             failed.append("ios-proxy")
     else:
-        print("  iOS proxy (macOS): not measured")
-    print("  iOS itself: not measurable on hosts without the iOS platform; macOS is the proxy.")
+        print("  macOS: not measured")
     if failed:
         print("RESULT: FAIL (%s)" % ", ".join(failed))
         return 1
@@ -161,6 +192,9 @@ if __name__ == "__main__":
         json.dump(out, open(sys.argv[3], "w"), indent=1)
     elif cmd == "macos":
         out = macos(sys.argv[2])
+        json.dump(out, open(sys.argv[3], "w"), indent=1)
+    elif cmd == "ios":
+        out = macos(sys.argv[2], key=ios_key)
         json.dump(out, open(sys.argv[3], "w"), indent=1)
     elif cmd == "budget":
         sys.exit(budget(sys.argv[2]))

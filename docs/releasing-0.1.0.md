@@ -20,7 +20,7 @@ dart format --output=none --set-exit-if-changed lib test tool/check_docs.dart
 flutter analyze                       # root, example/, example_app/, tool/oracle/office_oxide
 flutter test                          # root suite
 dart run tool/check_docs.dart
-tool/size/measure.sh                  # Android arm64 <= 3 MB, iOS proxy <= 4 MB; exits 1 when over
+tool/size/measure.sh                  # Android arm64 <= 3 MB, iOS <= 4 MB; exits 1 when over
 ```
 
 Device smoke (emulators: `OV_API_24`, `Medium_Phone_API_37.0`; and macOS):
@@ -31,18 +31,17 @@ flutter test integration_test/samples_smoke_test.dart -d <emulator-id>
 flutter test integration_test/samples_smoke_test.dart -d macos
 ```
 
-**iOS was not run on the host that prepared 0.1.0** (Xcode 16.2 on macOS 27
-cannot package an iOS app, see `docs/deviations.md`). On an iOS-capable host or
-in CI also run, on a simulator and ideally a device:
+iOS needs Xcode 27 or newer on macOS 27 (Xcode 16.2 cannot package iOS apps
+there). Run the smoke on an iPhone (unlocked, with Auto-Lock off while the tests
+run) and read the iOS numbers from the size report:
 
 ```bash
 cd example_app
-flutter test integration_test/samples_smoke_test.dart -d <ios-simulator-id>
-cd .. && tool/size/measure.sh        # on iOS-capable hosts, read the Runner.app numbers
+flutter test integration_test/samples_smoke_test.dart -d <iphone-udid>
+cd .. && tool/size/measure.sh        # the iOS Runner.app line is the one that gates
 ```
 
-and add a note to `docs/size.md` / the README if the iOS figure differs from
-the macOS proxy. Also do the manual new-project check: a brand-new Flutter app
+Also do the manual new-project check: a brand-new Flutter app
 with only `flutter pub add office_viewer` opens a PDF (and a password PDF),
 DOCX, XLSX, PPTX, DOC, XLS and PPT on Android API 24 and a recent API.
 

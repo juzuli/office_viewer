@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Size gate: how much does adding `office_viewer` add to a Flutter app?
 #
-#   tool/size/measure.sh [--skip-android] [--skip-macos] [--skip-blank] [--no-enforce]
+#   tool/size/measure.sh [--skip-android] [--skip-ios] [--skip-macos] [--skip-blank] [--no-enforce]
 #
 # Builds two throwaway apps outside the repo (so nothing in example_app, its
 # sample documents or the pdf_corpus symlink can leak into the numbers):
@@ -13,14 +13,16 @@
 #   Android arm64: `flutter build apk --release --target-platform android-arm64`
 #                  (+ `appbundle`; + real `bundletool get-size` when
 #                  bundletool is on PATH or $BUNDLETOOL points at a jar)
+#   iOS:           `flutter build ios --release --no-codesign` (arm64
+#                  Runner.app), on macOS hosts with the iOS platform installed.
 #   macOS:         `flutter build macos --release`; the arm64 slices are the
-#                  iOS proxy (iOS itself cannot be built on every host).
+#                  iOS proxy where iOS itself cannot be built.
 #
 # "Compressed" = zlib-9 per archive entry (what a store download transfers).
 #
 # Budgets (override with env): ANDROID_BUDGET_BYTES (default 3,000,000 B added
-# download), IOS_BUDGET_BYTES (default 4,000,000 B, applied to the macOS arm64
-# proxy: iOS itself cannot be built on every host).
+# download), IOS_BUDGET_BYTES (default 4,000,000 B added to the iOS app; applied
+# to the macOS arm64 proxy only when iOS itself cannot be built).
 # Exit status: 0 within budget, 1 over budget, 2 usage, 3 build/tool failure
 # (unless --no-enforce, which only reports).
 #
@@ -36,11 +38,12 @@ OUT="${SIZE_OUT:-$ROOT/build/size}"
 WORK="${SIZE_WORK:-$(mktemp -d "${TMPDIR:-/tmp}/office_viewer_size.XXXXXX")}"
 ANDROID_BUDGET_BYTES="${ANDROID_BUDGET_BYTES:-3000000}"
 IOS_BUDGET_BYTES="${IOS_BUDGET_BYTES:-4000000}"
-DO_ANDROID=1 DO_MACOS=1 DO_BLANK=1 ENFORCE=1
+DO_ANDROID=1 DO_IOS=1 DO_MACOS=1 DO_BLANK=1 ENFORCE=1
 for a in "$@"; do
   case "$a" in
     --skip-android) DO_ANDROID=0 ;;
-    --skip-macos | --skip-ios) DO_MACOS=0 ;;
+    --skip-ios) DO_IOS=0 ;;
+    --skip-macos) DO_MACOS=0 ;;
     --skip-blank) DO_BLANK=0 ;;
     --no-enforce) ENFORCE=0 ;;
     *) echo "unknown flag: $a" >&2; exit 2 ;;
@@ -134,7 +137,7 @@ make_app "$WITH" with || true
 # ------------------------------------------------- web-only assets stay out
 # pdf.js lives in assets/web/pdfjs/ with `platforms: [web]` (pubspec.yaml), so
 # no mobile or desktop build may contain it. Fails the gate if one does.
-assert_no_pdfjs() { # assert_no_pdfjs <label> <android|macos> <apk|app path>
+assert_no_pdfjs() { # assert_no_pdfjs <label> <android|ios|macos> <apk|app path>
   local label="$1" kind="$2" target="$3" hits
   if [[ "$kind" == android ]]; then
     hits=$(unzip -l "$target" 2>/dev/null | grep -ci 'pdfjs\|pdf\.min\.mjs\|pdf\.worker')
@@ -222,6 +225,22 @@ build_macos() { # build_macos <label> <dir>
   python3 "$HERE/components.py" macos "$app" "$OUT/$label-macos.json" || { fail "macOS components ($label)"; return 1; }
 }
 
+# ------------------------------------------------------------------------- ios
+build_ios() { # build_ios <label> <dir>
+  local label="$1" dir="$2" app
+  log "==> [$label] flutter build ios --release --no-codesign"
+  (cd "$dir" && flutter pub get >/dev/null 2>&1 &&
+    flutter build ios --release --no-codesign >"$OUT/$label-ios-build.log" 2>&1)
+  app="$dir/build/ios/iphoneos/Runner.app"
+  if [[ ! -d "$app" ]]; then
+    tail -n 12 "$OUT/$label-ios-build.log" | sed 's/^/    /' | tee -a "$REPORT"
+    log "[$label] iOS build unavailable on this host; the macOS proxy applies"
+    return 1
+  fi
+  assert_no_pdfjs "$label" ios "$app"
+  python3 "$HERE/components.py" ios "$app" "$OUT/$label-ios.json" || { fail "iOS components ($label)"; return 1; }
+}
+
 # ------------------------------------------------------------------- bundletool
 bundletool_total() { # bundletool_total <aab>  -> prints max download bytes or ""
   local aab="$1" bt=""
@@ -238,6 +257,11 @@ if [[ $DO_ANDROID -eq 1 ]]; then
   [[ $DO_BLANK -eq 1 && -d "$BLANK" ]] && build_android blank "$BLANK"
   [[ -d "$WITH" ]] && build_android with "$WITH"
   [[ "${SIZE_AOT:-1}" == 1 && -d "$WITH" ]] && aot_breakdown with "$WITH"
+fi
+if [[ $DO_IOS -eq 1 && "$(uname)" == Darwin ]]; then
+  rm -f "$OUT/blank-ios.json" "$OUT/with-ios.json"
+  [[ $DO_BLANK -eq 1 && -d "$BLANK" ]] && build_ios blank "$BLANK"
+  [[ -d "$WITH" ]] && build_ios with "$WITH"
 fi
 if [[ $DO_MACOS -eq 1 && "$(uname)" == Darwin ]]; then
   [[ $DO_BLANK -eq 1 && -d "$BLANK" ]] && build_macos blank "$BLANK"
@@ -294,6 +318,18 @@ if aot:
     for k, v in aot[:10]:
         print("    %-38s %10d  %5.1f%%" % (k, v, 100.0 * v / total))
 
+iw, ib = load("with-ios.json"), load("blank-ios.json")
+if iw and ib:
+    table("iOS Runner.app components (arm64)", iw, ib, ["raw", "compressed"])
+    summary["ios"] = {
+        "delta_raw": tot(iw, "raw") - tot(ib, "raw"),
+        "delta_compressed": tot(iw, "compressed") - tot(ib, "compressed"),
+        "budget_bytes": i_budget,
+    }
+    print("\niOS Runner.app: blank %d B, with office_viewer %d B (+%d B); compressed +%d B" % (
+        tot(ib, "raw"), tot(iw, "raw"), tot(iw, "raw") - tot(ib, "raw"),
+        tot(iw, "compressed") - tot(ib, "compressed")))
+
 mw, mb_ = load("with-macos.json"), load("blank-macos.json")
 if mw and mb_:
     table("macOS .app components (universal, then arm64 slices)", mw, mb_,
@@ -317,7 +353,7 @@ if [[ -f "$OUT/with-arm64.aab" ]]; then
 fi
 
 echo | tee -a "$REPORT" >/dev/null
-if [[ ! -f "$OUT/summary.json" ]] || ! grep -q '"android"\|"macos"' "$OUT/summary.json"; then
+if [[ ! -f "$OUT/summary.json" ]] || ! grep -q '"android"\|"ios"\|"macos"' "$OUT/summary.json"; then
   FAILED=1
 fi
 python3 "$HERE/components.py" budget "$OUT/summary.json" | tee -a "$REPORT"
