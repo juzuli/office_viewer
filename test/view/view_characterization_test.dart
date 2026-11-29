@@ -5,13 +5,17 @@
 // deliberately changed it, the test says so:
 //
 //   CHAR-01 snap paging: now `OfficeScrollMode.pagedVertical` (the default for
-//           slides). Pages default to continuous scrolling.
+//           slides), each part settling at the top of the viewport. Pages
+//           default to continuous scrolling.
 //   CHAR-02 minimum zoom: was "fit width"; now the minimum is fit page and
 //           the initial zoom fits the width, capped at 150% (Q3). A page is
 //           inset by `OfficePartDecoration.padding` (points) instead of a
 //           fixed 12 logical px.
-//   CHAR-03 centring of small parts: unchanged for a single part and for
-//           paged strips; a continuous strip starts at the top.
+//   CHAR-03 centring of small parts: changed. A part shorter than the
+//           viewport starts at the top in every vertical mode (a single
+//           part, a paged or a continuous strip): centred slides floated
+//           mid-screen on phones. It is still centred across, and a
+//           horizontal strip still centres its parts.
 //   CHAR-04 horizontal pan only on overflow: unchanged.
 //   CHAR-05 sheet culling: sheets are `singlePart`; only the visible window
 //           plus half a viewport of prefetch is requested.
@@ -27,6 +31,9 @@ import 'package:office_viewer/testing.dart';
 import 'view_harness.dart';
 
 const _pad = 12.0; // OfficePartDecoration.padding default (points)
+
+/// Where an aligned part's top sits: the strip padding, at the view's scale.
+double _top(ViewHarness h) => _pad * h.viewport.transform.scale;
 
 /// Fit-width scale for a [width]-pt part in the 400 px wide test viewport.
 double _fit(double width, [double viewW = 400]) => viewW / (width + 2 * _pad);
@@ -52,7 +59,7 @@ Future<void> _drag(
 
 void main() {
   group('CHAR-01 paged vertical scrolling', () {
-    testWidgets('CHAR-01 a paged strip starts with part 0 centred', (
+    testWidgets('CHAR-01 a paged strip starts with part 0 at the top', (
       tester,
     ) async {
       final h = await pumpView(
@@ -62,8 +69,7 @@ void main() {
       );
       expect(h.viewport.scrollMode, OfficeScrollMode.pagedVertical);
       expect(h.controller.currentPart, 0);
-      final b = partBounds(h, 0);
-      expect(b.center.dy, closeTo(300, 1.0));
+      expect(partBounds(h, 0).top, closeTo(_top(h), 1.0));
     });
 
     testWidgets('CHAR-01 slides default to paged vertical', (tester) async {
@@ -84,7 +90,7 @@ void main() {
       );
       await _drag(tester, const Offset(200, 500), const Offset(0, -350));
       expect(h.controller.currentPart, 1);
-      expect(partBounds(h, 1).center.dy, closeTo(300, 1.0));
+      expect(partBounds(h, 1).top, closeTo(_top(h), 1.0));
     });
 
     testWidgets('CHAR-01 short drag springs back to the same part', (
@@ -97,7 +103,7 @@ void main() {
       );
       await _drag(tester, const Offset(200, 400), const Offset(0, -120));
       expect(h.controller.currentPart, 0);
-      expect(partBounds(h, 0).center.dy, closeTo(300, 1.0));
+      expect(partBounds(h, 0).top, closeTo(_top(h), 1.0));
     });
 
     testWidgets('CHAR-01 cannot page past the last part', (tester) async {
@@ -109,7 +115,7 @@ void main() {
       await _drag(tester, const Offset(200, 500), const Offset(0, -350));
       await _drag(tester, const Offset(200, 500), const Offset(0, -350));
       expect(h.controller.currentPart, 1);
-      expect(partBounds(h, 1).center.dy, closeTo(300, 1.0));
+      expect(partBounds(h, 1).top, closeTo(_top(h), 1.0));
     });
 
     testWidgets('CHAR-01 panEnabled: false disables paging by drag', (
@@ -126,7 +132,7 @@ void main() {
       h.controller.goToPart(1);
       await tester.pumpAndSettle();
       expect(h.controller.currentPart, 1);
-      expect(partBounds(h, 1).center.dy, closeTo(300, 1.0));
+      expect(partBounds(h, 1).top, closeTo(_top(h), 1.0));
     });
 
     testWidgets('CHAR-01 pages scroll continuously by default', (tester) async {
@@ -235,33 +241,54 @@ void main() {
     });
   });
 
-  group('CHAR-03 centring of a part smaller than the viewport', () {
+  group('CHAR-03 a part smaller than the viewport', () {
     const short = Size(612, 200);
 
-    testWidgets('CHAR-03 a single part is vertically centred', (tester) async {
+    testWidgets('CHAR-03 a single part starts at the top, centred across', (
+      tester,
+    ) async {
       final h = await pumpView(
         tester,
         engine: FakeOfficeEngine(partCount: 1, partSize: short),
       );
       final b = partBounds(h, 0);
       expect(b.height, closeTo(200 * _fit(612), 0.5));
-      expect(b.top, closeTo(600 - b.bottom, 1.0));
-      expect(b.top, greaterThan(100));
+      expect(b.top, closeTo(_pad * _fit(612), 0.5));
       expect(b.left, closeTo(_pad * _fit(612), 0.5));
       expect(b.right, closeTo(400 - _pad * _fit(612), 0.5));
     });
 
-    testWidgets('CHAR-03 a paged strip centres each part', (tester) async {
+    testWidgets('CHAR-03 a paged strip starts each part at the top', (
+      tester,
+    ) async {
       final h = await pumpView(
         tester,
         engine: FakeOfficeEngine(partCount: 2, partSize: short),
         options: _paged,
       );
-      final b = partBounds(h, 0);
-      expect(b.top, closeTo(600 - b.bottom, 1.0));
+      expect(partBounds(h, 0).top, closeTo(_pad * _fit(612), 0.5));
     });
 
-    testWidgets('CHAR-03 a continuous strip starts at the top instead', (
+    testWidgets('CHAR-03 a horizontal strip still centres its parts', (
+      tester,
+    ) async {
+      final h = await pumpView(
+        tester,
+        engine: FakeOfficeEngine(
+          partCount: 3,
+          partSize: short,
+          kind: PartKind.slide,
+        ),
+        options: const OfficeViewOptions(
+          slidesScrollMode: OfficeScrollMode.pagedHorizontal,
+        ),
+      );
+      final b = partBounds(h, 0);
+      expect(b.top, closeTo(600 - b.bottom, 1.0));
+      expect(b.center.dx, closeTo(200, 1.0));
+    });
+
+    testWidgets('CHAR-03 a continuous strip starts at the top too', (
       tester,
     ) async {
       final h = await pumpView(

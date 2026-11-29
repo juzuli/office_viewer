@@ -230,9 +230,8 @@ void main() {
       expect(h.controller.currentPart, 3);
     });
 
-    testWidgets('paged vertical: a fling turns exactly one page and aligns', (
-      tester,
-    ) async {
+    testWidgets('paged vertical: a fling turns exactly one page and aligns it '
+        'to the top', (tester) async {
       final h = await pumpView(
         tester,
         engine: FakeOfficeEngine(partCount: 5),
@@ -247,7 +246,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(h.controller.currentPart, 1);
-      expect(partBounds(h, 1).center.dy, closeTo(300, 1.0));
+      expect(
+        partBounds(h, 1).top,
+        closeTo(12 * h.viewport.transform.scale, 1.0),
+      );
       await tester.flingFrom(
         const Offset(200, 100),
         const Offset(0, 120),
@@ -255,7 +257,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(h.controller.currentPart, 0);
-      expect(partBounds(h, 0).center.dy, closeTo(300, 1.0));
+      expect(
+        partBounds(h, 0).top,
+        closeTo(12 * h.viewport.transform.scale, 1.0),
+      );
     });
 
     testWidgets('paged horizontal: a sideways fling turns the page', (
@@ -665,7 +670,10 @@ void main() {
       await _wheel(tester, const Offset(200, 300), const Offset(0, 300));
       await tester.pumpAndSettle();
       expect(h.controller.currentPart, 1);
-      expect(partBounds(h, 1).center.dy, closeTo(300, 1.0));
+      expect(
+        partBounds(h, 1).top,
+        closeTo(12 * h.viewport.transform.scale, 1.0),
+      );
     });
   });
 

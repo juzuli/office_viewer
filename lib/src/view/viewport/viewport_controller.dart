@@ -321,8 +321,13 @@ class ViewportController extends ChangeNotifier
     final h = _size.height / scale;
     var minX = c.width <= w ? (c.width - w) / 2 : 0.0;
     var maxX = c.width <= w ? (c.width - w) / 2 : c.width - w;
-    var minY = c.height <= h ? (c.height - h) / 2 : 0.0;
-    var maxY = c.height <= h ? (c.height - h) / 2 : c.height - h;
+    // Content shorter than the viewport starts at the top (a sheet or a
+    // single page), except in a horizontal strip, which centres its parts
+    // like a carousel. Narrower content is centred across.
+    final topAlign = !(layout is StripLayout && !layout.isVertical);
+    final shortY = topAlign ? 0.0 : (c.height - h) / 2;
+    var minY = c.height <= h ? shortY : 0.0;
+    var maxY = c.height <= h ? shortY : c.height - h;
     if (isPaged && layout is StripLayout && layout.partCount > 0) {
       // A pager must be able to show the first and the last part centred.
       final last = layout.partCount - 1;

@@ -51,8 +51,12 @@ class PartSnapPolicy {
   /// a drag must be to page on.
   final double edgeFraction;
 
-  /// The main-axis origin (document points) that shows [part] aligned:
-  /// centred when it fits, else its start (or its end when [fromEnd]).
+  /// The main-axis origin (document points) that shows [part] aligned. A
+  /// part that fits sits at the top of a vertical strip, under the strip's
+  /// padding like the first page of a document (centring a landscape slide
+  /// on a tall phone left it floating mid-screen), and centred in a
+  /// horizontal one, like a carousel. A larger part shows its start (or its
+  /// end when [fromEnd]).
   double alignedMain({
     required StripLayout layout,
     required int part,
@@ -61,7 +65,11 @@ class PartSnapPolicy {
   }) {
     final start = layout.mainStart(part);
     final len = layout.mainLength(part);
-    if (len <= visibleMain) return start + len / 2 - visibleMain / 2;
+    if (len <= visibleMain) {
+      return layout.isVertical
+          ? start - layout.padding
+          : start + len / 2 - visibleMain / 2;
+    }
     return fromEnd ? start + len - visibleMain : start;
   }
 
@@ -108,7 +116,11 @@ class PartSnapPolicy {
     );
 
     if (fits) {
-      final frac = _pageFraction(layout, centre);
+      // Parts that fit sit at the top line of a vertical strip (under the
+      // padding) and at the centre of a horizontal one: measure there.
+      final frac = vertical
+          ? _startFraction(layout, o + layout.padding)
+          : _pageFraction(layout, centre);
       var target = frac.round();
       if (fling) {
         // Like a pager: a fling adds half a part in its direction, so it
@@ -149,6 +161,26 @@ class PartSnapPolicy {
       }
     }
     return FreeScroll(p, lo, hi);
+  }
+
+  /// Where [line] is among the part starts, as a fractional part index.
+  static double _startFraction(StripLayout layout, double line) {
+    final n = layout.partCount;
+    if (n == 1 || line <= layout.mainStart(0)) return 0;
+    if (line >= layout.mainStart(n - 1)) return (n - 1).toDouble();
+    var lo = 0;
+    var hi = n - 1;
+    while (hi - lo > 1) {
+      final mid = (lo + hi) >> 1;
+      if (layout.mainStart(mid) <= line) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    final a = layout.mainStart(lo);
+    final b = layout.mainStart(lo + 1);
+    return lo + (line - a) / (b - a);
   }
 
   /// Where the viewport centre is, as a fractional part index.

@@ -8,11 +8,13 @@ enum OfficeScrollMode {
   continuousVertical,
 
   /// A vertical strip that settles on one part at a time (the default for
-  /// slides). A part larger than the viewport scrolls freely inside itself
-  /// and a fling past its edge pages on.
+  /// slides), with the part at the top of the viewport. A part larger than
+  /// the viewport scrolls freely inside itself and a fling past its edge
+  /// pages on.
   pagedVertical,
 
-  /// Like [pagedVertical] with a horizontal strip.
+  /// Like [pagedVertical] with a horizontal strip; a part that fits the
+  /// viewport settles centred.
   pagedHorizontal,
 
   /// One part at a time, no strip (the default for sheets). Each part keeps

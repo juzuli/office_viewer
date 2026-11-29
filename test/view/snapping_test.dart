@@ -44,23 +44,36 @@ void main() {
     const s = 0.5; // 396 px tall parts in a 600 px viewport
     final l = _strip();
     const visible = 600 / s;
-    double centred(int p) =>
+    double aligned(int p) =>
         _policy.alignedMain(layout: l, part: p, visibleMain: visible);
-    // Distance between the origins that centre two neighbouring parts.
-    final step = centred(3) - centred(2);
+    // Distance between the origins that align two neighbouring parts.
+    final step = aligned(3) - aligned(2);
 
-    test('at rest it stays on its part, aligned (centred)', () {
-      final d = _decide(l, origin: centred(2), scale: s);
+    test('a vertical strip aligns a part that fits to its top', () {
+      // Under the strip's padding, like the first page of a document.
+      expect(aligned(0), closeTo(0, 1e-9));
+      expect(aligned(2), closeTo(l.mainStart(2) - l.padding, 1e-9));
+    });
+
+    test('a horizontal strip centres a part that fits', () {
+      final h = _strip(axis: Axis.horizontal);
+      const vis = 400 / 0.4;
+      final c = _policy.alignedMain(layout: h, part: 1, visibleMain: vis);
+      expect(c + vis / 2, closeTo(h.mainStart(1) + h.mainLength(1) / 2, 1e-9));
+    });
+
+    test('at rest it stays on its part, aligned', () {
+      final d = _decide(l, origin: aligned(2), scale: s);
       expect(d, isA<SnapToPart>());
       expect(_part(d), 2);
-      expect((d as SnapToPart).origin.dy, closeTo(centred(2), 1e-9));
+      expect((d as SnapToPart).origin.dy, closeTo(aligned(2), 1e-9));
     });
 
     test('a slow release settles on the nearest part', () {
-      expect(_part(_decide(l, origin: centred(2) + 0.3 * step, scale: s)), 2);
-      expect(_part(_decide(l, origin: centred(2) + 0.7 * step, scale: s)), 3);
-      expect(_part(_decide(l, origin: centred(2) - 0.3 * step, scale: s)), 2);
-      expect(_part(_decide(l, origin: centred(2) - 0.7 * step, scale: s)), 1);
+      expect(_part(_decide(l, origin: aligned(2) + 0.3 * step, scale: s)), 2);
+      expect(_part(_decide(l, origin: aligned(2) + 0.7 * step, scale: s)), 3);
+      expect(_part(_decide(l, origin: aligned(2) - 0.3 * step, scale: s)), 2);
+      expect(_part(_decide(l, origin: aligned(2) - 0.7 * step, scale: s)), 1);
     });
 
     test('a velocity below the fling threshold does not page', () {
@@ -68,7 +81,7 @@ void main() {
         _part(
           _decide(
             l,
-            origin: centred(2) + 0.3 * step,
+            origin: aligned(2) + 0.3 * step,
             scale: s,
             velocityPx: 300,
           ),
@@ -79,11 +92,11 @@ void main() {
 
     test('a fling pages on in its direction', () {
       expect(
-        _part(_decide(l, origin: centred(2), scale: s, velocityPx: 1500)),
+        _part(_decide(l, origin: aligned(2), scale: s, velocityPx: 1500)),
         3,
       );
       expect(
-        _part(_decide(l, origin: centred(2), scale: s, velocityPx: -1500)),
+        _part(_decide(l, origin: aligned(2), scale: s, velocityPx: -1500)),
         1,
       );
     });
@@ -94,7 +107,7 @@ void main() {
         _part(
           _decide(
             l,
-            origin: centred(2) + 0.7 * step,
+            origin: aligned(2) + 0.7 * step,
             scale: s,
             velocityPx: 1500,
           ),
@@ -106,7 +119,7 @@ void main() {
         _part(
           _decide(
             l,
-            origin: centred(2) + 0.7 * step,
+            origin: aligned(2) + 0.7 * step,
             scale: s,
             velocityPx: -1500,
           ),
@@ -117,15 +130,15 @@ void main() {
 
     test('the ends clamp', () {
       expect(
-        _part(_decide(l, origin: centred(0), scale: s, velocityPx: -3000)),
+        _part(_decide(l, origin: aligned(0), scale: s, velocityPx: -3000)),
         0,
       );
       expect(
-        _part(_decide(l, origin: centred(4), scale: s, velocityPx: 3000)),
+        _part(_decide(l, origin: aligned(4), scale: s, velocityPx: 3000)),
         4,
       );
-      expect(_part(_decide(l, origin: centred(0) - 500, scale: s)), 0);
-      expect(_part(_decide(l, origin: centred(4) + 500, scale: s)), 4);
+      expect(_part(_decide(l, origin: aligned(0) - 500, scale: s)), 0);
+      expect(_part(_decide(l, origin: aligned(4) + 500, scale: s)), 4);
     });
 
     test('a horizontal pager works the same way along x', () {
