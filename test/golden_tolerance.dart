@@ -8,6 +8,16 @@ import 'package:flutter_test/flutter_test.dart';
 /// differs by far more than 0.5% of pixels).
 const double goldenPixelTolerance = 0.005;
 
+/// Goldens that need more room than [goldenPixelTolerance], by file name.
+///
+/// * `p9b_view_frozen_headers.png`: a small (420 x 300) view that is almost
+///   all small text and grid lines, so glyph antialiasing alone differs by
+///   about 0.6% between macOS 26 (CI) and macOS 27. A broken frozen pane
+///   would move whole regions, well over this.
+const Map<String, double> goldenToleranceOverrides = {
+  'p9b_view_frozen_headers.png': 0.015,
+};
+
 /// A [LocalFileComparator] that tolerates up to [tolerance] differing pixels.
 class TolerantGoldenFileComparator extends LocalFileComparator {
   TolerantGoldenFileComparator(super.testFile, {required this.tolerance})
@@ -22,12 +32,14 @@ class TolerantGoldenFileComparator extends LocalFileComparator {
       imageBytes,
       await getGoldenBytes(golden),
     );
-    if (result.passed || result.diffPercent <= tolerance) {
+    final allowed =
+        goldenToleranceOverrides[golden.pathSegments.last] ?? tolerance;
+    if (result.passed || result.diffPercent <= allowed) {
       if (!result.passed) {
         debugPrint(
           'Golden $golden differs by '
           '${(result.diffPercent * 100).toStringAsFixed(3)}% '
-          '(tolerance ${(tolerance * 100).toStringAsFixed(1)}%): accepted.',
+          '(tolerance ${(allowed * 100).toStringAsFixed(1)}%): accepted.',
         );
       }
       result.dispose();

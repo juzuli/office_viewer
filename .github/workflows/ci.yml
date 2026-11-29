@@ -75,6 +75,13 @@ jobs:
         run: |
           flutter pub get
           flutter test --tags golden
+      - name: Upload golden failure images
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: test/**/failures/
+          if-no-files-found: ignore
       - name: Perf budgets (UI-isolate timeline)
         run: flutter test --tags perf --run-skipped
       - name: Fidelity scoreboard (SSIM ratchet, docs/fidelity.md)
