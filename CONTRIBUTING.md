@@ -49,7 +49,7 @@ download exceeds 3 MB on Android or 4 MB on the iOS proxy; see
 
 ## Example hosts
 
-Full Leafpane host:
+Full example app:
 
 ```bash
 cd example_app

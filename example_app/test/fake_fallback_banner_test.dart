@@ -15,15 +15,13 @@ void main() {
     OfficeEngineRegistry.instance.resetToDefaults();
   });
 
-  testWidgets('example shows Leafpane chrome and opens a sample', (
-    tester,
-  ) async {
+  testWidgets('example shows its chrome and opens a sample', (tester) async {
     await tester.pumpWidget(const OfficeViewerExampleApp());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle(const Duration(seconds: 2));
 
-    expect(find.text('Leafpane'), findsOneWidget);
+    expect(find.text('Office Viewer'), findsOneWidget);
     expect(find.byTooltip('Open file'), findsOneWidget);
     expect(find.text('Word'), findsOneWidget);
     expect(find.text('PDF'), findsOneWidget);

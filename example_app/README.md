@@ -1,6 +1,6 @@
-# Leafpane example
+# office_viewer example app
 
-Demo host for Leafpane’s [`office_viewer`](../) package: Word, Excel,
+Demo app for the [`office_viewer`](../) package: Word, Excel,
 PowerPoint, PDF (including a password-protected one) and the legacy DOC / XLS /
 PPT formats on Android and iOS. Suitable for pub.dev listing
 screenshots.

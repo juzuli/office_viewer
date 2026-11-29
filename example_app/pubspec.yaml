@@ -1,5 +1,5 @@
 name: office_viewer_example
-description: Leafpane - example host for office_viewer.
+description: Example app for office_viewer.
 publish_to: 'none'
 version: 0.1.0
 

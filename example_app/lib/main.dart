@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:office_viewer/office_viewer.dart';
 
-import 'leafpane_theme.dart';
+import 'app_theme.dart';
 
 // No engine registration: office_viewer ships PDF and Office engines and
 // registers them on first use. The password prompt, loading and error states
@@ -21,9 +21,9 @@ class OfficeViewerExampleApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Leafpane',
+      title: 'Office Viewer',
       debugShowCheckedModeBanner: false,
-      theme: leafpaneTheme(),
+      theme: appTheme(),
       home: const ViewerPage(),
     );
   }
@@ -166,7 +166,7 @@ class _ViewerPageState extends State<ViewerPage> {
     final compact = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       key: _scaffold,
-      backgroundColor: LeafpaneColors.surface,
+      backgroundColor: AppColors.surface,
       drawer: Drawer(
         child: SafeArea(
           child: Column(
@@ -196,7 +196,7 @@ class _ViewerPageState extends State<ViewerPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Leafpane',
+              'Office Viewer',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.2,
@@ -205,7 +205,7 @@ class _ViewerPageState extends State<ViewerPage> {
             Text(
               _displayName,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: LeafpaneColors.inkMuted,
+                color: AppColors.inkMuted,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -249,7 +249,7 @@ class _ViewerPageState extends State<ViewerPage> {
           ),
           if (_searchOpen)
             Material(
-              color: LeafpaneColors.surfaceCard,
+              color: AppColors.surfaceCard,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: OfficeSearchBar(
@@ -265,7 +265,7 @@ class _ViewerPageState extends State<ViewerPage> {
                 final view = OfficeDocumentView(
                   key: _viewKey,
                   controller: _controller,
-                  backgroundColor: LeafpaneColors.canvas,
+                  backgroundColor: AppColors.canvas,
                   autofocus: true,
                   // Ctrl/Cmd+F opens the search bar.
                   onFindRequested: () => setState(() => _searchOpen = true),
@@ -281,7 +281,7 @@ class _ViewerPageState extends State<ViewerPage> {
                       SizedBox(
                         width: 132,
                         child: ColoredBox(
-                          color: LeafpaneColors.surfaceCard,
+                          color: AppColors.surfaceCard,
                           child: OfficeThumbnailStrip(controller: _controller),
                         ),
                       ),
@@ -295,7 +295,7 @@ class _ViewerPageState extends State<ViewerPage> {
                     SizedBox(
                       height: 128,
                       child: ColoredBox(
-                        color: LeafpaneColors.surfaceCard,
+                        color: AppColors.surfaceCard,
                         child: OfficeThumbnailStrip(
                           controller: _controller,
                           axis: Axis.horizontal,
@@ -392,7 +392,7 @@ class _PartBar extends StatelessWidget {
         final current = controller.currentPart.clamp(0, parts.length - 1);
         final compact = zoomControls != null;
         final muted = theme.textTheme.bodyMedium?.copyWith(
-          color: LeafpaneColors.inkMuted,
+          color: AppColors.inkMuted,
         );
         final picker = DropdownButtonHideUnderline(
           child: DropdownButton<int>(
@@ -436,7 +436,7 @@ class _PartBar extends StatelessWidget {
         );
         return Material(
           elevation: 2,
-          color: LeafpaneColors.surfaceCard,
+          color: AppColors.surfaceCard,
           child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -494,7 +494,7 @@ class _Toolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: LeafpaneColors.surfaceCard,
+      color: AppColors.surfaceCard,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: SingleChildScrollView(
@@ -535,7 +535,7 @@ class _ErrorCard extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
         child: Card(
-          color: LeafpaneColors.surfaceCard,
+          color: AppColors.surfaceCard,
           margin: const EdgeInsets.all(24),
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -557,7 +557,7 @@ class _ErrorCard extends StatelessWidget {
                   error.message,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: LeafpaneColors.inkMuted,
+                    color: AppColors.inkMuted,
                   ),
                 ),
                 const SizedBox(height: 12),

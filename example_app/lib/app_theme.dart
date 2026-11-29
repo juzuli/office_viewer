@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Leafpane **Deep Teal** color system.
-///
-/// Trustworthy · Calm · Modern
-///
-/// Keep in sync with `replica/design/tokens.json` and `website/styles.css`.
-abstract final class LeafpaneColors {
+/// The example app's teal colour palette.
+abstract final class AppColors {
   static const primary = Color(0xFF087F8C);
   static const primaryPressed = Color(0xFF06646F);
   static const onPrimary = Color(0xFFFFFFFF);
@@ -29,30 +25,30 @@ abstract final class LeafpaneColors {
   static const onDanger = Color(0xFFFFFFFF);
 }
 
-ThemeData leafpaneTheme() {
+ThemeData appTheme() {
   final scheme = ColorScheme.fromSeed(
-    seedColor: LeafpaneColors.primary,
-    primary: LeafpaneColors.primary,
-    onPrimary: LeafpaneColors.onPrimary,
-    secondary: LeafpaneColors.secondary,
-    onSecondary: LeafpaneColors.onSecondary,
-    tertiary: LeafpaneColors.accent,
-    onTertiary: LeafpaneColors.onAccent,
-    surface: LeafpaneColors.surface,
-    onSurface: LeafpaneColors.ink,
-    error: LeafpaneColors.danger,
-    onError: LeafpaneColors.onDanger,
+    seedColor: AppColors.primary,
+    primary: AppColors.primary,
+    onPrimary: AppColors.onPrimary,
+    secondary: AppColors.secondary,
+    onSecondary: AppColors.onSecondary,
+    tertiary: AppColors.accent,
+    onTertiary: AppColors.onAccent,
+    surface: AppColors.surface,
+    onSurface: AppColors.ink,
+    error: AppColors.danger,
+    onError: AppColors.onDanger,
   );
 
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
-    scaffoldBackgroundColor: LeafpaneColors.surface,
-    dividerColor: LeafpaneColors.border,
+    scaffoldBackgroundColor: AppColors.surface,
+    dividerColor: AppColors.border,
     appBarTheme: const AppBarTheme(
       centerTitle: false,
-      backgroundColor: LeafpaneColors.surface,
-      foregroundColor: LeafpaneColors.ink,
+      backgroundColor: AppColors.surface,
+      foregroundColor: AppColors.ink,
       elevation: 0,
       scrolledUnderElevation: 0.5,
     ),
@@ -60,15 +56,15 @@ ThemeData leafpaneTheme() {
       style: ButtonStyle(
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return LeafpaneColors.onPrimary;
+            return AppColors.onPrimary;
           }
-          return LeafpaneColors.inkMuted;
+          return AppColors.inkMuted;
         }),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return LeafpaneColors.primary;
+            return AppColors.primary;
           }
-          return LeafpaneColors.surfaceCard;
+          return AppColors.surfaceCard;
         }),
       ),
     ),

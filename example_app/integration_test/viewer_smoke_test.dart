@@ -17,7 +17,7 @@ void main() {
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 500));
       // Status clears when ready; filename shows in the app bar.
-      if (find.text('Leafpane').evaluate().isNotEmpty &&
+      if (find.text('Office Viewer').evaluate().isNotEmpty &&
           find.byType(CircularProgressIndicator).evaluate().isEmpty) {
         // Give the viewer a beat to paint.
         await tester.pump(const Duration(milliseconds: 300));
@@ -42,7 +42,7 @@ void main() {
     app.main();
     await waitForReady(tester);
 
-    expect(find.text('Leafpane'), findsOneWidget);
+    expect(find.text('Office Viewer'), findsOneWidget);
     expect(find.byTooltip('Open file'), findsOneWidget);
     expect(find.text('Word'), findsOneWidget);
     expect(find.textContaining('sample.docx'), findsOneWidget);

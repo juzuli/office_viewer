@@ -264,7 +264,7 @@ controller.lockZoom(); // lockPan(), setInteraction(panEnabled: false)
 | `maxPageDevicePxPerPoint` / `maxSheetDevicePxPerPoint` | Sharpest level of detail rendered | `8` / `4` |
 | `announcePartChanges` | Announce the page to screen readers | `true` |
 
-See the pub sample in [`example/`](example/) and the full Leafpane host in [`example_app/`](example_app/). Issues: [github.com/juzuli/office_viewer/issues](https://github.com/juzuli/office_viewer/issues).
+See the pub sample in [`example/`](example/) and the full example app in [`example_app/`](example_app/). Issues: [github.com/juzuli/office_viewer/issues](https://github.com/juzuli/office_viewer/issues).
 
 ## Engines
 
