@@ -27,6 +27,10 @@ class _Binding implements OfficeViewportBinding {
   void setZoom(ZoomLevel level, {Offset? focalPoint}) {}
   @override
   Offset? get viewPosition => null;
+  @override
+  void applyViewState(OfficeViewState state, Duration duration) =>
+      applied.add(state);
+  final applied = <OfficeViewState>[];
 }
 
 void main() {

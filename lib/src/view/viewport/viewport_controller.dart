@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../api/parts.dart';
 import '../../controller/document_controller.dart';
+import '../../controller/view_state.dart';
 import '../../controller/viewport_binding.dart';
 import '../../controller/zoom.dart';
 import '../part_decoration.dart';
@@ -30,6 +31,9 @@ enum ViewportActivity {
 }
 
 abstract class _Motion {
+  /// What started the motion; each frame of it reports this source.
+  OfficeViewChangeSource source = OfficeViewChangeSource.api;
+
   ViewportTransform valueAt(Duration elapsed);
   bool isDone(Duration elapsed);
   bool get isFling => false;
@@ -176,6 +180,13 @@ class ViewportController extends ChangeNotifier
   bool _gPan = true;
   bool _gZoom = true;
   bool _gZoomed = false;
+
+  // What moved the view last (reported with the view state), and how deep
+  // inside [runAsUser] the current call is.
+  OfficeViewChangeSource _source = OfficeViewChangeSource.layout;
+  int _userDepth = 0;
+  OfficeViewChangeSource? _queuedSource;
+  OfficeViewState? _lastState;
   // Which axes the drag may move along, and the direction it is locked to.
   bool _gCanX = true;
   bool _gCanY = true;
@@ -384,6 +395,7 @@ class ViewportController extends ChangeNotifier
       _decoration = d;
       return;
     }
+    _mark(OfficeViewChangeSource.layout);
     _decoration = d;
     if (_initialized) _relayout();
   }
@@ -393,6 +405,7 @@ class ViewportController extends ChangeNotifier
   /// frame.
   void setViewSize(Size size) {
     if (size == _size) return;
+    _mark(OfficeViewChangeSource.layout);
     final old = _size;
     _size = size;
     if (!_initialized) {
@@ -407,6 +420,8 @@ class ViewportController extends ChangeNotifier
   /// Forgets the document (the handle changed).
   void reset() {
     _stopMotion();
+    _mark(OfficeViewChangeSource.layout);
+    _lastState = null;
     _initialized = false;
     _layout = null;
     _parts = const [];
@@ -421,6 +436,7 @@ class ViewportController extends ChangeNotifier
   /// Re-reads the parts from the controller: initialises on the first parts,
   /// appends new ones without moving anything, rebuilds when sizes changed.
   void syncParts() {
+    _mark(OfficeViewChangeSource.layout);
     final parts = owner.parts;
     if (parts.isEmpty) {
       if (_initialized) reset();
@@ -461,6 +477,7 @@ class ViewportController extends ChangeNotifier
   /// The options changed (scroll mode, zoom range, ...).
   void optionsChanged() {
     if (!_initialized) return;
+    _mark(OfficeViewChangeSource.layout);
     final mode = _modeFor(_parts);
     if (mode != _mode) {
       _relayout();
@@ -659,22 +676,34 @@ class ViewportController extends ChangeNotifier
   }
 
   void _queueReport(bool partChanged) {
+    _queuedSource = _source;
     if (_reportQueued) return;
     _reportQueued = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _reportQueued = false;
+      final source = _queuedSource;
+      _queuedSource = null;
       if (_disposed) return;
-      _report(true);
+      _report(true, source);
     });
   }
 
-  void _report(bool partChanged) {
+  void _report(bool partChanged, [OfficeViewChangeSource? source]) {
     if (!_initialized) return;
     if (partChanged) owner.viewportPartChanged(_current);
     final z = zoomState;
     if (z != _lastZoom) {
       _lastZoom = z;
       owner.viewportZoomChanged(z);
+    }
+    final state = OfficeViewState(
+      part: _current,
+      zoom: z.level,
+      position: viewPosition,
+    );
+    if (state != _lastState) {
+      _lastState = state;
+      owner.viewportViewStateChanged(state, source ?? _source);
     }
   }
 
@@ -693,6 +722,7 @@ class ViewportController extends ChangeNotifier
   }
 
   void _run(_Motion m) {
+    m.source = _source;
     _motion = m;
     _ticker ??= _vsync.createTicker(_onTick);
     if (_ticker!.isActive) _ticker!.stop();
@@ -703,6 +733,7 @@ class ViewportController extends ChangeNotifier
   void _onTick(Duration elapsed) {
     final m = _motion;
     if (m == null || _disposed) return;
+    _source = m.source;
     final done = m.isDone(elapsed);
     _t = done && m is _TweenMotion ? m.to : m.valueAt(elapsed);
     if (done) {
@@ -733,9 +764,26 @@ class ViewportController extends ChangeNotifier
   // Gestures
   // ---------------------------------------------------------------------------
 
+  /// Runs [action] as the user's: view changes it causes, also through
+  /// controller calls (the keyboard zooms and turns pages that way), report
+  /// [OfficeViewChangeSource.user].
+  void runAsUser(void Function() action) {
+    _userDepth++;
+    try {
+      _source = OfficeViewChangeSource.user;
+      action();
+    } finally {
+      _userDepth--;
+    }
+  }
+
+  void _mark(OfficeViewChangeSource source) =>
+      _source = _userDepth > 0 ? OfficeViewChangeSource.user : source;
+
   /// A pan/pinch gesture starts at [focal] (viewport coordinates).
   void interactionStart(Offset focal) {
     if (!_initialized) return;
+    _mark(OfficeViewChangeSource.user);
     _stopMotion();
     _pinned = null;
     _gesturing = true;
@@ -830,6 +878,7 @@ class ViewportController extends ChangeNotifier
   /// rubber-banding at the edges.
   void interactionUpdate({required Offset focal, required double scale}) {
     if (!_gesturing) return;
+    _mark(OfficeViewChangeSource.user);
     _gFocal = focal;
     var t = _gStart;
     if (_gZoom && (scale - 1).abs() > 1e-4) {
@@ -856,6 +905,7 @@ class ViewportController extends ChangeNotifier
   /// The gesture ended with [velocity] (logical px/s of the content).
   void interactionEnd(Offset velocity) {
     if (!_gesturing) return;
+    _mark(OfficeViewChangeSource.user);
     _gesturing = false;
     // The fling keeps the drag's axis.
     if (!_gZoomed) velocity = _lockPan(velocity, decide: false);
@@ -940,6 +990,7 @@ class ViewportController extends ChangeNotifier
   /// Zooms by [factor] around [focal] at once (wheel and keyboard).
   void zoomByFactor(double factor, Offset focal) {
     if (!_initialized || !zoomEnabled) return;
+    _mark(OfficeViewChangeSource.user);
     _stopMotion();
     _pinned = null;
     final s = _clampScale(_t.scale * factor);
@@ -954,6 +1005,7 @@ class ViewportController extends ChangeNotifier
   /// Moves the view by [deltaPx] logical pixels (wheel, keys, scrollbar).
   void scrollBy(Offset deltaPx, {bool animate = false}) {
     if (!_initialized) return;
+    _mark(OfficeViewChangeSource.user);
     if (animate && !reduceMotion) {
       final base = _motion is _TweenMotion ? (_motion as _TweenMotion).to : _t;
       _pinned = null;
@@ -972,6 +1024,7 @@ class ViewportController extends ChangeNotifier
   /// Puts the origin at [origin] (clamped); used by scrollbar thumbs.
   void jumpOriginTo(Offset origin) {
     if (!_initialized) return;
+    _mark(OfficeViewChangeSource.user);
     _stopMotion();
     _pinned = null;
     _setTransform(_clamp(_t.withOrigin(origin)));
@@ -981,6 +1034,7 @@ class ViewportController extends ChangeNotifier
   /// Replaces the transform (clamped); for tests and restore logic.
   void jumpTo(ViewportTransform t) {
     if (!_initialized) return;
+    _mark(OfficeViewChangeSource.api);
     _stopMotion();
     _setTransform(_clamp(t));
   }
@@ -992,6 +1046,8 @@ class ViewportController extends ChangeNotifier
     _settleTimer = Timer(const Duration(milliseconds: 160), () {
       _settleTimer = null;
       if (_disposed || !_initialized) return;
+      // Only wheel, key and scrollbar scrolling schedule a settle.
+      _source = OfficeViewChangeSource.user;
       final target = _settle(_t);
       if (target != _t) {
         _animateTo(
@@ -1006,6 +1062,7 @@ class ViewportController extends ChangeNotifier
   /// Scrolls to the top (or [end]: bottom) of the whole document.
   void scrollToExtreme({required bool end}) {
     if (!_initialized) return;
+    _mark(OfficeViewChangeSource.user);
     final (lo, hi) = originBounds(_t.scale);
     _pinned = null;
     final o = end ? hi : lo;
@@ -1020,6 +1077,7 @@ class ViewportController extends ChangeNotifier
     if (!_initialized || !zoomEnabled || !options.doubleTapZoomEnabled) {
       return;
     }
+    _mark(OfficeViewChangeSource.user);
     final rest = _clampScale(
       _scaleFor(
         _capFit || _level is! ZoomFitWidth ? ZoomLevel.fitWidth : _level,
@@ -1042,6 +1100,7 @@ class ViewportController extends ChangeNotifier
   @override
   void setZoom(ZoomLevel level, {Offset? focalPoint}) {
     if (!_initialized) return;
+    _mark(OfficeViewChangeSource.api);
     final scale = _clampScale(_scaleFor(level, _current));
     final isFit = level is! ZoomPercent;
     _zoomTo(scale, focalPoint, level: isFit ? level : null, fit: isFit);
@@ -1091,9 +1150,46 @@ class ViewportController extends ChangeNotifier
   }
 
   @override
+  void applyViewState(OfficeViewState state, Duration duration) {
+    final l = _layout;
+    if (!_initialized || l == null || l.partCount == 0) return;
+    _mark(OfficeViewChangeSource.applied);
+    _stopMotion();
+    final part = state.part.clamp(0, l.partCount - 1).toInt();
+    if (l is SinglePartLayout && part != l.current) {
+      _saved[l.current] = (_t, _level, _isFit, _capFit);
+      l.current = part;
+    }
+    // Report this part (not the one under the reading line, which depends
+    // on the viewport's height) until the reader moves. Leaving `_current`
+    // to the detection makes the report tell the controller.
+    _pinned = part;
+    final level = state.zoom;
+    _isFit = level is! ZoomPercent;
+    _capFit = false;
+    if (_isFit) _level = level;
+    _zoomTarget = null;
+    final base = ViewportTransform(
+      origin: _t.origin,
+      scale: _clampScale(_scaleFor(level, part)),
+    );
+    final position = state.position;
+    final target = position == null
+        ? _targetForPart(part, base)
+        : _clamp(base.withOrigin(l.partRect(part).topLeft + position));
+    if (duration == Duration.zero) {
+      _t = target;
+      _afterChange(deferReport: false);
+    } else {
+      _animateTo(target, duration: duration, curve: Curves.easeOut);
+    }
+  }
+
+  @override
   void goToPart(int part) {
     final l = _layout;
     if (!_initialized || l == null || part < 0 || part >= l.partCount) return;
+    _mark(OfficeViewChangeSource.api);
     _stopMotion();
     _pinned = part;
     if (l is SinglePartLayout) {
@@ -1155,6 +1251,7 @@ class ViewportController extends ChangeNotifier
       return;
     }
     if (part < 0 || part >= l.partCount) return;
+    _mark(OfficeViewChangeSource.api);
     if (rect == null) {
       goToPart(part);
       return;

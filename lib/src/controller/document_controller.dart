@@ -35,8 +35,15 @@ import 'zoom.dart';
 ///
 /// The controller is a [ChangeNotifier] that notifies on every change; use the
 /// fine-grained listenables ([statusListenable], [partsListenable],
-/// [currentPartListenable], [zoomListenable], [selectionListenable], [search])
-/// to rebuild only what changed.
+/// [currentPartListenable], [zoomListenable], [selectionListenable], [search],
+/// [viewStateListenable]) to rebuild only what changed.
+///
+/// Every reader action can be observed and replayed: [viewStateListenable]
+/// (part, zoom and position, every frame of a scroll, pinch or fling, with
+/// [viewChangeSource]) and [applyViewState]; [selectionListenable] and
+/// [setSelection]; [search] (query, hits, [OfficeSearchController.goToHit]).
+/// That is enough to show one device's view on another: send the states as
+/// JSON and apply them there.
 ///
 /// One view may attach to a controller at a time. Navigation requested before
 /// a view attaches is remembered and applied when it does.
@@ -83,6 +90,10 @@ class OfficeDocumentController extends ChangeNotifier {
   OfficeDocumentHandle? _handle;
   final ValueNotifier<List<PartInfo>> _parts = ValueNotifier(const []);
   final ValueNotifier<int> _currentPartNotifier = ValueNotifier(0);
+  final ValueNotifier<OfficeViewState> _viewStateNotifier = ValueNotifier(
+    const OfficeViewState(),
+  );
+  OfficeViewChangeSource _viewChangeSource = OfficeViewChangeSource.layout;
   int _currentPart = 0;
   late final ValueNotifier<OfficeZoom> _zoomNotifier;
   final ValueNotifier<DocumentTextSelection?> _selection = ValueNotifier(null);
@@ -494,8 +505,62 @@ class OfficeDocumentController extends ChangeNotifier {
     );
   }
 
+  /// Where the reader is (part, zoom and position) while a view shows the
+  /// document: updated on every change, each frame of a scroll, pinch,
+  /// fling or animation included. [viewChangeSource] says what caused the
+  /// latest value. It does not notify the controller itself (that would
+  /// rebuild on every scroll frame).
+  ///
+  /// To mirror a view elsewhere, send `value.toJson()` when the source is
+  /// [OfficeViewChangeSource.user] or [OfficeViewChangeSource.api] (throttled
+  /// to a few dozen per second, plus the last one) and call [applyViewState]
+  /// with it on the other side.
+  ValueListenable<OfficeViewState> get viewStateListenable =>
+      _viewStateNotifier;
+
+  /// What caused the latest [viewStateListenable] value.
+  OfficeViewChangeSource get viewChangeSource => _viewChangeSource;
+
+  /// Shows [state] at once: its part, zoom and position. Fit zoom levels fit
+  /// this viewport; percentages are absolute, and positions are in part
+  /// points, so a state taken on another screen size lands on the same
+  /// place of the document. [duration] animates the move (an interval
+  /// matching the update rate smooths a stream of states); zero jumps.
+  ///
+  /// The change reports [OfficeViewChangeSource.applied]. Before the view has
+  /// laid the document out, or while it loads, the view starts at [state].
+  void applyViewState(
+    OfficeViewState state, {
+    Duration duration = Duration.zero,
+  }) {
+    if (_disposed) return;
+    final binding = _binding;
+    if (_handle != null && binding != null && _boundZoom != null) {
+      binding.applyViewState(state, duration);
+      return;
+    }
+    if (_handle == null) {
+      // Nothing open yet (or still loading): where the view starts.
+      _pendingPart = state.part;
+      _pendingZoom = state.zoom;
+      _pendingPosition = state.position;
+      return;
+    }
+    // Open but not laid out: the view starts here when it is.
+    if (state.part >= 0 &&
+        state.part < parts.length &&
+        state.part != _currentPart) {
+      _setCurrentPart(state.part);
+    }
+    _requestedLevel = state.zoom;
+    _applyHeadlessLevel(state.zoom);
+    _refreshZoom();
+    _pendingPosition = state.position;
+    _notify();
+  }
+
   /// Where the reader is, as persistable data. Pass it back as `restore:` to
-  /// [load] to resume.
+  /// [load] to resume, or to [applyViewState].
   OfficeViewState get viewState => OfficeViewState(
     part: _currentPart,
     zoom: zoom.level,
@@ -845,6 +910,17 @@ class OfficeDocumentController extends ChangeNotifier {
     _notify();
   }
 
+  /// The view reports where it is (every frame of a move) and why.
+  @internal
+  void viewportViewStateChanged(
+    OfficeViewState state,
+    OfficeViewChangeSource source,
+  ) {
+    if (_disposed || state == _viewStateNotifier.value) return;
+    _viewChangeSource = source;
+    _viewStateNotifier.value = state;
+  }
+
   /// The view reports the zoom it shows (every frame of a pinch).
   @internal
   void viewportZoomChanged(OfficeZoom zoom) {
@@ -888,6 +964,7 @@ class OfficeDocumentController extends ChangeNotifier {
     _status.dispose();
     _parts.dispose();
     _currentPartNotifier.dispose();
+    _viewStateNotifier.dispose();
     _zoomNotifier.dispose();
     _selection.dispose();
     super.dispose();

@@ -17,6 +17,10 @@ class _Binding implements OfficeViewportBinding {
       zooms.add((level, focalPoint));
   @override
   Offset? get viewPosition => const Offset(3, 4);
+  @override
+  void applyViewState(OfficeViewState state, Duration duration) =>
+      applied.add(state);
+  final applied = <OfficeViewState>[];
 }
 
 OfficeZoom _zoom(double percent, {ZoomLevel? level}) => OfficeZoom(

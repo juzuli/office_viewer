@@ -2,9 +2,34 @@ import 'dart:ui';
 
 import 'zoom.dart';
 
+/// What moved the view, for `OfficeDocumentController.viewChangeSource`.
+///
+/// A host that mirrors one device's view on another broadcasts [user] and
+/// [api] changes and ignores [applied] ones (they are the mirror itself), so
+/// an applied state is never echoed back.
+enum OfficeViewChangeSource {
+  /// A gesture (drag, fling, pinch, double tap), the mouse wheel, the
+  /// keyboard, a scrollbar or a selection drag that scrolls.
+  user,
+
+  /// A controller call other than `applyViewState`: `goToPart`, `setZoom`,
+  /// `goToTarget`, `reveal`, search stepping, and the ready-made outline,
+  /// thumbnail and search widgets, which call those.
+  api,
+
+  /// `OfficeDocumentController.applyViewState`.
+  applied,
+
+  /// The view itself: the first layout, a resize or rotation that re-fits,
+  /// parts arriving or changing size.
+  layout,
+}
+
 /// Where the reader is in a document, as plain data you can persist
-/// (`jsonEncode(controller.viewState.toJson())`) and pass back as
-/// `restore:` when loading the same document again.
+/// (`jsonEncode(controller.viewState.toJson())`), pass back as `restore:`
+/// when loading the same document again, or apply to an open document with
+/// `OfficeDocumentController.applyViewState` (for example to show another
+/// device's view: part points and zoom levels do not depend on the screen).
 final class OfficeViewState {
   const OfficeViewState({
     this.part = 0,
@@ -17,7 +42,9 @@ final class OfficeViewState {
 
   final ZoomLevel zoom;
 
-  /// The scroll position within the part, in part points, when known.
+  /// The document point at the viewport's top-left corner, in points
+  /// relative to the top-left of [part] (negative when the part is narrower
+  /// than the viewport and centred), when known.
   final Offset? position;
 
   Map<String, Object?> toJson() => {
@@ -50,5 +77,5 @@ final class OfficeViewState {
   @override
   int get hashCode => Object.hash(part, zoom, position);
   @override
-  String toString() => 'OfficeViewState(part $part, $zoom)';
+  String toString() => 'OfficeViewState(part $part, $zoom, $position)';
 }

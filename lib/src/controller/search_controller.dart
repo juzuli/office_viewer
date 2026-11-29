@@ -134,6 +134,14 @@ class OfficeSearchController extends ChangeNotifier {
   /// Moves to the previous hit (wrapping) and reveals it.
   void previous() => _step(-1);
 
+  /// Makes hit [index] (0-based, as [currentIndex]) the current one and
+  /// reveals it; out-of-range indices are ignored. Useful to mirror another
+  /// device's search: same document and query give the same hits.
+  void goToHit(int index) {
+    if (index < 0 || index >= _hits.length) return;
+    _step(index - _current);
+  }
+
   void _step(int delta) {
     if (_hits.isEmpty) return;
     _current = (_current + delta) % _hits.length;

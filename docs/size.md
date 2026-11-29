@@ -12,7 +12,7 @@ versus the same app with `office_viewer` added).
 
 | | added (raw) | **added (compressed)** | budget |
 |---|---:|---:|---|
-| Android arm64 download estimate (zlib-9) | +6,498,954 B | **+2,978,888 B (2.98 MB)** | 3,000,000 B: **pass, 21 KB headroom** |
+| Android arm64 download estimate (zlib-9) | +6,498,954 B | **+2,978,888 B (2.98 MB)**; +2,980,259 B with the view-sync API | 3,000,000 B: **pass, 20 KB headroom** |
 | iOS arm64 `Runner.app` | +6,936,855 B | **+3,148,643 B (3.15 MB)** | 4,000,000 B: **pass, 0.85 MB headroom** |
 
 Android components (compressed): Dart AOT +1,863,155, fonts +1,095,306, dex
@@ -36,7 +36,7 @@ Dart AOT instructions now: `office_viewer` 1,962,916 B (40.8%), `flutter`
 (68 KB), the DOCX parser, chart painter, ODP converter and DOCX paginator
 (60 to 66 KB each).
 
-**Android headroom is 21 KB.** Anything that adds code or font coverage must
+**Android headroom is 20 KB.** Anything that adds code or font coverage must
 pay for itself; the next candidates are a data-driven preset-shape table
 (the shapes are still about 50 KB compressed of code), and `xml` with
 `petitparser` (83 KB of instructions).

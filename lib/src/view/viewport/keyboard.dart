@@ -36,8 +36,13 @@ class DocumentKeyboard extends StatelessWidget {
     return Focus(
       focusNode: focusNode,
       autofocus: autofocus,
-      onKeyEvent: (node, event) =>
-          handle(event) ? KeyEventResult.handled : KeyEventResult.ignored,
+      onKeyEvent: (node, event) {
+        // Zoom and page keys go through the controller; their view changes
+        // still report as the user's.
+        var used = false;
+        viewport.runAsUser(() => used = handle(event));
+        return used ? KeyEventResult.handled : KeyEventResult.ignored;
+      },
       child: child,
     );
   }

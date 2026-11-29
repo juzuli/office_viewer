@@ -39,6 +39,27 @@ final class SearchQuery {
   String toString() =>
       'SearchQuery("$text"${caseSensitive ? ', caseSensitive' : ''}'
       '${wholeWord ? ', wholeWord' : ''})';
+
+  Map<String, Object?> toJson() => {
+    'text': text,
+    if (caseSensitive) 'caseSensitive': true,
+    if (wholeWord) 'wholeWord': true,
+    if (parts != null) 'parts': (parts!.toList()..sort()),
+  };
+
+  /// Reads the output of [toJson]; null when it is malformed.
+  static SearchQuery? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final text = json['text'];
+    if (text is! String) return null;
+    final parts = json['parts'];
+    return SearchQuery(
+      text,
+      caseSensitive: json['caseSensitive'] == true,
+      wholeWord: json['wholeWord'] == true,
+      parts: parts is List ? parts.whereType<int>().toSet() : null,
+    );
+  }
 }
 
 bool _setEquals(Set<int>? a, Set<int>? b) {

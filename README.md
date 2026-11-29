@@ -211,6 +211,33 @@ All of it works for every built-in format. The viewer draws the highlights and h
 - **Outline and thumbnails.** `OfficeOutlineView(controller: controller)` is an expandable contents list; `OfficeThumbnail(controller: controller, part: i, width: 96)` renders one part at the lowest priority from the viewer's own cache, and `OfficeThumbnailStrip` is a scrolling strip of them.
 - **Accessibility.** With a screen reader on, every visible page has a node with one child per paragraph (rebuilt when the view settles), part changes are announced after 400 ms, and next / previous / zoom are semantic actions. `OfficeDocumentView(onCopied: ...)` reports what was copied.
 
+### Observing and replaying the view
+
+Everything the reader does can be read from the controller and applied to another controller, for example to show one device's view on a second screen or to other viewers. The states are plain data (JSON) in part points and zoom levels, so they do not depend on the screen size:
+
+```dart
+// Where the reader is, every frame of a scroll, pinch or fling, and why it moved.
+controller.viewStateListenable.addListener(() {
+  final source = controller.viewChangeSource; // user, api, applied, layout
+  if (source == OfficeViewChangeSource.user || source == OfficeViewChangeSource.api) {
+    send(jsonEncode(controller.viewStateListenable.value.toJson())); // throttle to ~30/s
+  }
+});
+
+// On the other side: part, zoom and position at once (animated over [duration]).
+other.applyViewState(OfficeViewState.fromJson(jsonDecode(message)),
+    duration: const Duration(milliseconds: 33));
+
+// Selection and search replay the same way.
+controller.selectionListenable;                // DocumentTextSelection.toJson / fromJson
+other.setSelection(DocumentTextSelection.fromJson(json));
+controller.search;                             // query (SearchQuery.toJson / fromJson), currentIndex
+await other.search.startQuery(SearchQuery.fromJson(json)!);
+other.search.goToHit(index);
+```
+
+`applyViewState` reports its own moves as `OfficeViewChangeSource.applied`, so a host that sends only `user` and `api` changes never echoes a state back. `viewStateListenable` does not notify the controller itself, so listening to it does not rebuild anything on every scroll frame. Lock the follower with `controller.lockPan()` / `lockZoom()` if it should only follow.
+
 ### Options
 
 Scroll modes, zoom bounds and gesture locks are `OfficeViewOptions` on the controller; the paper look (colour, shadow, spacing) is `OfficeDocumentView(partDecoration: OfficePartDecoration(...))`:

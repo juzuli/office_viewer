@@ -21,6 +21,17 @@ final class DocumentTextPosition implements Comparable<DocumentTextPosition> {
   int get hashCode => Object.hash(part, offset);
   @override
   String toString() => 'DocumentTextPosition($part:$offset)';
+
+  Map<String, Object?> toJson() => {'part': part, 'offset': offset};
+
+  /// Reads the output of [toJson]; null when it is malformed.
+  static DocumentTextPosition? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final part = json['part'];
+    final offset = json['offset'];
+    if (part is! int || offset is! int || part < 0 || offset < 0) return null;
+    return DocumentTextPosition(part, offset);
+  }
 }
 
 /// A text selection that can span parts. The viewer uses its own model rather
@@ -56,4 +67,18 @@ final class DocumentTextSelection {
   int get hashCode => Object.hash(base, extent);
   @override
   String toString() => 'DocumentTextSelection($base -> $extent)';
+
+  Map<String, Object?> toJson() => {
+    'base': base.toJson(),
+    'extent': extent.toJson(),
+  };
+
+  /// Reads the output of [toJson]; null when it is malformed.
+  static DocumentTextSelection? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final base = DocumentTextPosition.fromJson(json['base']);
+    final extent = DocumentTextPosition.fromJson(json['extent']);
+    if (base == null || extent == null) return null;
+    return DocumentTextSelection(base: base, extent: extent);
+  }
 }
