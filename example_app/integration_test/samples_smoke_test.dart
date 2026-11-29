@@ -90,6 +90,23 @@ void main() {
   Future<double> inkFraction(WidgetTester tester) async {
     final layer = layerOf(tester)!;
     final boundary = layer.parent! as RenderRepaintBoundary;
+    // On a real device late data (a tile, links, text) can mark the layer
+    // dirty after the last pump, and `toImage` needs a clean paint. Pump
+    // until it settles; a layer that never settles is a repaint loop.
+    var pumps = 0;
+    while (boundary.debugNeedsPaint && pumps < 30) {
+      await tester.pump(const Duration(milliseconds: 16));
+      pumps++;
+    }
+    expect(
+      boundary.debugNeedsPaint,
+      isFalse,
+      reason: 'the document layer kept repainting for $pumps frames',
+    );
+    if (pumps > 0) {
+      // ignore: avoid_print
+      print('SMOKE paint settled after $pumps extra frame(s)');
+    }
     final image = await boundary.toImage(pixelRatio: 1);
     final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
     final px = data.buffer.asUint8List();
