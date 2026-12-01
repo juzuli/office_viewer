@@ -34,8 +34,9 @@ tool/size/measure.sh                  # Android arm64 <= 3 MB, iOS <= 4 MB; exit
 ```
 
 **Pub score.** pub.dev scores with the newest stable Flutter, not the pinned
-one, so a clean `flutter analyze` here can still lose points there. Reproduce
-its check with pana (expect 160/160):
+one, so a clean `flutter analyze` here can still lose points there. The **Pub
+score** workflow runs pana on the latest stable for every PR, on `main` and
+weekly; it must be green. To reproduce it locally (expect 160/160):
 
 ```bash
 fvm install <latest stable>           # 3.50.1 on 2026-12-01

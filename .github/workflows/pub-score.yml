@@ -1,0 +1,49 @@
+name: Pub score
+
+# pub.dev scores packages with the newest stable Flutter, not the version
+# pinned in .fvmrc that the other workflows use. A deprecation in a new Flutter
+# release, or a new major version of a dependency, can therefore cost pub
+# points while the pinned CI stays green (this is how the deprecated
+# package:flutter/material.dart import and the xml 7 constraint were missed).
+# This runs pana, the tool pub.dev scores with, on the latest stable Flutter
+# and fails when any point is lost. The weekly run catches new Flutter and
+# dependency releases when no PR is open.
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+
+concurrency:
+  group: pub-score-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pana:
+    name: pana on the latest stable Flutter
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable # no version: the newest stable, as on pub.dev
+          cache: true
+      - run: flutter --version
+      - name: Analyze lib/ (infos fail, as they cost pub points)
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos lib
+      - name: Install the WebP tools pana uses for the screenshots
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y webp
+      - name: pana (fails when the score is below the maximum)
+        run: |
+          dart pub global activate pana
+          dart pub global run pana --flutter-sdk "$FLUTTER_ROOT" \
+            --no-warning --exit-code-threshold 0 .
