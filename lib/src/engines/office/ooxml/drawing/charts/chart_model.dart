@@ -326,8 +326,11 @@ class _Parser {
   final ChartRangeResolver? resolver;
   final ThemeColorScheme theme;
 
-  static Iterable<XmlElement> _els(XmlNode root, String local) =>
-      root.findAllElements(local, namespace: '*');
+  /// Descendants of [root] named [local] in any namespace.
+  static Iterable<XmlElement> _els(XmlNode root, String local) => root
+      .descendants
+      .whereType<XmlElement>()
+      .where((e) => e.name.local == local);
 
   late final List<Color> _accents = [
     theme.accent1,
@@ -744,7 +747,7 @@ class _Parser {
     for (final pt in _els(cache, 'pt')) {
       final rawIdx = pt.getAttribute('idx');
       final idx = rawIdx != null ? (int.tryParse(rawIdx) ?? next) : next;
-      final v = pt.findElements('v', namespace: '*');
+      final v = _kids(pt, 'v');
       byIdx[idx] = v.isEmpty ? '' : v.first.innerText;
       next = idx + 1;
     }
@@ -759,7 +762,7 @@ class _Parser {
     for (final pt in _els(cache, 'pt')) {
       final rawIdx = pt.getAttribute('idx');
       final idx = rawIdx != null ? (int.tryParse(rawIdx) ?? next) : next;
-      final v = pt.findElements('v', namespace: '*');
+      final v = _kids(pt, 'v');
       if (v.isNotEmpty) {
         final n = double.tryParse(v.first.innerText);
         if (n != null) byIdx[idx] = n;

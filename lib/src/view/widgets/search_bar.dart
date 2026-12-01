@@ -1,5 +1,10 @@
 import 'dart:async';
 
+// Flutter 3.50 deprecates this import in favour of the separate material_ui
+// package. Widgets built on material_ui do not work in apps that still use
+// package:flutter/material.dart, so the package keeps this import; apps on
+// material_ui use MaterialUiCompatibilityBridge (README, "Material apps").
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

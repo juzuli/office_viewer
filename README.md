@@ -110,6 +110,19 @@ That is the whole setup. There is nothing to register, no asset to declare and n
 import 'package:office_viewer/office_viewer.dart';
 ```
 
+### Material apps
+
+The built-in password prompt, search bar, outline list and selection toolbar use `package:flutter/material.dart`, so they follow your app's `ThemeData`. Since Flutter 3.50 Material is also published as the separate [`material_ui`](https://pub.dev/packages/material_ui) package. If your app has moved to `material_ui`, add the bridge that package provides so these widgets get your theme and localizations:
+
+```dart
+MaterialApp(
+  builder: (context, child) => MaterialUiCompatibilityBridge(child: child!),
+  home: const HomePage(),
+);
+```
+
+Apps that still import `package:flutter/material.dart` need nothing. Flutter marks the bridge as temporary, for while packages migrate; office_viewer will move to `material_ui` once most apps have, and the bridge is then no longer needed.
+
 ## Getting started
 
 Own an `OfficeDocumentController` in a `State`, load a file, show the view, dispose the controller:
@@ -288,7 +301,7 @@ Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom e
 
 ## Size
 
-Measured by [`tool/size/measure.sh`](tool/size/measure.sh) (a blank Flutter app versus the same app with only `office_viewer` added; Android arm64 release): **+2.98 MB download (+5.6 MB APK) on Android, +3.15 MB compressed (+6.9 MB installed) on iOS**. The budget is 3 MB added download on Android and 4 MB on iOS. Breakdown and history: [docs/size.md](docs/size.md). For comparison the 0.0.x four-package stack added about 10.8 MB. On the **web** it adds about 0.48 MB gzip to `main.dart.js`; pdf.js (about 0.51 MB gzip) is a web-only asset fetched on the first PDF, never part of mobile builds.
+Measured by [`tool/size/measure.sh`](tool/size/measure.sh) (a blank Flutter app versus the same app with only `office_viewer` added; Android arm64 release): **+2.99 MB download (+5.6 MB APK) on Android, +3.15 MB compressed (+6.9 MB installed) on iOS**. The budget is 3 MB added download on Android and 4 MB on iOS. Breakdown and history: [docs/size.md](docs/size.md). For comparison the 0.0.x four-package stack added about 10.8 MB. On the **web** it adds about 0.48 MB gzip to `main.dart.js`; pdf.js (about 0.51 MB gzip) is a web-only asset fetched on the first PDF, never part of mobile builds.
 
 ## Migrating
 

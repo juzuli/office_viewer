@@ -1,8 +1,17 @@
 import 'dart:math' as math;
 
+// Flutter 3.50 deprecates this import in favour of the separate cupertino_ui
+// package. It only supplies the iOS selection handles, which paint the same
+// in any app; it moves together with the material import below.
+// ignore: deprecated_member_use
 import 'package:flutter/cupertino.dart' show cupertinoTextSelectionControls;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
+// Flutter 3.50 deprecates this import in favour of the separate material_ui
+// package. Widgets built on material_ui do not work in apps that still use
+// package:flutter/material.dart, so the package keeps this import; apps on
+// material_ui use MaterialUiCompatibilityBridge (README, "Material apps").
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart'
     show AdaptiveTextSelectionToolbar, materialTextSelectionControls;
 import 'package:flutter/widgets.dart';
