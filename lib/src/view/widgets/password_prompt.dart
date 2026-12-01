@@ -1,3 +1,8 @@
+// Flutter 3.50 deprecates this import in favour of the separate material_ui
+// package. Widgets built on material_ui do not work in apps that still use
+// package:flutter/material.dart, so the package keeps this import; apps on
+// material_ui use MaterialUiCompatibilityBridge (README, "Material apps").
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../controller/load_status.dart';
@@ -78,57 +83,62 @@ class _OfficePasswordPromptState extends State<OfficePasswordPrompt> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final failed = widget.needed.previousAttemptFailed;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(
-                Icons.lock_outline,
-                size: 32,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                widget.strings.passwordTitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _field,
-                focusNode: _focus,
-                obscureText: true,
-                autofocus: true,
-                enabled: !_busy,
-                decoration: InputDecoration(
-                  labelText: widget.strings.passwordLabel,
-                  border: const OutlineInputBorder(),
-                  errorText: failed ? widget.strings.passwordWrong : null,
+    // Its own Material: the TextField needs one, and the host may not have
+    // one here (a material_ui app, see the README).
+    return Material(
+      type: MaterialType.transparency,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Icon(
+                  Icons.lock_outline,
+                  size: 32,
+                  color: theme.colorScheme.primary,
                 ),
-                onSubmitted: (_) => _submit(),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (widget.onCancel != null)
-                    TextButton(
-                      onPressed: _busy ? null : widget.onCancel,
-                      child: Text(widget.strings.cancel),
-                    ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: Text(widget.strings.open),
+                const SizedBox(height: 12),
+                Text(
+                  widget.strings.passwordTitle,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _field,
+                  focusNode: _focus,
+                  obscureText: true,
+                  autofocus: true,
+                  enabled: !_busy,
+                  decoration: InputDecoration(
+                    labelText: widget.strings.passwordLabel,
+                    border: const OutlineInputBorder(),
+                    errorText: failed ? widget.strings.passwordWrong : null,
                   ),
-                ],
-              ),
-            ],
+                  onSubmitted: (_) => _submit(),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (widget.onCancel != null)
+                      TextButton(
+                        onPressed: _busy ? null : widget.onCancel,
+                        child: Text(widget.strings.cancel),
+                      ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: Text(widget.strings.open),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -1,3 +1,8 @@
+// Flutter 3.50 deprecates this import in favour of the separate material_ui
+// package. Widgets built on material_ui do not work in apps that still use
+// package:flutter/material.dart, so the package keeps this import; apps on
+// material_ui use MaterialUiCompatibilityBridge (README, "Material apps").
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../api/outline.dart';
@@ -91,9 +96,14 @@ class _OfficeOutlineViewState extends State<OfficeOutlineView> {
         ),
       );
     }
-    return ListView(
-      padding: widget.padding,
-      children: [for (final n in nodes) _tile(context, n, 0)],
+    // Its own Material: list tiles need one, and the host may not have one
+    // here (a material_ui app, see the README).
+    return Material(
+      type: MaterialType.transparency,
+      child: ListView(
+        padding: widget.padding,
+        children: [for (final n in nodes) _tile(context, n, 0)],
+      ),
     );
   }
 

@@ -108,6 +108,19 @@ That is the whole setup. There is nothing to register, no asset to declare and n
 import 'package:office_viewer/office_viewer.dart';
 ```
 
+### Material apps
+
+The built-in password prompt, search bar, outline list and selection toolbar use `package:flutter/material.dart`, so they follow your app's `ThemeData`. Since Flutter 3.50 Material is also published as the separate [`material_ui`](https://pub.dev/packages/material_ui) package. If your app has moved to `material_ui`, add the bridge that package provides so these widgets get your theme and localizations:
+
+```dart
+MaterialApp(
+  builder: (context, child) => MaterialUiCompatibilityBridge(child: child!),
+  home: const HomePage(),
+);
+```
+
+Apps that still import `package:flutter/material.dart` need nothing. Flutter marks the bridge as temporary, for while packages migrate; office_viewer will move to `material_ui` once most apps have, and the bridge is then no longer needed.
+
 ## Getting started
 
 Own an `OfficeDocumentController` in a `State`, load a file, show the view, dispose the controller:
