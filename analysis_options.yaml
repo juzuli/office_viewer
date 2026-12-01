@@ -4,9 +4,13 @@ analyzer:
   exclude:
     - example/**
     - example_app/**
-    - packages/**/example/**
-    - packages/**/third_party/**
+    # Standalone dev-only package with its own pubspec; analyze it from its
+    # own directory (see tool/oracle/office_oxide/README.md).
+    - tool/oracle/**
     # Throwaway spikes with their own pubspec (not resolved by root pub get).
     - tool/dart_engine_spike/**
     - tool/legacy_convert_spike/**
+    - tool/spikes/**
     - build/**
+    - android/**
+    - windows/**

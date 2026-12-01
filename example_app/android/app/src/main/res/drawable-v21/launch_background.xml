@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Leafpane Deep Teal splash -->
+<!-- Splash in the example app's surface colour -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/leafpane_surface" />
+    <item android:drawable="@color/app_surface" />
 </layer-list>

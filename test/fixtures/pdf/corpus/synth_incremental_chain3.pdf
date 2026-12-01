@@ -1,0 +1,85 @@
+%PDF-1.7
+%‚„œ”
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [10 0 R 12 0 R] /Count 2 >>
+endobj
+11 0 obj
+<<  /Length 43 >>
+stream
+BT /F1 24 Tf 40 200 Td (incr base p1) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+13 0 obj
+<<  /Length 43 >>
+stream
+BT /F1 24 Tf 40 200 Td (incr base p2) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 13 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+xref
+0 1
+0000000000 65535 f 
+1 3
+0000000085 00000 n 
+0000000134 00000 n 
+0000000015 00000 n 
+10 4
+0000000294 00000 n 
+0000000199 00000 n 
+0000000517 00000 n 
+0000000422 00000 n 
+trailer
+<< /Size 30 /Root 1 0 R >>
+startxref
+645
+%%EOF
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 700] /Rotate 270 /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+xref
+10 1
+0000000878 00000 n 
+trailer
+<< /Size 30 /Root 1 0 R /Prev 645 >>
+startxref
+1018
+%%EOF
+51 0 obj
+<<  /Length 42 >>
+stream
+BT /F1 24 Tf 40 200 Td (chain added) Tj ET
+endstream
+endobj
+50 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Rotate 90 /Contents 51 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 180 /Contents 13 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [10 0 R 12 0 R 50 0 R] /Count 3 >>
+endobj
+xref
+2 1
+0000001487 00000 n 
+12 1
+0000001347 00000 n 
+50 2
+0000001208 00000 n 
+0000001114 00000 n 
+trailer
+<< /Size 52 /Root 1 0 R /Prev 1018 >>
+startxref
+1559
+%%EOF

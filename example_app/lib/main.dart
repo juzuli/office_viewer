@@ -1,30 +1,17 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:office_viewer/office_viewer.dart';
-import 'package:office_viewer_engine_convert/office_viewer_engine_convert.dart';
-import 'package:office_viewer_engine_dart/office_viewer_engine_dart.dart';
-import 'package:office_viewer_engine_pdf/office_viewer_engine_pdf.dart';
 
-import 'leafpane_theme.dart';
+import 'app_theme.dart';
 
+// No engine registration: office_viewer ships PDF and Office engines and
+// registers them on first use. The password prompt, loading and error states
+// are built in too.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  final registry = OfficeEngineRegistry.instance..clear();
-  // PDF → Convert (DOC/XLS/PPT) → Dart OOXML (DOCX/XLSX/PPTX).
-  if (!kIsWeb) {
-    registry
-      ..register(PdfOfficeEngine())
-      ..register(ConvertOfficeEngine())
-      ..register(DartOfficeEngine());
-  } else {
-    registry.register(FakeOfficeEngine(partCount: 3, kind: PartKind.page));
-  }
-  debugPrint('office_viewer engines: pdf+convert+dart');
   runApp(const OfficeViewerExampleApp());
 }
 
@@ -34,15 +21,29 @@ class OfficeViewerExampleApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Leafpane',
+      title: 'Office Viewer',
       debugShowCheckedModeBanner: false,
-      theme: leafpaneTheme(),
+      theme: appTheme(),
       home: const ViewerPage(),
     );
   }
 }
 
-enum _SampleDoc { docx, largeSheet, deck, pdf, doc, xls, ppt }
+enum _SampleDoc {
+  features,
+  docx,
+  docxChart,
+  largeSheet,
+  deck,
+  pdf,
+  locked,
+  doc,
+  xls,
+  ppt,
+  odt,
+  csv,
+  txt,
+}
 
 class ViewerPage extends StatefulWidget {
   const ViewerPage({super.key});
@@ -55,182 +56,147 @@ class _ViewerPageState extends State<ViewerPage> {
   late final OfficeDocumentController _controller;
   _SampleDoc _doc = _SampleDoc.docx;
   String? _pickedFileName;
-  String? _status;
-  bool _busy = false;
+  final GlobalKey<ScaffoldState> _scaffold = GlobalKey<ScaffoldState>();
+  bool _searchOpen = false;
+  bool _thumbsOpen = false;
 
-  // Match engines registered in main(): PDF + convert + Dart OOXML.
-  static const _officeExtensions = [
-    'docx',
-    'xlsx',
-    'pptx',
-    'pdf',
-    'doc',
-    'xls',
-    'ppt',
-  ];
+  // One view per controller: a key keeps the view (and its state) alive when
+  // the layout around it changes (the thumbnails panel opening and closing).
+  final GlobalKey _viewKey = GlobalKey(debugLabel: 'document view');
 
   @override
   void initState() {
     super.initState();
     _controller = OfficeDocumentController();
-    _controller.addListener(_onController);
-    _status = 'Getting ready…';
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      setState(() => _status = 'Opening sample…');
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      if (!mounted) return;
-      try {
-        await _openSelected();
-      } catch (e, st) {
-        debugPrint('Open failed: $e\n$st');
-        if (mounted) {
-          setState(() => _status = 'Couldn’t open this file');
-        }
-      }
-    });
-  }
-
-  void _onController() {
-    if (!mounted) return;
-    setState(() {
-      switch (_controller.state) {
-        case OfficeLoadState.loading:
-          _busy = true;
-          _status ??= 'Opening…';
-        case OfficeLoadState.ready:
-          _busy = false;
-          _status = null;
-        case OfficeLoadState.failed:
-          _busy = false;
-          _status = _controller.error?.message ?? 'Couldn’t open this file';
-        case OfficeLoadState.idle:
-          _busy = false;
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openSelected());
     });
   }
 
   @override
   void dispose() {
-    _controller.removeListener(_onController);
     _controller.dispose();
     super.dispose();
   }
 
   String _fileNameFor(_SampleDoc doc) => switch (doc) {
-        _SampleDoc.docx => 'sample.docx',
-        _SampleDoc.largeSheet => 'large_sheet.xlsx',
-        _SampleDoc.deck => 'sample_deck.pptx',
-        _SampleDoc.pdf => 'sample.pdf',
-        _SampleDoc.doc => 'sample.doc',
-        _SampleDoc.xls => 'sample.xls',
-        _SampleDoc.ppt => 'sample.ppt',
-      };
+    _SampleDoc.features => 'sample_features.docx',
+    _SampleDoc.docx => 'sample.docx',
+    _SampleDoc.docxChart => 'sample_chart.docx',
+    _SampleDoc.largeSheet => 'large_sheet.xlsx',
+    _SampleDoc.deck => 'sample_deck.pptx',
+    _SampleDoc.pdf => 'sample.pdf',
+    _SampleDoc.locked => 'sample_encrypted.pdf',
+    _SampleDoc.doc => 'sample.doc',
+    _SampleDoc.xls => 'sample.xls',
+    _SampleDoc.ppt => 'sample.ppt',
+    _SampleDoc.odt => 'sample.odt',
+    _SampleDoc.csv => 'sample.csv',
+    _SampleDoc.txt => 'sample.txt',
+  };
 
   String _labelFor(_SampleDoc doc) => switch (doc) {
-        _SampleDoc.docx => 'Word',
-        _SampleDoc.largeSheet => 'Excel',
-        _SampleDoc.deck => 'PowerPoint',
-        _SampleDoc.pdf => 'PDF',
-        _SampleDoc.doc => 'DOC',
-        _SampleDoc.xls => 'XLS',
-        _SampleDoc.ppt => 'PPT',
-      };
+    _SampleDoc.features => 'Features',
+    _SampleDoc.docx => 'Word',
+    _SampleDoc.docxChart => 'Word + chart',
+    _SampleDoc.largeSheet => 'Excel',
+    _SampleDoc.deck => 'PowerPoint',
+    _SampleDoc.pdf => 'PDF',
+    _SampleDoc.locked => 'Locked PDF',
+    _SampleDoc.doc => 'DOC',
+    _SampleDoc.xls => 'XLS',
+    _SampleDoc.ppt => 'PPT',
+    _SampleDoc.odt => 'ODT',
+    _SampleDoc.csv => 'CSV',
+    _SampleDoc.txt => 'TXT',
+  };
 
-  String _assetFor(_SampleDoc doc) => 'assets/${_fileNameFor(doc)}';
-
-  String get _displayName => _pickedFileName ?? _fileNameFor(_doc);
-
-  Future<void> _openBytes(
-    Uint8List bytes,
-    String fileName, {
-    String? password,
-  }) async {
-    setState(() {
-      _busy = true;
-      _status = 'Opening…';
-    });
-    await _controller.load(
-      DocumentSource.bytes(bytes, fileName: fileName),
-      options: OpenOptions(password: password),
-    );
-    if (_controller.state == OfficeLoadState.ready) {
-      if (mounted) setState(() => _status = null);
-      return;
-    }
-
-    final err = _controller.error;
-    if (err is PasswordRequiredError && mounted) {
-      final entered = await _askPassword(
-        fileName: fileName,
-        wrongPassword: password != null,
-      );
-      if (entered == null) {
-        setState(() => _status = 'Password needed to view this file');
-        return;
-      }
-      await _openBytes(bytes, fileName, password: entered);
-      return;
-    }
-
-    if (mounted) {
-      setState(() => _status = err?.message ?? 'Couldn’t open this file');
-    }
-  }
-
-  Future<String?> _askPassword({
-    required String fileName,
-    bool wrongPassword = false,
-  }) async {
-    final result = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => _PasswordUnlockDialog(
-        fileName: fileName,
-        wrongPassword: wrongPassword,
-      ),
-    );
-    if (result == null || result.isEmpty) return null;
-    return result;
-  }
+  String get _displayName =>
+      _pickedFileName ??
+      (_doc == _SampleDoc.locked
+          ? '${_fileNameFor(_doc)} (password: open-sesame)'
+          : _fileNameFor(_doc));
 
   Future<void> _openSelected() async {
     setState(() => _pickedFileName = null);
-    final bytes = Uint8List.sublistView(await rootBundle.load(_assetFor(_doc)));
-    await _openBytes(bytes, _fileNameFor(_doc));
+    final name = _fileNameFor(_doc);
+    final bytes = Uint8List.sublistView(await rootBundle.load('assets/$name'));
+    // Passwords, errors and retries are handled by the view and controller.
+    await _controller.load(DocumentSource.bytes(bytes, fileName: name));
   }
 
   Future<void> _pickAndOpen() async {
+    // The picker offers exactly what the registry can open.
+    final extensions = OfficeEngineRegistry.instance.supportedExtensions;
     final file = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: _officeExtensions,
+      allowedExtensions: extensions,
       dialogTitle: 'Choose a file to view',
     );
     if (file == null) return;
-
-    setState(() {
-      _pickedFileName = file.name;
-      _status = 'Opening…';
-    });
-    try {
-      final bytes = await file.readAsBytes();
-      await _openBytes(bytes, file.name);
-    } catch (e) {
-      setState(() => _status = 'Couldn’t open this file');
-    }
+    setState(() => _pickedFileName = file.name);
+    await _controller.load(
+      DocumentSource.bytes(await file.readAsBytes(), fileName: file.name),
+    );
   }
+
+  void _toast(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+      );
+  }
+
+  // The viewer never opens addresses itself: it hands the host those with a
+  // safe scheme (http, https, mailto, tel). A real app would call url_launcher
+  // here; the example only says what would open.
+  void _onExternalLink(Uri uri) => _toast('Would open $uri');
+
+  void _onCopied(String text) =>
+      _toast('Copied ${text.length} character${text.length == 1 ? '' : 's'}');
+
+  void _toggleSearch() => setState(() => _searchOpen = !_searchOpen);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Phones: the zoom group moves to the bottom bar so the title fits.
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
-      backgroundColor: LeafpaneColors.surface,
+      key: _scaffold,
+      backgroundColor: AppColors.surface,
+      drawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text('Contents', style: theme.textTheme.titleMedium),
+              ),
+              Expanded(
+                child: OfficeOutlineView(
+                  controller: _controller,
+                  onSelected: (_) => _scaffold.currentState?.closeDrawer(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Contents',
+          icon: const Icon(Icons.format_list_bulleted),
+          onPressed: () => _scaffold.currentState?.openDrawer(),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Leafpane',
+              'Office Viewer',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.2,
@@ -239,7 +205,7 @@ class _ViewerPageState extends State<ViewerPage> {
             Text(
               _displayName,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: LeafpaneColors.inkMuted,
+                color: AppColors.inkMuted,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -248,43 +214,26 @@ class _ViewerPageState extends State<ViewerPage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Open file',
-            onPressed: _busy ? null : _pickAndOpen,
-            icon: const Icon(Icons.upload_file_outlined),
+            tooltip: 'Search',
+            isSelected: _searchOpen,
+            onPressed: _toggleSearch,
+            icon: const Icon(Icons.search),
           ),
-          ListenableBuilder(
-            listenable: _controller,
-            builder: (context, _) {
-              return Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Zoom out',
-                    onPressed: _controller.state == OfficeLoadState.ready
-                        ? () =>
-                            _controller.setZoom(_controller.tileZoom - 0.25)
-                        : null,
-                    icon: const Icon(Icons.zoom_out),
-                  ),
-                  SizedBox(
-                    width: 44,
-                    child: Text(
-                      '${(_controller.zoom * 100).round()}%',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Zoom in',
-                    onPressed: _controller.state == OfficeLoadState.ready
-                        ? () =>
-                            _controller.setZoom(_controller.tileZoom + 0.25)
-                        : null,
-                    icon: const Icon(Icons.zoom_in),
-                  ),
-                ],
-              );
-            },
+          IconButton(
+            tooltip: 'Thumbnails',
+            isSelected: _thumbsOpen,
+            onPressed: () => setState(() => _thumbsOpen = !_thumbsOpen),
+            icon: const Icon(Icons.view_sidebar_outlined),
           ),
+          ValueListenableBuilder<OfficeLoadStatus>(
+            valueListenable: _controller.statusListenable,
+            builder: (context, status, _) => IconButton(
+              tooltip: 'Open file',
+              onPressed: status is LoadLoading ? null : _pickAndOpen,
+              icon: const Icon(Icons.upload_file_outlined),
+            ),
+          ),
+          if (!compact) _ZoomControls(controller: _controller),
         ],
       ),
       body: Column(
@@ -292,98 +241,239 @@ class _ViewerPageState extends State<ViewerPage> {
           _Toolbar(
             doc: _doc,
             picked: _pickedFileName != null,
-            busy: _busy,
             onDocChanged: (d) {
               setState(() => _doc = d);
               _openSelected();
             },
             labelFor: _labelFor,
           ),
-          if (_status != null)
+          if (_searchOpen)
             Material(
-              color: LeafpaneColors.surfaceRaised,
+              color: AppColors.surfaceCard,
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    if (_busy) ...[
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    Expanded(
-                      child: Text(
-                        _status!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: _controller.state == OfficeLoadState.failed
-                              ? theme.colorScheme.error
-                              : LeafpaneColors.inkMuted,
-                        ),
-                      ),
-                    ),
-                  ],
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: OfficeSearchBar(
+                  controller: _controller,
+                  onClose: () => setState(() => _searchOpen = false),
                 ),
               ),
             ),
           Expanded(
-            child: ColoredBox(
-              color: LeafpaneColors.canvas,
-              child: OfficeDocumentView(controller: _controller),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 720;
+                final view = OfficeDocumentView(
+                  key: _viewKey,
+                  controller: _controller,
+                  backgroundColor: AppColors.canvas,
+                  autofocus: true,
+                  // Ctrl/Cmd+F opens the search bar.
+                  onFindRequested: () => setState(() => _searchOpen = true),
+                  onExternalLink: _onExternalLink,
+                  onCopied: _onCopied,
+                  errorBuilder: (context, error, retry) =>
+                      _ErrorCard(error: error, onRetry: retry),
+                );
+                if (!_thumbsOpen) return view;
+                if (wide) {
+                  return Row(
+                    children: [
+                      SizedBox(
+                        width: 132,
+                        child: ColoredBox(
+                          color: AppColors.surfaceCard,
+                          child: OfficeThumbnailStrip(controller: _controller),
+                        ),
+                      ),
+                      Expanded(child: view),
+                    ],
+                  );
+                }
+                return Column(
+                  children: [
+                    Expanded(child: view),
+                    SizedBox(
+                      height: 128,
+                      child: ColoredBox(
+                        color: AppColors.surfaceCard,
+                        child: OfficeThumbnailStrip(
+                          controller: _controller,
+                          axis: Axis.horizontal,
+                          thumbnailWidth: 72,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
       ),
-      bottomNavigationBar: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          if (_controller.state != OfficeLoadState.ready) {
-            return const SizedBox.shrink();
-          }
-          final parts = _controller.parts;
-          if (parts.length <= 1) return const SizedBox.shrink();
-          return Material(
-            elevation: 2,
-            color: LeafpaneColors.surfaceCard,
-            child: SafeArea(
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                child: Row(
-                  children: [
-                    Text(
-                      '${_controller.currentPart + 1} of ${parts.length}',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: LeafpaneColors.inkMuted,
-                      ),
-                    ),
-                    const Spacer(),
-                    DropdownButtonHideUnderline(
-                      child: DropdownButton<int>(
-                        value: _controller.currentPart
-                            .clamp(0, parts.length - 1),
-                        items: [
-                          for (final p in parts)
-                            DropdownMenuItem(
-                              value: p.index,
-                              child: Text(p.name ?? 'Page ${p.index + 1}'),
-                            ),
-                        ],
-                        onChanged: (i) {
-                          if (i != null) _controller.goToPart(i);
-                        },
-                      ),
-                    ),
-                  ],
+      bottomNavigationBar: _PartBar(
+        controller: _controller,
+        zoomControls: compact ? _ZoomControls(controller: _controller) : null,
+      ),
+    );
+  }
+}
+
+class _ZoomControls extends StatelessWidget {
+  const _ZoomControls({required this.controller});
+  final OfficeDocumentController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        controller.zoomListenable,
+        controller.statusListenable,
+      ]),
+      builder: (context, _) {
+        final ready = controller.status is LoadReady;
+        final zoom = controller.zoomListenable.value;
+        return Row(
+          children: [
+            IconButton(
+              tooltip: 'Zoom out',
+              onPressed: ready && zoom.canZoomOut ? controller.zoomOut : null,
+              icon: const Icon(Icons.zoom_out),
+            ),
+            SizedBox(
+              width: 48,
+              child: Tooltip(
+                message: 'Fit width',
+                child: InkWell(
+                  onTap: ready ? controller.fitWidth : null,
+                  child: Text(
+                    '${zoom.percent.round()}%',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
                 ),
               ),
             ),
-          );
-        },
-      ),
+            IconButton(
+              tooltip: 'Zoom in',
+              onPressed: ready && zoom.canZoomIn ? controller.zoomIn : null,
+              icon: const Icon(Icons.zoom_in),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PartBar extends StatelessWidget {
+  const _PartBar({required this.controller, this.zoomControls});
+  final OfficeDocumentController controller;
+
+  /// On narrow screens the zoom group lives here instead of the app bar, so
+  /// the title stays readable; the bar then shows even for one-part files.
+  final Widget? zoomControls;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        controller.partsListenable,
+        controller.currentPartListenable,
+        controller.statusListenable,
+      ]),
+      builder: (context, _) {
+        final parts = controller.parts;
+        final multiPart = parts.length > 1;
+        if (controller.status is! LoadReady ||
+            (!multiPart && zoomControls == null)) {
+          return const SizedBox.shrink();
+        }
+        final current = controller.currentPart.clamp(0, parts.length - 1);
+        final compact = zoomControls != null;
+        final muted = theme.textTheme.bodyMedium?.copyWith(
+          color: AppColors.inkMuted,
+        );
+        final picker = DropdownButtonHideUnderline(
+          child: DropdownButton<int>(
+            isExpanded: compact,
+            value: current,
+            // On phones the closed picker doubles as the "3 of 12" readout.
+            selectedItemBuilder: compact
+                ? (context) => [
+                    for (final p in parts)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          [
+                            '${p.index + 1} of ${parts.length}',
+                            // Sheet names say something; "Slide 3" does not.
+                            if (p.kind == PartKind.sheet && p.name != null)
+                              p.name!,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: muted,
+                        ),
+                      ),
+                  ]
+                : null,
+            items: [
+              for (final p in parts)
+                DropdownMenuItem(
+                  value: p.index,
+                  child: Text(
+                    p.name ?? p.label ?? 'Page ${p.index + 1}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (i) {
+              if (i != null) controller.goToPart(i);
+            },
+          ),
+        );
+        return Material(
+          elevation: 2,
+          color: AppColors.surfaceCard,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                children: [
+                  if (multiPart) ...[
+                    IconButton(
+                      tooltip: 'Previous',
+                      onPressed: controller.hasPrevious
+                          ? controller.previousPart
+                          : null,
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    IconButton(
+                      tooltip: 'Next',
+                      onPressed: controller.hasNext
+                          ? controller.nextPart
+                          : null,
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                    if (compact)
+                      Expanded(child: picker)
+                    else ...[
+                      const SizedBox(width: 8),
+                      Text('${current + 1} of ${parts.length}', style: muted),
+                      const Spacer(),
+                      Flexible(child: picker),
+                    ],
+                  ] else
+                    const Spacer(),
+                  if (compact) zoomControls!,
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -392,21 +482,19 @@ class _Toolbar extends StatelessWidget {
   const _Toolbar({
     required this.doc,
     required this.picked,
-    required this.busy,
     required this.onDocChanged,
     required this.labelFor,
   });
 
   final _SampleDoc doc;
   final bool picked;
-  final bool busy;
   final ValueChanged<_SampleDoc> onDocChanged;
   final String Function(_SampleDoc) labelFor;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: LeafpaneColors.surfaceCard,
+      color: AppColors.surfaceCard,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: SingleChildScrollView(
@@ -420,11 +508,7 @@ class _Toolbar extends StatelessWidget {
             ),
             segments: [
               for (final d in _SampleDoc.values)
-                ButtonSegment(
-                  value: d,
-                  label: Text(labelFor(d)),
-                  enabled: !busy,
-                ),
+                ButtonSegment(value: d, label: Text(labelFor(d))),
             ],
             selected: picked ? <_SampleDoc>{} : {doc},
             onSelectionChanged: (s) {
@@ -437,68 +521,52 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
-class _PasswordUnlockDialog extends StatefulWidget {
-  const _PasswordUnlockDialog({
-    required this.fileName,
-    required this.wrongPassword,
-  });
+/// Errors, styled; the view builds the retry callback.
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({required this.error, required this.onRetry});
 
-  final String fileName;
-  final bool wrongPassword;
-
-  @override
-  State<_PasswordUnlockDialog> createState() => _PasswordUnlockDialogState();
-}
-
-class _PasswordUnlockDialogState extends State<_PasswordUnlockDialog> {
-  late final TextEditingController _field = TextEditingController();
-
-  @override
-  void dispose() {
-    _field.dispose();
-    super.dispose();
-  }
-
-  void _submit() => Navigator.pop(context, _field.text);
+  final OfficeError error;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(
-        widget.wrongPassword ? 'Try another password' : 'This file is locked',
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.wrongPassword
-                ? 'That password didn’t open “${widget.fileName}”. Try again.'
-                : '“${widget.fileName}” needs a password before you can view it.',
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _field,
-            obscureText: true,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Password',
-              border: OutlineInputBorder(),
+    final theme = Theme.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Card(
+          color: AppColors.surfaceCard,
+          margin: const EdgeInsets.all(24),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.error_outline,
+                  size: 36,
+                  color: theme.colorScheme.error,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Couldn’t open this file',
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  error.message,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.inkMuted,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton(onPressed: onRetry, child: const Text('Try again')),
+              ],
             ),
-            onSubmitted: (_) => _submit(),
           ),
-        ],
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Not now'),
-        ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('View file'),
-        ),
-      ],
     );
   }
 }

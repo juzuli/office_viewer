@@ -1,0 +1,35 @@
+{
+  "slides": [
+    {
+      "paragraphs": [
+        "Quarterly review",
+        "Quarterly review",
+        "Revenue grew twelve percent\rCosts stayed flat\rHeadcount is up by four"
+      ],
+      "shapes": 2,
+      "textShapes": 2,
+      "pictures": 0,
+      "groups": 0
+    },
+    {
+      "paragraphs": [
+        "Slide 2",
+        "Prepared by the finance team",
+        "Plain bold italic underlined text",
+        "cafÃ© crÃ¨me ä½ å¥½ â¬ 100",
+        "Text inside a rectangle",
+        "This slide is hidden",
+        "Left",
+        "Right",
+        "Linked text",
+        "Plain bold italic underlined text",
+        "cafÃ© crÃ¨me ä½ å¥½ â¬ 100",
+        "Text inside a rectangle"
+      ],
+      "shapes": 2,
+      "textShapes": 2,
+      "pictures": 0,
+      "groups": 0
+    }
+  ]
+}

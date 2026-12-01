@@ -1,0 +1,8 @@
+Region,Product,Units,Unit price (€),Revenue (€),Notes
+North,"Widget, large",120,19.99,2398.80,"Bulk order; shipped ""express"""
+South,Gadget,75,4.50,337.50,
+East,Gizmo,0,12.00,0.00,Out of stock
+West,Doohickey,1400,0.85,1190.00,"Multi-line
+note in a quoted field"
+Zürich,Thingamajig,33,105.00,3465.00,Unicode: café — naïve — 日本語
+Total,,1628,,7391.30,=SUM(E2:E6) is shown literally

@@ -1,0 +1,76 @@
+name: Size budget
+
+# Enforcing. Builds a blank Flutter app and the same app with only
+# `office_viewer` added (Android arm64 release + macOS release) and fails when
+# the added Android download exceeds 3 MB or the iOS proxy (macOS arm64) 4 MB.
+# See tool/size/measure.sh and docs/size.md.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'assets/**'
+      - 'android/**'
+      - 'darwin/**'
+      - 'pubspec.yaml'
+      - '.pubignore'
+      - 'tool/size/**'
+      - '.github/workflows/size-budget.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'assets/**'
+      - 'android/**'
+      - 'darwin/**'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read pinned Flutter version
+        id: fvm
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.fvm.outputs.version }}
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install bundletool (informational real download size)
+        continue-on-error: true
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" \
+            https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          echo "BUNDLETOOL=$RUNNER_TEMP/bundletool.jar" >> "$GITHUB_ENV"
+      - name: Measure (fails when over budget)
+        run: tool/size/measure.sh
+        env:
+          ANDROID_BUDGET_BYTES: '3000000'
+          IOS_BUDGET_BYTES: '4000000'
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### Size budget'
+            echo '```'
+            cat build/size/report.txt 2>/dev/null | sed -n '/^Android arm64 APK components/,$p'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: size-report
+          path: |
+            build/size/report.txt
+            build/size/summary.json
+            build/size/*-android.json
+            build/size/*-macos.json

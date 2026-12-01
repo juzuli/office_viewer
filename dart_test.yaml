@@ -1,0 +1,23 @@
+# Golden image tests are tagged `golden` (see test/view/view_goldens_test.dart).
+# CI runs them on macOS only:   flutter test --tags golden
+# They self-skip on non-macOS hosts, where text/antialiasing differ.
+tags:
+  golden:
+    # The default per-test timeout is tight for first-frame image decoding on
+    # CI runners.
+    timeout: 2x
+  perf:
+    # Wall-clock budget tests (roadmap P3) are noisy on shared machines, so
+    # they are skipped in the default suite. CI runs them on an idle runner:
+    #   flutter test --tags perf --run-skipped
+    skip: "Wall-clock perf budgets; run with --tags perf --run-skipped"
+  fidelity:
+    # Fidelity scoreboard ratchet (tool/fidelity, docs/fidelity.md): renders the
+    # whole corpus, so it is skipped by default. CI runs it on macOS:
+    #   flutter test --tags fidelity --run-skipped
+    skip: "Fidelity scoreboard; run with --tags fidelity --run-skipped"
+    timeout: 4x
+  fuzz:
+    # Deterministic fuzz loops (thousands of mutated inputs) run in the default
+    # suite but need headroom on busy CI runners.
+    timeout: 4x

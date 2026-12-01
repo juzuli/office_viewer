@@ -1,0 +1,62 @@
+{
+ "feat_dests.pdf": {
+  "linkCount": [
+   5,
+   0,
+   0
+  ],
+  "pages": 3
+ },
+ "feat_inherit.pdf": {
+  "pages": 3,
+  "sizes": [
+   [
+    80.0,
+    180.0,
+    90
+   ],
+   [
+    180.0,
+    80.0,
+    180
+   ],
+   [
+    300.0,
+    50.0,
+    270
+   ]
+  ]
+ },
+ "feat_labels.pdf": {
+  "labels": [
+   "i",
+   "ii",
+   "iii",
+   "A-1",
+   "A-2",
+   "A",
+   "Cover"
+  ],
+  "pages": 7
+ },
+ "feat_text.pdf": {
+  "lines": [
+   "Hello, World! café",
+   "ÁñЖfix",
+   "Xfiabc",
+   "Hi😀ABC",
+   "aba",
+   "AV after",
+   "a b c",
+   "second line",
+   "third",
+   "fourth",
+   "Rotated",
+   "Scaled",
+   "Invisible OCR",
+   "Inside form",
+   "par(en)s \\ ok"
+  ],
+  "pages": 1
+ }
+}

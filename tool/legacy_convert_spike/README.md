@@ -11,4 +11,4 @@ dart run bin/convert_spike.dart
 
 Expects `native/liboffice_oxide.dylib` (copied from SuiltaPico `v0.1.2` macOS arm64 prebuild) and `fixtures/sample.{doc,xls,ppt}`.
 
-Production code lives in `packages/office_viewer_engine_convert`.
+Production-quality (dev-only) code lives in `tool/oracle/office_oxide`; legacy formats are read in pure Dart from office_viewer 0.1.

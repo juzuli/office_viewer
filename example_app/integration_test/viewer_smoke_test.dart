@@ -17,26 +17,32 @@ void main() {
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 500));
       // Status clears when ready; filename shows in the app bar.
-      if (find.text('Leafpane').evaluate().isNotEmpty &&
-          find.textContaining('Couldn’t open').evaluate().isEmpty &&
-          find.text('Opening…').evaluate().isEmpty &&
-          find.text('Getting ready…').evaluate().isEmpty &&
-          find.text('Opening sample…').evaluate().isEmpty) {
+      if (find.text('Office Viewer').evaluate().isNotEmpty &&
+          find.byType(CircularProgressIndicator).evaluate().isEmpty) {
         // Give the viewer a beat to paint.
         await tester.pump(const Duration(milliseconds: 300));
         return;
       }
-      if (find.textContaining('Couldn’t open').evaluate().isNotEmpty) {
+      if (find.textContaining('Couldn’t open').evaluate().isNotEmpty ||
+          find.text('Not available yet').evaluate().isNotEmpty) {
         return;
       }
     }
+  }
+
+  Future<void> tapSampleSegment(WidgetTester tester, String label) async {
+    final segment = find.text(label);
+    expect(segment, findsOneWidget);
+    await tester.ensureVisible(segment);
+    await tester.pumpAndSettle();
+    await tester.tap(segment);
   }
 
   testWidgets('F01-H1 cold open shows viewer chrome', (tester) async {
     app.main();
     await waitForReady(tester);
 
-    expect(find.text('Leafpane'), findsOneWidget);
+    expect(find.text('Office Viewer'), findsOneWidget);
     expect(find.byTooltip('Open file'), findsOneWidget);
     expect(find.text('Word'), findsOneWidget);
     expect(find.textContaining('sample.docx'), findsOneWidget);
@@ -47,7 +53,7 @@ void main() {
     app.main();
     await waitForReady(tester);
 
-    await tester.tap(find.text('Excel'));
+    await tapSampleSegment(tester, 'Excel');
     await waitForReady(tester);
 
     expect(find.textContaining('large_sheet.xlsx'), findsOneWidget);
@@ -59,19 +65,20 @@ void main() {
     app.main();
     await waitForReady(tester);
 
-    await tester.tap(find.text('PDF'));
+    await tapSampleSegment(tester, 'PDF');
     await waitForReady(tester);
 
     expect(find.textContaining('sample.pdf'), findsOneWidget);
     expect(find.textContaining('Couldn’t open'), findsNothing);
   });
 
-  testWidgets('F05-H1 PowerPoint has multiple parts and switches',
-      (tester) async {
+  testWidgets('F05-H1 PowerPoint has multiple parts and switches', (
+    tester,
+  ) async {
     app.main();
     await waitForReady(tester);
 
-    await tester.tap(find.text('PowerPoint'));
+    await tapSampleSegment(tester, 'PowerPoint');
     await waitForReady(tester);
 
     expect(find.textContaining('sample_deck.pptx'), findsOneWidget);
@@ -99,51 +106,47 @@ void main() {
     expect(find.textContaining('of 8'), findsOneWidget);
   }, skip: kIsWeb);
 
-  testWidgets('F03-H1 zoom buttons still work', (tester) async {
-    app.main();
-    await waitForReady(tester);
-
-    expect(find.text('100%'), findsOneWidget);
-    await tester.tap(find.byTooltip('Zoom in'));
-    await tester.pumpAndSettle();
-    expect(find.text('125%'), findsOneWidget);
-    await tester.tap(find.byTooltip('Zoom out'));
-    await tester.pumpAndSettle();
-    expect(find.text('100%'), findsOneWidget);
-  });
-
-  Future<void> tapSampleSegment(WidgetTester tester, String label) async {
-    final segment = find.text(label);
-    expect(segment, findsOneWidget);
-    await tester.ensureVisible(segment);
-    await tester.pumpAndSettle();
-    await tester.tap(segment);
+  String zoomLabel(WidgetTester tester) {
+    final label = find.textContaining(RegExp(r'^\d+%$'));
+    expect(label, findsOneWidget);
+    return (tester.widget(label) as Text).data!;
   }
 
-  testWidgets('F06 legacy DOC opens via convert engine', (tester) async {
+  testWidgets('F03-H1 zoom buttons change the zoom ladder step', (
+    tester,
+  ) async {
     app.main();
     await waitForReady(tester);
 
-    await tapSampleSegment(tester, 'DOC');
-    await waitForReady(tester);
+    // The label is the true percentage (100% = actual size), so the fit-width
+    // starting value depends on the screen; only the changes are asserted.
+    final start = zoomLabel(tester);
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    final zoomedIn = zoomLabel(tester);
+    expect(zoomedIn, isNot(start));
+    await tester.tap(find.byTooltip('Zoom out'));
+    await tester.pumpAndSettle();
+    expect(
+      int.parse(zoomLabel(tester).replaceAll('%', '')),
+      lessThan(int.parse(zoomedIn.replaceAll('%', ''))),
+    );
+  });
 
-    expect(find.textContaining('sample.doc'), findsOneWidget);
-    expect(find.textContaining('No engine supports'), findsNothing);
-    // iOS needs OfficeOxide.xcframework force-loaded; Android uses jniLibs.
-    expect(find.textContaining('Couldn’t open'), findsNothing);
-    expect(find.textContaining('not available'), findsNothing);
-  }, skip: kIsWeb);
-
-  testWidgets('F07 legacy XLS and PPT samples are selectable', (tester) async {
+  testWidgets('F06 legacy DOC, XLS and PPT samples open', (tester) async {
     app.main();
     await waitForReady(tester);
 
-    await tapSampleSegment(tester, 'XLS');
-    await waitForReady(tester);
-    expect(find.textContaining('sample.xls'), findsOneWidget);
-
-    await tapSampleSegment(tester, 'PPT');
-    await waitForReady(tester);
-    expect(find.textContaining('sample.ppt'), findsOneWidget);
+    for (final (segment, file) in [
+      ('DOC', 'sample.doc'),
+      ('XLS', 'sample.xls'),
+      ('PPT', 'sample.ppt'),
+    ]) {
+      await tapSampleSegment(tester, segment);
+      await waitForReady(tester);
+      expect(find.textContaining(file), findsOneWidget);
+      expect(find.textContaining('Couldn’t open'), findsNothing);
+      expect(find.text('Not available yet'), findsNothing);
+    }
   }, skip: kIsWeb);
 }

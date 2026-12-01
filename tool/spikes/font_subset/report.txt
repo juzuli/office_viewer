@@ -1,0 +1,26 @@
+font                                 raw0      gz0     raw1      gz1      glyphs       cov
+Caladea-Bold.ttf                    84492    41234    43980    22725   464->424    388/1804
+Caladea-BoldItalic.ttf              83356    42468    42876    24177   459->418    383/1804
+Caladea-Italic.ttf                  83780    42164    42844    24266   459->418    383/1804
+Caladea-Regular.ttf                 81600    40896    42936    22777   464->424    388/1804
+Carlito-Bold.ttf                   682468   279345   167108    82757  2783->1177  1034/1804
+Carlito-BoldItalic.ttf             808508   321946   211180    96684  2782->1124  1034/1804
+Carlito-Italic.ttf                 615236   280876   158388    84750  2783->1183  1034/1804
+Carlito-Regular.ttf                628032   268221   158164    80160  2783->1176  1034/1804
+LiberationMono-Bold.ttf            307996   174199    80820    50708  2423->1128  1085/1804
+LiberationMono-BoldItalic.ttf      284068   166453    84908    55983  2425->1128  1085/1804
+LiberationMono-Italic.ttf          281536   164029    85676    55673  2425->1128  1085/1804
+LiberationMono-Regular.ttf         319508   178861    80384    50183  2423->1128  1085/1804
+LiberationSans-Bold.ttf            414456   211902    91360    55769  2620->1137  1099/1804
+LiberationSans-BoldItalic.ttf      408996   213608    94660    59214  2622->1134  1099/1804
+LiberationSans-Italic.ttf          415816   217209    95016    58745  2622->1137  1099/1804
+LiberationSans-Regular.ttf         410712   210721    91196    55236  2620->1135  1099/1804
+LiberationSerif-Bold.ttf           370096   201392    97672    57252  2602->1126  1099/1804
+LiberationSerif-BoldItalic.ttf     376772   211278   101032    60754  2605->1128  1099/1804
+LiberationSerif-Italic.ttf         375632   210050   101492    61322  2610->1128  1099/1804
+LiberationSerif-Regular.ttf        393576   211307   100412    57044  2602->1125  1099/1804
+----------------------------------------------------------------------------------------------------
+TOTAL (20 fonts)                  7426636  3688159  1972104  1116179
+requested codepoints: 1804; lost from fonts that had them: 0; subset time 7.6s
+before: raw 7.08 MB, gzip 3.52 MB
+after : raw 1.88 MB, gzip 1.06 MB (threshold 1.5 MB compressed)

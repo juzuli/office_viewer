@@ -1,0 +1,21 @@
+{
+  "title": null,
+  "blocks": [
+    {
+      "kind": "p",
+      "style": "",
+      "text": "Fast saved documents split their text into many pieces."
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "Привет, мир! café"
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "The last paragraph is plain."
+    }
+  ],
+  "sections": []
+}

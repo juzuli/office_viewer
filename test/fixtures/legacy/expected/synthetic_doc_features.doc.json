@@ -1,0 +1,56 @@
+{
+  "title": "Feature Document",
+  "blocks": [
+    {
+      "kind": "p",
+      "style": "Heading1",
+      "text": "Feature Document"
+    },
+    {
+      "kind": "p",
+      "style": "Heading1",
+      "text": "Feature Document"
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "Plain, bold, italic, underlined and emphasised text with café – €5."
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "First item"
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "Sub item"
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "Second item"
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "A bullet"
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "See  HYPERLINK \"https://example.com/doc\" example for details. Page  PAGE 1"
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "A note\u0002 follows."
+    },
+    {
+      "kind": "p",
+      "style": "",
+      "text": "Item\tQty\tPrice\t\tWidget\t3\t1.20\t\tTotal spans two\t\t9.99\t\tAfter the table."
+    }
+  ],
+  "sections": []
+}

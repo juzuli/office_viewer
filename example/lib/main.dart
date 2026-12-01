@@ -1,26 +1,12 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:office_viewer/office_viewer.dart';
-import 'package:office_viewer_engine_convert/office_viewer_engine_convert.dart';
-import 'package:office_viewer_engine_dart/office_viewer_engine_dart.dart';
-import 'package:office_viewer_engine_pdf/office_viewer_engine_pdf.dart';
 
-/// Set false (or omit the convert dependency) if you only need PDF / OOXML.
-const bool kRegisterConvertEngine = true;
-
-Future<void> main() async {
+// No engine registration: `office_viewer` ships its engines and registers
+// them on first use. Add custom engines with
+// `OfficeEngineRegistry.instance.register(MyEngine())` if you need to.
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
-  final registry = OfficeEngineRegistry.instance..clear();
-  // PDF → Convert (optional DOC/XLS/PPT) → Dart OOXML.
-  registry.register(PdfOfficeEngine());
-  if (kRegisterConvertEngine && !kIsWeb) {
-    registry.register(ConvertOfficeEngine());
-  }
-  if (!kIsWeb) {
-    registry.register(DartOfficeEngine());
-  }
   runApp(const ExampleApp());
 }
 
@@ -41,7 +27,9 @@ enum _Sample {
   docx('sample.docx', 'DOCX'),
   xlsx('large_sheet.xlsx', 'XLSX'),
   pptx('sample_deck.pptx', 'PPTX'),
-  doc('sample.doc', 'DOC (convert)');
+  doc('sample.doc', 'DOC'),
+  xls('sample.xls', 'XLS'),
+  ppt('sample.ppt', 'PPT');
 
   const _Sample(this.asset, this.label);
   final String asset;
@@ -62,21 +50,13 @@ class _ViewerExamplePageState extends State<ViewerExamplePage> {
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_onChanged);
     _open();
-  }
-
-  void _onChanged() {
-    if (mounted) setState(() {});
   }
 
   Future<void> _open() async {
     final data = await rootBundle.load('assets/${_sample.asset}');
     await _controller.load(
-      DocumentSource.bytes(
-        data.buffer.asUint8List(),
-        fileName: _sample.asset,
-      ),
+      DocumentSource.bytes(data.buffer.asUint8List(), fileName: _sample.asset),
     );
   }
 
@@ -88,7 +68,6 @@ class _ViewerExamplePageState extends State<ViewerExamplePage> {
 
   @override
   void dispose() {
-    _controller.removeListener(_onChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -109,21 +88,8 @@ class _ViewerExamplePageState extends State<ViewerExamplePage> {
           ),
         ],
       ),
-      body: switch (_controller.state) {
-        OfficeLoadState.idle || OfficeLoadState.loading => const Center(
-            child: CircularProgressIndicator(),
-          ),
-        OfficeLoadState.failed => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                _controller.error?.message ?? 'Could not open file',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ),
-        OfficeLoadState.ready => OfficeDocumentView(controller: _controller),
-      },
+      // Loading, errors (with retry) and the password prompt are built in.
+      body: OfficeDocumentView(controller: _controller),
     );
   }
 }
