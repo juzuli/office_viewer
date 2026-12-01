@@ -86,8 +86,8 @@ little-endian reads), `decodeCp1252`, `decodeCodePage` (1252 default, 28591,
 | `LABELSST`, `LABEL`, `NUMBER`, `RK`, `MULRK`, `BOOLERR`, `BLANK`, `MULBLANK` | Cell values; blanks keep their style |
 | `FORMULA` (+ `STRING`) | Cached result: number, boolean, error, string (from the following `STRING`, also after `SHRFMLA`/`ARRAY`), empty string. The formula text is **not** decoded |
 | `MERGECELLS`, `HLINK` | Merges (limit `maxMergedRanges`); hyperlinks (URL moniker, string moniker, file moniker, in-workbook location, display text) on `XlsxSheet.hyperlinks` |
-| `WINDOW2`, `PANE` | `showGridLines` (honoured by the painter), `frozenRows` / `frozenCols` (stored on the sheet; the viewer does not freeze yet) |
-| `MSODRAWING`, charts | Skipped, one warning each (P9) |
+| `WINDOW2`, `PANE` | `showGridLines` (honoured by the painter), `frozenRows` / `frozenCols` (the viewer keeps them pinned while you scroll) |
+| `MSODRAWING`, `MSODRAWINGGROUP` | Pictures, read through the OfficeArt reader. Charts and other drawing objects are skipped, one warning each |
 
 Limits: `maxTableCells` per sheet, `maxSheetCells` per workbook (new), `maxMergedRanges`,
 `maxCfbEntries`, stream size bounded by `maxUncompressedBytes`. A damaged or

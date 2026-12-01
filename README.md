@@ -1,4 +1,4 @@
-A Flutter package to view **PDF, Word, Excel and PowerPoint** documents (including the legacy `.doc`, `.xls` and `.ppt` formats) on Android, iOS, macOS, Windows and the web (Linux: Office formats only). **One package, no engine registration, no platform setup, about 3 MB added to your download** (2.98 MB on Android, 3.15 MB on iOS).
+A Flutter package to view **PDF, Word, Excel and PowerPoint** documents (including the legacy `.doc`, `.xls` and `.ppt` formats), plus **OpenDocument**, **CSV** and **plain text**, on Android, iOS, macOS, Windows and the web (Linux: everything except PDF). **One package, no engine registration, no platform setup, and lightweight.**
 
 ```bash
 flutter pub add office_viewer
@@ -20,14 +20,14 @@ flutter pub add office_viewer
 
 ## Features
 
-- One dependency, zero setup: PDF, DOCX / XLSX / PPTX and the legacy DOC / XLS / PPT are built in and registered on first use
-- Light: about 2.7 MB added to an Android arm64 download (PDF is drawn by the operating system, legacy formats are pure Dart, fonts are subset); see [Size](#size)
+- One dependency, zero setup: PDF, DOCX / XLSX / PPTX, the legacy DOC / XLS / PPT, OpenDocument (ODT / ODS / ODP), CSV and plain text are built in and registered on first use
+- Lightweight: PDF is drawn by the operating system, legacy formats are pure Dart and fonts are subset; see [Size](#size)
 - A custom viewport: pan, pinch zoom anchored under the fingers, double-tap, fling, scrollbars, tiles rendered off the UI thread with bounded memory
 - Fit-width zoom with pinch / double-tap, a zoom ladder (`zoomIn` / `zoomOut` / `fitWidth` / `fitPage` / `actualSize`) and true percentages
 - Part switching (pages, sheets, slides) with `next` / `previous` / `goToPart`, queued until the view is ready
 - Typed load status (`idle` / `loading` / `passwordNeeded` / `ready` / `failed`), a built-in password prompt and error view with retry
 - Loads are cancellable: a newer `load()` cancels the one before it
-- Text search with highlights, text selection and copy (mouse, touch handles, Ctrl/Cmd+C), tappable links (external ones go to your `onExternalLink`), an outline, page thumbnails and screen-reader support, for PDF, DOCX / DOC, PPTX / PPT and XLSX / XLS; optional `OfficeSearchBar`, `OfficeOutlineView` and `OfficeThumbnailStrip` widgets
+- Text search with highlights, text selection and copy (mouse, touch handles, Ctrl/Cmd+C), tappable links (external ones go to your `onExternalLink`), an outline, page thumbnails and screen-reader support, for every built-in format; optional `OfficeSearchBar`, `OfficeOutlineView` and `OfficeThumbnailStrip` widgets
 - Custom engines go before the built-ins with `register()`; host tests use `FakeOfficeEngine`
 
 ## Requirements
@@ -36,19 +36,20 @@ flutter pub add office_viewer
 |---|---|
 | Flutter | `>=3.47.0` |
 | Dart | `^3.13.0` |
-| Platforms | **Android**, **iOS**, **macOS**, **Windows** and **web**; **Linux** opens the Office formats only (no PDF renderer there). See the [platform matrix](#platforms) |
+| Platforms | **Android**, **iOS**, **macOS**, **Windows** and **web**; **Linux** opens everything except PDF (no PDF renderer there). See the [platform matrix](#platforms) |
 | Android `minSdk` | 21 |
 | iOS deployment target | **15.0+** |
+| macOS deployment target | **10.15+** |
 
 ## Platforms
 
 | | Android | iOS | macOS | Windows | Web | Linux |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | **PDF** renderer | `PdfRenderer` | CoreGraphics | CoreGraphics | `Windows.Data.Pdf` | pdf.js (lazy, web-only asset) | not available |
-| **Office formats** (DOCX, XLSX, PPTX, DOC, XLS, PPT) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Every other format** (Office, OpenDocument, CSV, text) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Documents open from | path or bytes | path or bytes | path or bytes | path or bytes | **bytes only** | path or bytes |
 | Parsing | worker isolate | worker isolate | worker isolate | worker isolate | inline, with yields | worker isolate |
-| Verified | device + emulators | compiles; not run on hardware | smoke on every sample | built by CI only | Chrome, by hand and `flutter test --platform chrome` | built by CI only |
+| Verified | phone + emulators, every sample | iPhone, every sample | smoke on every sample | built by CI only | Chrome, by hand and `flutter test --platform chrome` | built by CI only |
 
 Linux has no OS PDF renderer and the package ships none, so a PDF there fails with `EngineUnavailableError('PDF rendering is not available on Linux')` and `OfficeEngineRegistry.instance.supportedExtensions` leaves `pdf` out. Register your own `OfficeEngine` for PDF if you need it (see [Engines](#engines)).
 
@@ -63,34 +64,35 @@ Linux has no OS PDF renderer and the package ships none, so a PDF there fails wi
 
 ## Support
 
-| | Android | iOS | Notes |
-|---|:---:|:---:|---|
-| **PDF** | ✓ | ✓ | Drawn by the OS: Android `PdfRenderer`, Apple CoreGraphics. No bundled PDFium |
-| **Word (DOCX)** | ✓ | ✓ | Pure Dart |
-| **Excel (XLSX)** | ✓ | ✓ | Pure Dart, with charts |
-| **PowerPoint (PPTX)** | ✓ | ✓ | Pure Dart, with charts |
-| **Excel 97–2003 (XLS)** | ✓ | ✓ | Pure-Dart reader |
-| **Word 97–2003 (DOC)** | ✓ | ✓ | Pure-Dart reader |
-| **PowerPoint 97–2003 (PPT)** | ✓ | ✓ | Pure-Dart reader |
-| **OpenDocument text (ODT)** | ✓ | ✓ | Pure-Dart reader (ODF 1.2 / 1.3) |
-| **OpenDocument spreadsheet (ODS)** | ✓ | ✓ | Pure-Dart reader; shows the stored cell text, no formula evaluation |
-| **OpenDocument presentation (ODP)** | ✓ | ✓ | Pure-Dart reader; basic shapes, text and pictures |
-| **Comma-separated values (CSV)** | ✓ | ✓ | CSV and TSV: encoding and delimiter detection, shown as a sheet |
-| **Plain text (TXT)** | ✓ | ✓ | `.txt`, `.text`, `.log`: monospace pages, encoding detection |
-| **Pan / zoom / fit-width** | ✓ | ✓ | |
-| **Password-protected PDF** | ✓ | ✓ | RC4 40/128, AES-128, AES-256; built-in prompt |
-| **Password-protected OOXML / legacy** | ✓ | ✓ | Standard and Agile encryption, RC4 and RC4 CryptoAPI (XLS, DOC, PPT); built-in prompt |
+Every format opens on every platform in the [table above](#platforms); the one exception is PDF on Linux.
+
+| Format | How |
+|---|---|
+| **PDF** | Drawn by the OS (Android `PdfRenderer`, Apple CoreGraphics, `Windows.Data.Pdf`, pdf.js on the web); structure, text, links and passwords in pure Dart. No bundled PDFium |
+| **Word (DOCX)** | Pure Dart |
+| **Excel (XLSX)** | Pure Dart, with charts |
+| **PowerPoint (PPTX)** | Pure Dart, with charts |
+| **Excel 97–2003 (XLS)** | Pure-Dart reader |
+| **Word 97–2003 (DOC)** | Pure-Dart reader |
+| **PowerPoint 97–2003 (PPT)** | Pure-Dart reader |
+| **OpenDocument text (ODT)** | Pure-Dart reader (ODF 1.2 / 1.3) |
+| **OpenDocument spreadsheet (ODS)** | Pure-Dart reader; shows the stored cell text, no formula evaluation |
+| **OpenDocument presentation (ODP)** | Pure-Dart reader; shapes (preset and custom), text, pictures, tables and gradient fills |
+| **Comma-separated values (CSV)** | CSV and TSV: encoding and delimiter detection, shown as a sheet |
+| **Plain text (TXT)** | `.txt`, `.text`, `.log`: monospace pages, encoding detection |
+| **Password-protected PDF** | RC4 40/128, AES-128, AES-256; built-in prompt |
+| **Password-protected OOXML / legacy** | Standard and Agile encryption, RC4 and RC4 CryptoAPI (XLS, DOC, PPT); built-in prompt |
 
 How PDF passwords work everywhere: the pure-Dart PDF layer verifies the password and, where the OS renderer cannot unlock a file itself (Android 10 and older, and 11 to 14 without the PDF SDK extension), the page content is decrypted by the Dart layer and drawn by the OS. Encrypted Office files are decrypted in Dart too: password-protected DOCX / XLSX / PPTX (Standard and Agile encryption, SHA-1 to SHA-512, integrity check) and XLS / DOC / PPT with RC4 or RC4 CryptoAPI. Without a password they report `PasswordRequiredError` (Excel's default `VelvetSweatshop` password is tried silently for XLSX / XLS), with a wrong one `IncorrectPasswordError`. Rights-managed (IRM) files, extensible encryption, XOR-obfuscated Office 95-era files and encrypted OpenDocument files report `EncryptionUnsupportedError` / `UnsupportedFormatError`.
 
 ### Limitations
 
 - **Platform maturity.** Android and iOS are verified on real phones (Android 12 and iOS 26: every sample, passwords, search, selection and the PDF backends), plus Android API 24 and API 37 emulators. macOS runs the full smoke on every sample. **Windows** (a C++/WinRT backend over `Windows.Data.Pdf`) and **Linux** are built by CI but have not been run by the maintainers yet; the web is verified in Chrome. See [Platforms](#platforms).
-- **OpenDocument fidelity.** ODT shows text, styles, lists, tables, images and page layout; footnotes, floating-image wrapping, columns and charts are not shown. ODS shows the text the file stores for each cell (no formula evaluation, charts or conditional formats; very large or repeated ranges are clamped to the used extent). ODP draws text boxes, pictures, tables and basic shapes (freeform paths, gradients, notes and animations are skipped). Encrypted OpenDocument files are not supported.
+- **OpenDocument fidelity.** ODT shows text, styles, lists, tables, images, text boxes, columns, headers and footers, footnotes and endnotes and page layout; floating-image wrapping, charts, embedded objects and comments are not shown, and tracked changes show both versions of the text. ODS shows the text the file stores for each cell (no formula evaluation, charts, drawings or conditional formats; very large or repeated ranges are clamped to the used extent). ODP draws text boxes, pictures, tables, preset and custom shapes, gradients, hatches and picture fills; arcs in custom paths, notes, animations, charts and OLE objects are skipped. Encrypted OpenDocument files are not supported.
 - **CSV and text.** A CSV is shown as one text sheet: a cell that starts with `=` is shown literally, never evaluated, and a file larger than the cell limit (2 million cells by default) is cut with a "(truncated)" sheet name and a notice row. A `.txt` that is binary (NUL bytes or mostly control characters) is refused as unsupported; Chinese, Japanese and Korean text uses the platform's fallback font.
 - **Older binary formats.** Excel 95 (BIFF5/7), Word 6/95 and PowerPoint 95 are not supported; XLS, DOC and PPT from Office 97–2003 open through pure-Dart readers.
-- **Legacy DOC fidelity.** Floating shapes and text boxes, WordArt, embedded OLE objects (shown as a grey placeholder), PICT and TIFF pictures (placeholder), multiple columns, even-page headers, text highlight and revision marks are not rendered; EMF and WMF pictures are drawn; RC4-encrypted DOC opens with a password. Details in [docs/legacy-readers.md](docs/legacy-readers.md).
-- **Legacy PPT fidelity.** EMF and WMF pictures are drawn by a pure-Dart metafile player (EMF+ records are not interpreted, so an EMF+-only picture stays a placeholder; see [docs/metafiles.md](docs/metafiles.md)); pictures stored as PICT or TIFF draw as grey placeholders; WordArt, tables and charts are drawn as plain shapes; text and shape hyperlinks (URL and slide jumps) are clickable; notes, animations and transitions are skipped. RC4 CryptoAPI-encrypted PPT files open with a password.
+- **Legacy DOC fidelity.** Floating shapes and text boxes, WordArt, embedded OLE objects (shown as a grey placeholder), PICT and TIFF pictures (placeholder) and comments are not shown, and tracked changes show as plain text without markup. Equal columns, first-page and even-page headers and footers, footnotes, highlight and EMF and WMF pictures are drawn; RC4-encrypted DOC opens with a password. Details in [docs/legacy-readers.md](docs/legacy-readers.md).
+- **Legacy PPT fidelity.** EMF and WMF pictures are drawn by a pure-Dart metafile player (EMF+ records are not interpreted, so an EMF+-only picture stays a placeholder; see [docs/metafiles.md](docs/metafiles.md)); pictures stored as PICT or TIFF draw as grey placeholders; tables are drawn as tables (one whose cells do not form an exact grid draws as grouped shapes), WordArt as plain text, and charts and OLE objects as their preview picture; text and shape hyperlinks (URL and slide jumps) are clickable; notes, animations and transitions are skipped. RC4 CryptoAPI-encrypted PPT files open with a password.
 - **Viewing only.** Edit, print, and annotations are out of scope; your app owns the chrome and those workflows.
 - **You open the file.** Pass bytes or a local path after your own download / picker; `content://` and security-scoped URLs are not paths, pass bytes. Cloud open is not built in.
 - **Large sheets.** Huge workbooks can pressure mid-range phones; sheet extent is clamped and tiles are culled.
