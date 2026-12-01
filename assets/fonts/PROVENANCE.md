@@ -17,7 +17,7 @@ The copyright and licence name records of the originals are kept.
 | OV Serif | Liberation Serif 2.1.5 | same | same | SIL OFL 1.1 |
 | OV Mono | Liberation Mono 2.1.5 | same | same | SIL OFL 1.1 |
 | OV Humanist Metric | Carlito 1.104 | https://github.com/googlefonts/carlito | Copyright 2013 The Carlito Project Authors | SIL OFL 1.1 |
-| OV Caladea Metric | Caladea 1.001 | https://github.com/huertatipografica/Caladea | Copyright 2012 The Caladea Project Authors | SIL OFL 1.1 as embedded in the files and as recorded in this repository; **upstream licence to confirm** (some mirrors list Apache-2.0) |
+| OV Caladea Metric | Caladea 1.001 | https://github.com/huertatipografica/Caladea | Copyright 2012 The Caladea Project Authors | SIL OFL 1.1: the upstream repository's `OFL.txt` (checked 2026-12-01; no Reserved Font Name) and the licence record in the files. Some Linux distributions list Apache-2.0 for their Caladea packages; the files here come from the upstream repository |
 
 Metric roles: OV Sans = Arial/Helvetica, OV Serif = Times New Roman, OV Mono = Courier New,
 OV Humanist Metric = Calibri, OV Caladea Metric = Cambria.

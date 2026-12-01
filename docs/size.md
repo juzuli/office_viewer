@@ -12,8 +12,8 @@ versus the same app with `office_viewer` added).
 
 | | added (raw) | **added (compressed)** | budget |
 |---|---:|---:|---|
-| Android arm64 download estimate (zlib-9) | +6,498,954 B | **+2,978,888 B (2.98 MB)**; +2,980,259 B with the view-sync API; **+2,991,994 B (2.99 MB)** with xml 7 (2026-12-01) | 3,000,000 B: **pass, 8 KB headroom** |
-| iOS arm64 `Runner.app` | +6,936,855 B | **+3,148,643 B (3.15 MB)** | 4,000,000 B: **pass, 0.85 MB headroom** |
+| Android arm64 download estimate (zlib-9) | +6,498,954 B | **+2,978,888 B (2.98 MB)**; +2,980,259 B with the view-sync API; **+2,992,028 B (2.99 MB)** with xml 7 (2026-12-01) | 3,000,000 B: **pass, 8 KB headroom** |
+| iOS arm64 `Runner.app` | +6,936,855 B | **+3,148,643 B (3.15 MB)**; **+3,160,264 B (3.16 MB)** with xml 7 (2026-12-01) | 4,000,000 B: **pass, 0.84 MB headroom** |
 
 Android components (compressed): Dart AOT +1,863,155, fonts +1,095,306, dex
 +15,594, other Flutter assets +4,820. iOS: Dart AOT +1,985,144, fonts

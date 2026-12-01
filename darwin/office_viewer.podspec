@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'office_viewer'
-  s.version          = '0.1.0-dev.1'
+  s.version          = '0.1.0'
   s.summary          = 'View PDF and Office documents in Flutter.'
   s.description      = <<-DESC
 Apple side (iOS and macOS) of the office_viewer Flutter plugin. No third-party frameworks.

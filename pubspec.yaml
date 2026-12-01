@@ -1,6 +1,6 @@
 name: office_viewer
-description: View PDF, Word, Excel and PowerPoint documents in Flutter with one package and no setup. Tile-based, zoomable, with a built-in password prompt.
-version: 0.1.0-dev.1
+description: View PDF, Word, Excel, PowerPoint, OpenDocument, CSV and text files in Flutter with one package and no setup. Tile-based, zoomable, with a built-in password prompt.
+version: 0.1.0
 homepage: https://github.com/juzuli/office_viewer
 repository: https://github.com/juzuli/office_viewer
 issue_tracker: https://github.com/juzuli/office_viewer/issues

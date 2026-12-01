@@ -1,5 +1,5 @@
 group = "io.github.juzuli.office_viewer"
-version = "0.1.0-dev.1"
+version = "0.1.0"
 
 buildscript {
     val kotlinVersion = "2.4.0"

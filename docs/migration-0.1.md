@@ -10,10 +10,11 @@ This guide covers hosts (apps that show documents) and engine authors.
 New in 0.1.0 compared with 0.0.x: the custom viewport (pan, pinch zoom anchored
 under the fingers, no blank flashes), a worker-isolate Office pipeline,
 metric-compatible subset fonts, OS PDF backends plus a pure-Dart PDF layer
-(passwords, repair), and the XLS / DOC / PPT readers. Not in 0.1.0: web and
-desktop release targets, search / selection / link UI, OOXML password
-decryption, ODF / CSV / TXT. See [roadmap-0.1.md](roadmap-0.1.md) and
-[deviations.md](deviations.md).
+(passwords, repair), the XLS / DOC / PPT readers, OpenDocument, CSV and plain
+text, password-protected Office files, search, selection, links, outline and
+thumbnails, and macOS, Windows and web support (Linux: every format except
+PDF). The full list is in the [CHANGELOG](../CHANGELOG.md); see also
+[roadmap-0.1.md](roadmap-0.1.md) and [deviations.md](deviations.md).
 
 Short version for most apps: remove three dependencies, delete the engine
 registration block, replace `maxZoom: 5.0`-style doubles with `ZoomLevel`s if
