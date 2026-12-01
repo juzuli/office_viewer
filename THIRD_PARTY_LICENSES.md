@@ -15,7 +15,7 @@ as web-only assets that mobile and desktop builds never include.
 
 | Package | Use | License |
 |---|---|---|
-| `archive` | ZIP / OPC package reading | MIT (see the package) |
+| `archive` | Dev-only: builds zip and deflate fixtures in tests (the package inflates with its own decoder) | MIT (see the package) |
 | `xml` | OOXML parsing | MIT (see the package) |
 | `crypto` | MD5 / SHA hashing for PDF password handling | BSD-3-Clause |
 | `pointycastle` | AES for encrypted PDFs | MIT |
