@@ -301,7 +301,7 @@ Add your own with `OfficeEngineRegistry.instance.register(MyEngine())`: custom e
 
 ## Size
 
-Measured by [`tool/size/measure.sh`](tool/size/measure.sh) (a blank Flutter app versus the same app with only `office_viewer` added; Android arm64 release): **+2.99 MB download (+5.6 MB APK) on Android, +3.15 MB compressed (+6.9 MB installed) on iOS**. The budget is 3 MB added download on Android and 4 MB on iOS. Breakdown and history: [docs/size.md](docs/size.md). For comparison the 0.0.x four-package stack added about 10.8 MB. On the **web** it adds about 0.48 MB gzip to `main.dart.js`; pdf.js (about 0.51 MB gzip) is a web-only asset fetched on the first PDF, never part of mobile builds.
+Measured by [`tool/size/measure.sh`](tool/size/measure.sh) (a blank Flutter app versus the same app with only `office_viewer` added; Android arm64 release): **+2.99 MB download (+5.6 MB APK) on Android, +3.16 MB compressed (+6.9 MB installed) on iOS**. The budget is 3 MB added download on Android and 4 MB on iOS. Breakdown and history: [docs/size.md](docs/size.md). For comparison the 0.0.x four-package stack added about 10.8 MB. On the **web** it adds about 0.48 MB gzip to `main.dart.js`; pdf.js (about 0.51 MB gzip) is a web-only asset fetched on the first PDF, never part of mobile builds.
 
 ## Migrating
 

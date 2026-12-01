@@ -51,10 +51,11 @@ not be used by a modified version. Regenerate with `tool/fonts/build_fonts.py`
 | OV Humanist Metric | Carlito 1.104 (https://github.com/googlefonts/carlito) | `assets/fonts/OVHumanistMetric-*.ttf` | Calibri |
 | OV Caladea Metric | Caladea 1.001 (https://github.com/huertatipografica/Caladea) | `assets/fonts/OVCaladeaMetric-*.ttf` | Cambria |
 
-Licence: SIL Open Font License 1.1 for all five. **Caladea: upstream licence to
-confirm.** This repository (and the licence name record embedded in the font
-files) says OFL 1.1; some mirrors list Apache-2.0. The OFL text is kept as found
-until that is confirmed.
+Licence: SIL Open Font License 1.1 for all five. For Caladea this is the licence
+of the upstream repository the files come from (its `OFL.txt`, checked
+2026-12-01, declares no Reserved Font Name) and of the licence record in the
+font files; some Linux distributions list Apache-2.0 for their own Caladea
+packages.
 
 ## Test fixtures
 
