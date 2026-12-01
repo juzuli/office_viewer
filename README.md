@@ -1,4 +1,4 @@
-A Flutter package to view **PDF, Word, Excel and PowerPoint** documents (including the legacy `.doc`, `.xls` and `.ppt` formats) on Android, iOS, macOS, Windows and the web (Linux: Office formats only). **One package, no engine registration, no platform setup, about 3 MB added to your download** (2.98 MB on Android, 3.15 MB on iOS).
+A Flutter package to view **PDF, Word, Excel and PowerPoint** documents (including the legacy `.doc`, `.xls` and `.ppt` formats) on Android, iOS, macOS, Windows and the web (Linux: Office formats only). **One package, no engine registration, no platform setup, and lightweight.**
 
 ```bash
 flutter pub add office_viewer
@@ -21,7 +21,7 @@ flutter pub add office_viewer
 ## Features
 
 - One dependency, zero setup: PDF, DOCX / XLSX / PPTX and the legacy DOC / XLS / PPT are built in and registered on first use
-- Light: about 2.7 MB added to an Android arm64 download (PDF is drawn by the operating system, legacy formats are pure Dart, fonts are subset); see [Size](#size)
+- Lightweight: PDF is drawn by the operating system, legacy formats are pure Dart and fonts are subset; see [Size](#size)
 - A custom viewport: pan, pinch zoom anchored under the fingers, double-tap, fling, scrollbars, tiles rendered off the UI thread with bounded memory
 - Fit-width zoom with pinch / double-tap, a zoom ladder (`zoomIn` / `zoomOut` / `fitWidth` / `fitPage` / `actualSize`) and true percentages
 - Part switching (pages, sheets, slides) with `next` / `previous` / `goToPart`, queued until the view is ready
