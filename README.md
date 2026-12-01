@@ -1,5 +1,8 @@
 A Flutter package to view **PDF, Word, Excel, and PowerPoint** documents on Android and iOS.
 
+> [!NOTE]
+> **`office_viewer` 0.1 is out.** It merges `office_viewer_engine_pdf`, `office_viewer_engine_dart` and `office_viewer_engine_convert` into this package and drops pdfrx / PDFium: one dependency, no engine registration. New projects should use `office_viewer: ^0.1.0`; to upgrade, see the [migration guide](https://github.com/juzuli/office_viewer/blob/main/docs/migration-0.1.md). 0.0.x keeps working.
+
 > [!IMPORTANT]
 > Install the core viewer plus engines from pub.dev: [`office_viewer`](https://pub.dev/packages/office_viewer), [`office_viewer_engine_pdf`](https://pub.dev/packages/office_viewer_engine_pdf) (PDF), [`office_viewer_engine_dart`](https://pub.dev/packages/office_viewer_engine_dart) (DOCX / XLSX / PPTX), and optionally [`office_viewer_engine_convert`](https://pub.dev/packages/office_viewer_engine_convert) (DOC / XLS / PPT → OOXML, view-only). Register **PDF → Convert (optional) → Dart**.
 

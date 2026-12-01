@@ -1,3 +1,15 @@
+## 0.0.12
+
+Last 0.0.x release. **`office_viewer` 0.1 merges the engine packages into this one** and needs no engine registration; new projects should use `office_viewer: ^0.1.0` ([migration guide](https://github.com/juzuli/office_viewer/blob/main/docs/migration-0.1.md)). 0.0.x keeps working.
+
+Correctness fixes, no breaking changes:
+
+* Loads are serialised: a newer `load()` supersedes the previous one, and closing the previous document no longer delays the next.
+* The controller no longer notifies after `dispose()`; errors that are not an `OfficeError` keep their type and message.
+* Large PDF pages and wide sheets mount the tiles nearest the middle of the screen first, so the whole visible area paints instead of only its top-left corner.
+* A pinch that ends at the zoom limit no longer remounts every tile; a tile that fails to render is retried once.
+* `PasswordRequiredError` takes an optional message.
+
 ## 0.0.11
 
 * Pub `example/`: PDF + Dart OOXML samples, optional `ConvertOfficeEngine` for legacy DOC (toggle `kRegisterConvertEngine`).

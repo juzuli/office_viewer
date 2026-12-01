@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased (0.1.2)
+## 0.1.2
 
-Correctness fixes; no public API changes.
+Final release. This package is merged into [`office_viewer`](https://pub.dev/packages/office_viewer) 0.1; it is discontinued and will not be updated. Use `office_viewer: ^0.1.0` ([migration guide](https://github.com/juzuli/office_viewer/blob/main/docs/migration-0.1.md)).
+
+Correctness fixes; no public API changes. Depends on `office_viewer: ^0.0.12`.
 
 - DOCX: header/footer parts (`w:hdr` / `w:ftr` roots) now render, with `PAGE`
   fields substituted per page.

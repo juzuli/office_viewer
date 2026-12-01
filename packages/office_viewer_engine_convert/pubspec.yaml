@@ -3,7 +3,7 @@ description: >
   Optional legacy Office convert engine for office_viewer (DOC/XLS/PPT →
   DOCX/XLSX/PPTX via Office Oxide FFI, then Dart OOXML tiles). View-only;
   never overwrites the source file.
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/juzuli/office_viewer
 repository: https://github.com/juzuli/office_viewer
 issue_tracker: https://github.com/juzuli/office_viewer/issues
@@ -21,8 +21,8 @@ dependencies:
     sdk: flutter
   ffi: ^2.1.4
   path: ^1.9.1
-  office_viewer: ^0.0.8
-  office_viewer_engine_dart: ^0.1.1
+  office_viewer: ^0.0.12
+  office_viewer_engine_dart: ^0.1.2
 
 dev_dependencies:
   flutter_test:

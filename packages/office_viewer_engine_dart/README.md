@@ -1,5 +1,8 @@
 # office_viewer_engine_dart
 
+> [!IMPORTANT]
+> **Discontinued: this is the final release.** This package is merged into [`office_viewer`](https://pub.dev/packages/office_viewer) 0.1, which needs no engine packages and no registration. Use `office_viewer: ^0.1.0` instead; the [migration guide](https://github.com/juzuli/office_viewer/blob/main/docs/migration-0.1.md) shows the change.
+
 Pure Dart OOXML engine for [`office_viewer`](https://pub.dev/packages/office_viewer):
 **DOCX / XLSX / PPTX** on Android and iOS without native binaries.
 

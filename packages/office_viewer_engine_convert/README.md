@@ -1,5 +1,8 @@
 # office_viewer_engine_convert
 
+> [!IMPORTANT]
+> **Discontinued: this is the final release.** This package is merged into [`office_viewer`](https://pub.dev/packages/office_viewer) 0.1, which needs no engine packages and no registration. Use `office_viewer: ^0.1.0` instead; the [migration guide](https://github.com/juzuli/office_viewer/blob/main/docs/migration-0.1.md) shows the change.
+
 Optional engine for [`office_viewer`](https://pub.dev/packages/office_viewer): convert legacy **DOC / XLS / PPT** to **DOCX / XLSX / PPTX** in a private temp workspace, then render with [`office_viewer_engine_dart`](https://pub.dev/packages/office_viewer_engine_dart).
 
 - **View only** — the original file is never overwritten.
