@@ -32,6 +32,14 @@ the examples: `dart format --output=none --set-exit-if-changed lib test tool/che
 `example_app` host tests, and on macOS the golden tests and the Office Oxide
 oracle's tests. Run the same locally before opening a PR.
 
+pub.dev scores with the newest stable Flutter rather than the pinned one, so the
+**Pub score** workflow ([`.github/workflows/pub-score.yml`](.github/workflows/pub-score.yml))
+runs `flutter analyze --fatal-infos lib` and pana on the latest stable on every
+PR, on `main` and weekly, and fails when any pub point is lost (a deprecation in
+a new Flutter release, a dependency constraint that excludes a new major
+version). To reproduce it locally, see "Pub score" in
+[`docs/releasing-0.1.0.md`](docs/releasing-0.1.0.md).
+
 Tests live in `test/`: `api/` (public types, registry, detection),
 `controller/`, `view/`, `support/` (engine-support helpers), and
 `engines/office/` (incl. `legacy/`) and `engines/pdf/`. Wall-clock perf tests carry the `perf` tag and are skipped by default (`flutter test --tags perf --run-skipped`).
