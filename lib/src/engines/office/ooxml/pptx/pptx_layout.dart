@@ -11,12 +11,10 @@ import '../../model/text_block.dart';
 import '../../extract/text_extractor.dart' show ShapeLink;
 import '../drawing/charts/chart_model.dart';
 import '../drawing/shapes.dart';
-import '../theme/color.dart';
 import '../theme/theme.dart';
 import 'preset_geometry/presets.dart';
 import 'pptx_inheritance.dart';
 import 'pptx_ir.dart';
-import 'pptx_table_styles.dart';
 
 /// PowerPoint's default text insets (`a:bodyPr` without `lIns` ...).
 const double _defaultInsetX = 7.2;
@@ -767,13 +765,7 @@ class PptxLayout {
     _Ctx ctx,
   ) {
     if (xfrm.width <= 0 || xfrm.height <= 0 || table.rows.isEmpty) return;
-    final style =
-        table.style ??
-        (table.styleId == null && (table.firstRow || table.bandRow)
-            ? PptxTableStyles.defaultStyle(
-                ThemeColorResolver(ctx.theme.colorScheme),
-              )
-            : null);
+    final style = table.style;
 
     final rowCount = table.rows.length;
     final colCount = table.rows

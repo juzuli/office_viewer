@@ -95,6 +95,33 @@ void main() {
   });
 
   group('tables', () {
+    test('firstRow without a style leaves body cells transparent', () async {
+      const darkFill = '<a:solidFill><a:srgbClr val="0F0F0F"/></a:solidFill>';
+      final r = await renderSlide(
+        deckOf(
+          slideShapes: [
+            _table(
+              tblPr: '<a:tblPr firstRow="1"/>',
+              rows:
+                  _tr([
+                    _tc('Goal', tcPr: darkFill),
+                    _tc('Benefit', tcPr: darkFill),
+                  ]) +
+                  _tr([_tc('Paper to digital'), _tc('Fewer errors')]),
+            ),
+          ],
+        ),
+      );
+      final fills = r.list.flat.whereType<FillRectOp>().toList();
+      expect(fills.where((f) => f.color == const Color(0xFF0F0F0F)).length, 2);
+      // The slide background is the only other rectangle fill.
+      expect(fills.length, 3);
+      expect(
+        r.list.flat.whereType<TextOp>().map((t) => t.block.plainText),
+        containsAll(['Goal', 'Benefit', 'Paper to digital', 'Fewer errors']),
+      );
+    });
+
     test('gridSpan merges cells across the grid', () async {
       final r = await renderSlide(
         deckOf(

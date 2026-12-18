@@ -969,10 +969,10 @@ class PptxParser {
     }
     final trimmed = trimTrailingEmptyTable(colWidths, rows);
     if (trimmed.rows.isEmpty) return null;
-    final style = ctx.tableStyles.resolve(
-      styleId,
-      wantsDefault: firstRow || bandRow,
-    );
+    // Header and banding flags only select parts of an explicit table style.
+    // They do not supply a style on their own: an unstyled table can have
+    // transparent body cells and light text over a dark slide background.
+    final style = ctx.tableStyles.resolve(styleId, wantsDefault: false);
     return PptxTable(
       transform: xfrm,
       columnWidthsPt: trimmed.colWidths,
