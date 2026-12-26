@@ -491,6 +491,7 @@ class PptxBodyProps {
     this.lineSpacingReduction = 0.0,
     this.vert,
     this.anchorCenter = false,
+    this.verticalOverflow,
   });
 
   final double? leftPt;
@@ -515,6 +516,9 @@ class PptxBodyProps {
   final String? vert;
   final bool anchorCenter;
 
+  /// `vertOverflow`: `overflow` (the default), `clip` or `ellipsis`.
+  final String? verticalOverflow;
+
   bool get isEmpty =>
       leftPt == null &&
       topPt == null &&
@@ -523,7 +527,8 @@ class PptxBodyProps {
       anchor == null &&
       wrap == null &&
       autofit == PptxAutofit.none &&
-      vert == null;
+      vert == null &&
+      verticalOverflow == null;
 
   /// This body's own values over [base]'s.
   PptxBodyProps over(PptxBodyProps? base) {
@@ -542,6 +547,7 @@ class PptxBodyProps {
           : base.lineSpacingReduction,
       vert: vert ?? base.vert,
       anchorCenter: anchorCenter || base.anchorCenter,
+      verticalOverflow: verticalOverflow ?? base.verticalOverflow,
     );
   }
 }

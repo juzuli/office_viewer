@@ -196,6 +196,7 @@ class XlsxDrawnShape {
     this.bold = false,
     this.align = 'l',
     this.vAlign = 't',
+    this.clipText = false,
   });
 
   final XlsxAnchor anchor;
@@ -215,6 +216,9 @@ class XlsxDrawnShape {
 
   /// `t`, `ctr` or `b`.
   final String vAlign;
+
+  /// Text past the box is cut off (`vertOverflow` is `clip` or `ellipsis`).
+  final bool clipText;
 }
 
 @immutable

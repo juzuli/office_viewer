@@ -42,20 +42,22 @@ bool meets(Rect bounds, Rect region) =>
 /// Calls [visit] for every leaf op (everything but [GroupOp]) that can touch
 /// [region] (in the space of [ops]), descending into groups only when their
 /// bounds meet the region and mapping the region into each group's space.
+/// [boundsOf] gives what an op actually paints, which can exceed its box.
 void walkVisible(
   List<DisplayOp> ops,
   Rect region,
+  Rect Function(DisplayOp op) boundsOf,
   void Function(DisplayOp op) visit,
 ) {
   for (final op in ops) {
-    if (!meets(op.bounds, region)) continue;
+    if (!meets(boundsOf(op), region)) continue;
     if (op is GroupOp) {
       final local = regionToLocal(region, op.transform);
       if (local == null) continue;
       final clip = op.clip;
       final r = clip == null ? local : local.intersect(clip);
       if (r.isEmpty && clip != null) continue;
-      walkVisible(op.children, r, visit);
+      walkVisible(op.children, r, boundsOf, visit);
     } else {
       visit(op);
     }

@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../model/display_list.dart';
-import '../model/text_block.dart';
 import 'image_store.dart';
 import 'pattern_paint.dart';
 import 'prepared_part.dart';
@@ -58,7 +57,7 @@ class DisplayListPainter {
 
   void paint(Canvas canvas, List<DisplayOp> ops, Rect region) {
     for (final op in ops) {
-      if (!meets(op.bounds, region)) continue;
+      if (!meets(prepared.paintBounds(op), region)) continue;
       _paintOp(canvas, op, region);
     }
   }
@@ -148,16 +147,7 @@ class DisplayListPainter {
     final box = op.bounds;
     canvas.save();
     if (op.block.clip || op.block.lineRange != null) canvas.clipRect(box);
-    var top = box.top;
-    final spare = box.height - laid.contentHeight;
-    switch (op.block.vAlign) {
-      case TextVAlign.top:
-        break;
-      case TextVAlign.middle:
-        if (spare > 0) top += spare / 2;
-      case TextVAlign.bottom:
-        if (spare > 0) top += spare;
-    }
+    final top = box.top + op.block.topOffset(box.height, laid.contentHeight);
     for (final p in laid.paras) {
       final origin = Offset(box.left + p.dx, top + p.dy);
       canvas.drawParagraph(p.paragraph, origin);

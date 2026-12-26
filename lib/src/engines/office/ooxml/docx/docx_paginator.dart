@@ -407,7 +407,10 @@ class DocxPaginator {
         if (r.para.text.trim().isEmpty && blocks.length > 1) continue;
         paras.add(r.para);
       }
-      return TextOp(TextBlock(paras: paras, vAlign: vAlign), rect);
+      return TextOp(
+        TextBlock(paras: paras, vAlign: vAlign, spill: TextSpill.below),
+        rect,
+      );
     }
 
     final op = build(null);

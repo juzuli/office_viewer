@@ -290,5 +290,6 @@ PptxBodyProps parseBodyProps(XmlElement bodyPr) {
     lineSpacingReduction: lnReduction,
     vert: bodyPr.getAttribute('vert'),
     anchorCenter: bodyPr.getAttribute('anchorCtr') == '1',
+    verticalOverflow: bodyPr.getAttribute('vertOverflow'),
   );
 }

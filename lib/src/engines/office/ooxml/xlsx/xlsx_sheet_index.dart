@@ -707,6 +707,8 @@ class XlsxSheetIndex {
                 'b' => TextVAlign.bottom,
                 _ => TextVAlign.top,
               },
+              spill: sh.clipText ? TextSpill.none : TextSpill.anchored,
+              clip: sh.clipText,
             ),
             r.deflate(3),
           ),

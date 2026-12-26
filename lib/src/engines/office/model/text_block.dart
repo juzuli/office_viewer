@@ -85,6 +85,19 @@ class LineRange {
   final int end;
 }
 
+/// Whether text may be drawn outside its box, and in which direction.
+enum TextSpill {
+  /// The box holds the text, or cuts it off.
+  none,
+
+  /// Text too tall for the box runs past its bottom.
+  below,
+
+  /// Text too tall for the box spills as its alignment says: both ways when
+  /// centred, upwards when bottom-aligned (DrawingML shapes).
+  anchored,
+}
+
 /// Text to draw inside the box of the owning `TextOp`. It is **not laid out**
 /// here: the UI isolate lays it out when the part is prepared.
 ///
@@ -98,6 +111,7 @@ class TextBlock {
     this.lineRange,
     this.clip = false,
     this.maxLines,
+    this.spill = TextSpill.none,
   });
 
   /// One single-paragraph, single-style block (chart labels, sheet text).
@@ -111,8 +125,12 @@ class TextBlock {
     Color color = const Color(0xFF000000),
     TextAlign align = TextAlign.left,
     TextVAlign vAlign = TextVAlign.top,
+    TextSpill spill = TextSpill.none,
+    bool clip = false,
   }) => TextBlock(
     vAlign: vAlign,
+    spill: spill,
+    clip: clip,
     paras: [
       TextPara.plain(
         text,
@@ -132,6 +150,18 @@ class TextBlock {
   final List<TextPara> paras;
   final TextVAlign vAlign;
   final LineRange? lineRange;
+  final TextSpill spill;
+
+  /// Where the text starts, measured from the top of a box [boxHeight] tall.
+  double topOffset(double boxHeight, double contentHeight) {
+    var spare = boxHeight - contentHeight;
+    if (spare < 0 && spill != TextSpill.anchored) spare = 0;
+    return switch (vAlign) {
+      TextVAlign.top => 0,
+      TextVAlign.middle => spare / 2,
+      TextVAlign.bottom => spare,
+    };
+  }
 
   /// Clip drawing to the op's box (text frames).
   final bool clip;

@@ -707,7 +707,16 @@ class PptxLayout {
       }
       boxW = wide;
     }
-    final block = TextBlock(paras: paras, vAlign: vAlign, clip: false);
+    // `ellipsis` is drawn as a plain cut.
+    final cut =
+        props.verticalOverflow == 'clip' ||
+        props.verticalOverflow == 'ellipsis';
+    final block = TextBlock(
+      paras: paras,
+      vAlign: vAlign,
+      clip: cut,
+      spill: cut ? TextSpill.none : TextSpill.anchored,
+    );
     final box = Rect.fromLTWH(boxX, t, boxW, boxH);
     if (rotate == 0) {
       return [TextOp(block, box)];
