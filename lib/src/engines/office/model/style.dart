@@ -14,7 +14,9 @@ class ComputedRunStyle {
     this.highlight,
     this.letterSpacingPt = 0,
     this.smallCaps = false,
+    this.allCaps = false,
     this.vertAlign = VertAlign.baseline,
+    this.baselineShift = 0,
   });
 
   final String fontFamily;
@@ -34,7 +36,14 @@ class ComputedRunStyle {
   /// Extra advance after every character (`w:spacing`), in points.
   final double letterSpacingPt;
   final bool smallCaps;
+
+  /// Drawn in capitals; the text itself keeps its case (`a:rPr@cap="all"`).
+  final bool allCaps;
   final VertAlign vertAlign;
+
+  /// How far a super/subscript run is moved, as a fraction of the font size,
+  /// positive upwards (`a:rPr@baseline`). 0 uses the default for [vertAlign].
+  final double baselineShift;
 
   ComputedRunStyle copyWith({
     String? fontFamily,
@@ -43,7 +52,12 @@ class ComputedRunStyle {
     bool? italic,
     bool? underline,
     Color? color,
+    bool? strike,
+    double? letterSpacingPt,
+    bool? smallCaps,
+    bool? allCaps,
     VertAlign? vertAlign,
+    double? baselineShift,
   }) => ComputedRunStyle(
     fontFamily: fontFamily ?? this.fontFamily,
     fontSizePt: fontSizePt ?? this.fontSizePt,
@@ -51,12 +65,14 @@ class ComputedRunStyle {
     italic: italic ?? this.italic,
     underline: underline ?? this.underline,
     color: color ?? this.color,
-    strike: strike,
+    strike: strike ?? this.strike,
     doubleStrike: doubleStrike,
     highlight: highlight,
-    letterSpacingPt: letterSpacingPt,
-    smallCaps: smallCaps,
+    letterSpacingPt: letterSpacingPt ?? this.letterSpacingPt,
+    smallCaps: smallCaps ?? this.smallCaps,
+    allCaps: allCaps ?? this.allCaps,
     vertAlign: vertAlign ?? this.vertAlign,
+    baselineShift: baselineShift ?? this.baselineShift,
   );
 }
 

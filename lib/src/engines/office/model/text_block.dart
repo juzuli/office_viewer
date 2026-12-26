@@ -112,6 +112,7 @@ class TextBlock {
     this.clip = false,
     this.maxLines,
     this.spill = TextSpill.none,
+    this.anchorCenter = false,
   });
 
   /// One single-paragraph, single-style block (chart labels, sheet text).
@@ -151,6 +152,10 @@ class TextBlock {
   final TextVAlign vAlign;
   final LineRange? lineRange;
   final TextSpill spill;
+
+  /// Centres the block, as wide as its widest line, in the box; paragraphs
+  /// keep their own alignment inside it (`a:bodyPr@anchorCtr`).
+  final bool anchorCenter;
 
   /// Where the text starts, measured from the top of a box [boxHeight] tall.
   double topOffset(double boxHeight, double contentHeight) {

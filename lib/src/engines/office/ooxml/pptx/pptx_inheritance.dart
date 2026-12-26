@@ -574,7 +574,13 @@ class PptxInheritance {
   }) {
     final style = run.style;
     final explicit = run.explicit;
-    if (explicit.size && explicit.color && explicit.family && explicit.bold) {
+    if (explicit.size &&
+        explicit.color &&
+        explicit.family &&
+        explicit.bold &&
+        explicit.caps &&
+        explicit.spacing &&
+        explicit.baseline) {
       return style;
     }
     // The run's list-style ancestors (own `lstStyle`, layout, master
@@ -624,6 +630,24 @@ class PptxInheritance {
       (s) => s.fontFamily,
     );
     final bold = pick(explicit.bold, style.bold, (e) => e.bold, (s) => s.bold);
+    final (smallCaps, allCaps) = pick(
+      explicit.caps,
+      (style.smallCaps, style.allCaps),
+      (e) => e.caps,
+      (s) => (s.smallCaps, s.allCaps),
+    );
+    final spacing = pick(
+      explicit.spacing,
+      style.letterSpacingPt,
+      (e) => e.spacing,
+      (s) => s.letterSpacingPt,
+    );
+    final (vertAlign, shift) = pick(
+      explicit.baseline,
+      (style.vertAlign, style.baselineShift),
+      (e) => e.baseline,
+      (s) => (s.vertAlign, s.baselineShift),
+    );
     var italic = style.italic;
     if (!italic) {
       for (final (s, _) in steps) {
@@ -634,14 +658,17 @@ class PptxInheritance {
       }
     }
 
-    return ComputedRunStyle(
+    return style.copyWith(
       fontFamily: family,
       fontSizePt: size,
       bold: bold,
       italic: italic,
-      underline: style.underline,
-      strike: style.strike,
       color: color,
+      letterSpacingPt: spacing,
+      smallCaps: smallCaps,
+      allCaps: allCaps,
+      vertAlign: vertAlign,
+      baselineShift: shift,
     );
   }
 

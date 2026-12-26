@@ -75,6 +75,11 @@ ComputedRunStyle parseRunProperties(
   var strike = base.strike;
   var family = base.fontFamily;
   var color = base.color;
+  var spacing = base.letterSpacingPt;
+  var smallCaps = base.smallCaps;
+  var allCaps = base.allCaps;
+  var vertAlign = base.vertAlign;
+  var shift = base.baselineShift;
 
   final sz = int.tryParse(rPr.getAttribute('sz') ?? '');
   if (sz != null) fontSize = sz / 100.0;
@@ -86,6 +91,22 @@ ComputedRunStyle parseRunProperties(
   if (u != null) underline = u != 'none';
   final st = rPr.getAttribute('strike');
   if (st != null) strike = st != 'noStrike';
+  final spc = int.tryParse(rPr.getAttribute('spc') ?? '');
+  if (spc != null) spacing = spc / 100.0;
+  final cap = rPr.getAttribute('cap');
+  if (cap != null) {
+    allCaps = cap == 'all';
+    smallCaps = cap == 'small';
+  }
+  final baseline = _percentage(rPr.getAttribute('baseline'));
+  if (baseline != null) {
+    shift = baseline;
+    vertAlign = baseline > 0
+        ? VertAlign.superscript
+        : baseline < 0
+        ? VertAlign.subscript
+        : VertAlign.baseline;
+  }
 
   for (final child in rPr.childElements) {
     if (child.name.local == 'latin') {
@@ -102,7 +123,7 @@ ComputedRunStyle parseRunProperties(
     }
   }
 
-  return ComputedRunStyle(
+  return base.copyWith(
     fontFamily: family,
     fontSizePt: fontSize,
     bold: bold,
@@ -110,7 +131,22 @@ ComputedRunStyle parseRunProperties(
     underline: underline,
     strike: strike,
     color: color,
+    letterSpacingPt: spacing,
+    smallCaps: smallCaps,
+    allCaps: allCaps,
+    vertAlign: vertAlign,
+    baselineShift: shift,
   );
+}
+
+/// `ST_Percentage` (thousandths of a percent, or `30%`) as a fraction.
+double? _percentage(String? value) {
+  if (value == null) return null;
+  final percent = value.endsWith('%');
+  final n = double.tryParse(
+    percent ? value.substring(0, value.length - 1) : value,
+  );
+  return n == null ? null : n / (percent ? 100 : 100000);
 }
 
 /// Which character properties [rPr] states.
@@ -129,6 +165,9 @@ RunExplicit explicitOf(XmlElement rPr) {
     bold: rPr.getAttribute('b') != null,
     family: hasFamily,
     color: hasColor,
+    caps: rPr.getAttribute('cap') != null,
+    spacing: int.tryParse(rPr.getAttribute('spc') ?? '') != null,
+    baseline: _percentage(rPr.getAttribute('baseline')) != null,
   );
 }
 
@@ -289,7 +328,10 @@ PptxBodyProps parseBodyProps(XmlElement bodyPr) {
     fontScale: fontScale,
     lineSpacingReduction: lnReduction,
     vert: bodyPr.getAttribute('vert'),
-    anchorCenter: bodyPr.getAttribute('anchorCtr') == '1',
+    anchorCenter: switch (bodyPr.getAttribute('anchorCtr')) {
+      null => null,
+      final v => v == '1' || v == 'true',
+    },
     verticalOverflow: bodyPr.getAttribute('vertOverflow'),
   );
 }
