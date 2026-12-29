@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
 
-/// Runs UI-isolate work in small slices through
-/// `SchedulerBinding.scheduleTask`, so a burst of tiles or a long pagination
-/// never blocks a frame.
+import '../../../support/next_task.dart';
+
+/// Runs UI-isolate work in small slices, one per event-loop task, so a burst
+/// of tiles or a long pagination never blocks a frame.
 abstract final class UiScheduler {
   /// Called with the duration of every slice run through [run] (tests use it
   /// to assert that no UI-isolate task exceeds the frame budget).
@@ -16,8 +17,9 @@ abstract final class UiScheduler {
   /// Runs [task] as a scheduled task.
   ///
   /// `Priority.animation` keeps tiles flowing during scroll animations (lower
-  /// priorities are held back while an animation runs). Without a Flutter
-  /// binding the task runs on the event loop.
+  /// priorities are held back while an animation runs). On the web such tasks
+  /// skip the scheduler: see below. Without a Flutter binding the task runs on
+  /// the event loop.
   static Future<T> run<T>(
     T Function() task, {
     String label = 'office',
@@ -41,6 +43,13 @@ abstract final class UiScheduler {
       binding = null;
     }
     if (binding == null) return Future<T>(timed);
+    // Every tile costs one of these hand-overs, so on the web their delay sets
+    // how fast a fast scroll fills in. `scheduleTask` gave about 110 tiles a
+    // second in Chrome, a message hop about 190.
+    if (priority == Priority.animation) {
+      final turn = nextTask();
+      if (turn != null) return turn.then((_) => timed());
+    }
     return binding.scheduleTask<T>(timed, priority, debugLabel: label);
   }
 
