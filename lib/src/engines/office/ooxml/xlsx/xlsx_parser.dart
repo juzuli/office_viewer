@@ -890,6 +890,10 @@ class XlsxParser {
       bold: bold,
       align: align,
       vAlign: vAlign,
+      clipText: const {
+        'clip',
+        'ellipsis',
+      }.contains(body?.getAttribute('vertOverflow')),
     );
   }
 

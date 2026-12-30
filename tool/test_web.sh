@@ -11,6 +11,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 exec flutter test --platform chrome \
   test/platform/web_safe_int_test.dart \
   test/support/inflate_test.dart \
+  test/support/ui_scheduler_test.dart \
   test/platform/web_runtime_test.dart \
   test/platform/web_backend_test.dart \
   test/engines/office/number_format_test.dart \

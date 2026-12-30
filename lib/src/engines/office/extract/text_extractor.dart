@@ -175,16 +175,7 @@ abstract final class DisplayListExtractor {
     if (clip != null && !_meets(m.mapRect(box), clip)) return null;
     final laid = layoutTextBlock(block, box.width, fonts);
     try {
-      var top = box.top;
-      final spare = box.height - laid.contentHeight;
-      switch (block.vAlign) {
-        case TextVAlign.top:
-          break;
-        case TextVAlign.middle:
-          if (spare > 0) top += spare / 2;
-        case TextVAlign.bottom:
-          if (spare > 0) top += spare;
-      }
+      final top = box.top + block.topOffset(box.height, laid.contentHeight);
       final range = block.lineRange;
       final out = _BlockOut(m.mapRect(box).top);
       for (final p in laid.paras) {

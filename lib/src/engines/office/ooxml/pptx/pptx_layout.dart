@@ -585,15 +585,7 @@ class PptxLayout {
         var style = r.style;
         final fc = shape.styleFontColor;
         if (fc != null && !r.explicit.color) {
-          style = ComputedRunStyle(
-            fontFamily: style.fontFamily,
-            fontSizePt: style.fontSizePt,
-            bold: style.bold,
-            italic: style.italic,
-            underline: style.underline,
-            strike: style.strike,
-            color: fc,
-          );
+          style = style.copyWith(color: fc);
         }
         runs.add(
           StyledRun(
@@ -695,19 +687,33 @@ class PptxLayout {
     var boxW = math.max(1.0, bw - l - r);
     final boxH = math.max(1.0, bh - t - b);
     var boxX = l;
+    final anchorCenter = props.anchorCenter ?? false;
     if (props.wrap == false) {
       // No wrapping: let lines run past the shape on the side the text
       // grows towards.
       const wide = 4000.0;
       final align = paras.first.style.alignment;
-      if (align == TextAlign.center) {
+      if (anchorCenter) {
+        // The block is centred between the insets whatever its alignment.
+        boxX = l + (boxW - wide) / 2;
+      } else if (align == TextAlign.center) {
         boxX = (bw - wide) / 2;
       } else if (align == TextAlign.right) {
         boxX = bw - r - wide;
       }
       boxW = wide;
     }
-    final block = TextBlock(paras: paras, vAlign: vAlign, clip: false);
+    // `ellipsis` is drawn as a plain cut.
+    final cut =
+        props.verticalOverflow == 'clip' ||
+        props.verticalOverflow == 'ellipsis';
+    final block = TextBlock(
+      paras: paras,
+      vAlign: vAlign,
+      clip: cut,
+      spill: cut ? TextSpill.none : TextSpill.anchored,
+      anchorCenter: anchorCenter,
+    );
     final box = Rect.fromLTWH(boxX, t, boxW, boxH);
     if (rotate == 0) {
       return [TextOp(block, box)];
@@ -748,14 +754,9 @@ class PptxLayout {
   }
 
   ComputedRunStyle _withFamily(ComputedRunStyle s, {double scale = 1.0}) =>
-      ComputedRunStyle(
+      s.copyWith(
         fontFamily: BundledFonts.resolve(s.fontFamily),
         fontSizePt: (s.fontSizePt <= 0 ? 18 : s.fontSizePt) * scale,
-        bold: s.bold,
-        italic: s.italic,
-        underline: s.underline,
-        strike: s.strike,
-        color: s.color,
       );
 
   // ---- tables -----------------------------------------------------------------
@@ -957,13 +958,8 @@ class PptxLayout {
             for (final run in para.runs) {
               if (run.text.isEmpty) continue;
               var s = run.style;
-              s = ComputedRunStyle(
-                fontFamily: s.fontFamily,
-                fontSizePt: s.fontSizePt,
+              s = s.copyWith(
                 bold: run.explicit.bold ? s.bold : (bold ?? s.bold),
-                italic: s.italic,
-                underline: s.underline,
-                strike: s.strike,
                 color: run.explicit.color ? s.color : (textColor ?? s.color),
               );
               raw += run.text;

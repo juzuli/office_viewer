@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import '../fonts/font_registry.dart';
 import '../model/display_list.dart';
 import '../model/path_data.dart';
+import '../model/text_block.dart';
 import '../ooxml/drawing/charts/chart_painter.dart';
 import 'text_layout.dart';
 import 'ui_scheduler.dart';
@@ -21,6 +22,7 @@ class PreparedPart {
 
   final Map<PathData, ui.Path> _paths = Map.identity();
   final Map<TextOp, LaidOutBlock> _text = Map.identity();
+  final Map<GroupOp, ui.Rect> _groupBounds = Map.identity();
   final Map<ChartOp, List<DisplayOp>> _charts = Map.identity();
   final Map<List<DisplayOp>, PreparedPart> _chartParts = Map.identity();
 
@@ -75,6 +77,39 @@ class PreparedPart {
     return laid;
   }
 
+  /// What [op] actually paints: its bounds, grown where text spills out of
+  /// its box. Culling must use this, or a tile that starts outside the box
+  /// loses the spilled lines.
+  ui.Rect paintBounds(DisplayOp op) {
+    switch (op) {
+      case TextOp(:final block, :final bounds)
+          when block.spill != TextSpill.none:
+        final height = layoutFor(op).contentHeight;
+        final top = bounds.top + block.topOffset(bounds.height, height);
+        return bounds.expandToInclude(
+          ui.Rect.fromLTWH(bounds.left, top, bounds.width, height),
+        );
+      case GroupOp():
+        return _groupBounds[op] ??= _spilledGroupBounds(op);
+      default:
+        return op.bounds;
+    }
+  }
+
+  ui.Rect _spilledGroupBounds(GroupOp group) {
+    ui.Rect? spilled;
+    for (final child in group.children) {
+      final painted = paintBounds(child);
+      if (painted == child.bounds) continue;
+      spilled = spilled?.expandToInclude(painted) ?? painted;
+    }
+    if (spilled == null) return group.bounds;
+    final transform = group.transform;
+    return group.bounds.expandToInclude(
+      transform == null ? spilled : transformBounds(transform, spilled),
+    );
+  }
+
   /// The ops of a chart (parsed once into the model, painted into ops once).
   List<DisplayOp> chartOps(ChartOp op) {
     final cached = _charts[op];
@@ -96,7 +131,7 @@ class PreparedPart {
   /// a frame.
   Future<void> prepare(ui.Rect region, {bool Function()? cancelled}) async {
     final visible = <DisplayOp>[];
-    walkVisible(display.ops, region, visible.add);
+    walkVisible(display.ops, region, paintBounds, visible.add);
     final sw = Stopwatch()..start();
     for (final op in visible) {
       if (cancelled?.call() ?? false) return;
@@ -141,6 +176,7 @@ class PreparedPart {
       b.dispose();
     }
     _text.clear();
+    _groupBounds.clear();
     _paths.clear();
     for (final c in _chartParts.values) {
       c.dispose();

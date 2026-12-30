@@ -423,6 +423,9 @@ class RunExplicit {
     this.color = false,
     this.family = false,
     this.bold = false,
+    this.caps = false,
+    this.spacing = false,
+    this.baseline = false,
   });
 
   /// Nothing stated: every property may be inherited.
@@ -435,6 +438,9 @@ class RunExplicit {
     color: true,
     family: true,
     bold: true,
+    caps: true,
+    spacing: true,
+    baseline: true,
   );
 
   final bool size;
@@ -442,11 +448,23 @@ class RunExplicit {
   final bool family;
   final bool bold;
 
+  /// `cap`: all capitals or small capitals.
+  final bool caps;
+
+  /// `spc`: letter spacing.
+  final bool spacing;
+
+  /// `baseline`: superscript or subscript.
+  final bool baseline;
+
   RunExplicit merge(RunExplicit o) => RunExplicit(
     size: size || o.size,
     color: color || o.color,
     family: family || o.family,
     bold: bold || o.bold,
+    caps: caps || o.caps,
+    spacing: spacing || o.spacing,
+    baseline: baseline || o.baseline,
   );
 }
 
@@ -490,7 +508,8 @@ class PptxBodyProps {
     this.fontScale = 1.0,
     this.lineSpacingReduction = 0.0,
     this.vert,
-    this.anchorCenter = false,
+    this.anchorCenter,
+    this.verticalOverflow,
   });
 
   final double? leftPt;
@@ -513,7 +532,12 @@ class PptxBodyProps {
 
   /// `vert` attribute (`vert`, `vert270`, `eaVert`, ...), or null.
   final String? vert;
-  final bool anchorCenter;
+
+  /// `anchorCtr`: the text block is centred horizontally. Null inherits.
+  final bool? anchorCenter;
+
+  /// `vertOverflow`: `overflow` (the default), `clip` or `ellipsis`.
+  final String? verticalOverflow;
 
   bool get isEmpty =>
       leftPt == null &&
@@ -523,7 +547,8 @@ class PptxBodyProps {
       anchor == null &&
       wrap == null &&
       autofit == PptxAutofit.none &&
-      vert == null;
+      vert == null &&
+      verticalOverflow == null;
 
   /// This body's own values over [base]'s.
   PptxBodyProps over(PptxBodyProps? base) {
@@ -541,7 +566,8 @@ class PptxBodyProps {
           ? lineSpacingReduction
           : base.lineSpacingReduction,
       vert: vert ?? base.vert,
-      anchorCenter: anchorCenter || base.anchorCenter,
+      anchorCenter: anchorCenter ?? base.anchorCenter,
+      verticalOverflow: verticalOverflow ?? base.verticalOverflow,
     );
   }
 }

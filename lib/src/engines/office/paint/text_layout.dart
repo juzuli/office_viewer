@@ -249,7 +249,7 @@ ui.Paragraph _makeParagraph(
     final shiftedRun = s.vertAlign != VertAlign.baseline;
     final scale = shiftedRun ? _shiftScale : 1.0;
     final hide = shiftedRun && hideShifted;
-    if (!s.smallCaps) {
+    if (s.allCaps || !s.smallCaps) {
       builder.pushStyle(
         _textStyle(
           s,
@@ -260,7 +260,7 @@ ui.Paragraph _makeParagraph(
           invisible: hide,
         ),
       );
-      builder.addText(chunk);
+      builder.addText(s.allCaps ? _upperCase(chunk) : chunk);
       builder.pop();
       return;
     }
@@ -369,6 +369,18 @@ ui.Paragraph _makeParagraph(
 bool _isLower(String ch) {
   final u = ch.toUpperCase();
   return u != ch && u.length == ch.length && ch.toLowerCase() == ch;
+}
+
+/// [s] in capitals, code point by code point. A letter whose capital has
+/// another length (`ß`) is left alone, so text offsets stay valid.
+String _upperCase(String s) {
+  final out = StringBuffer();
+  for (final rune in s.runes) {
+    final ch = String.fromCharCode(rune);
+    final up = ch.toUpperCase();
+    out.write(up.length == ch.length ? up : ch);
+  }
+  return out.toString();
 }
 
 /// The baseline of the line holding code unit [offset].
@@ -548,19 +560,30 @@ void _shiftOverlays(
   List<ParagraphOverlay> out,
 ) {
   for (final span in spans) {
-    final drop = span.style.vertAlign == VertAlign.superscript
-        ? -_superRaise * span.style.fontSizePt
-        : _subDrop * span.style.fontSizePt;
-    for (var i = span.start; i < span.end; i++) {
-      final ch = para.text[i];
+    final style = span.style;
+    final drop =
+        style.fontSizePt *
+        (style.baselineShift != 0
+            ? -style.baselineShift
+            : style.vertAlign == VertAlign.superscript
+            ? -_superRaise
+            : _subDrop);
+    var next = span.start;
+    for (var i = span.start; i < span.end; i = next) {
+      // A surrogate pair is one character: half of it cannot be drawn.
+      final pair =
+          (para.text.codeUnitAt(i) & 0xFC00) == 0xD800 && i + 1 < span.end;
+      next = i + (pair ? 2 : 1);
+      final ch = para.text.substring(i, next);
       if (ch == '\n' || ch == '\t') continue;
-      final boxes = p.getBoxesForRange(i + shift, i + 1 + shift);
+      final boxes = p.getBoxesForRange(i + shift, next + shift);
       if (boxes.isEmpty) continue;
       final box = boxes.first;
+      final capital = style.allCaps || (style.smallCaps && _isLower(ch));
       final over = _singleLine(
         fonts,
-        span.style,
-        span.style.smallCaps && _isLower(ch) ? ch.toUpperCase() : ch,
+        style,
+        capital ? _upperCase(ch) : ch,
         sizeScale: _shiftScale,
       );
       final baseline = _baselineAt(p, i + shift);
@@ -604,6 +627,18 @@ class LaidOutPara {
   final double dy;
   final double width;
   final double markerDx;
+
+  /// This paragraph and its marker, [x] further right.
+  LaidOutPara movedBy(double x) => LaidOutPara(
+    source: source,
+    paragraph: paragraph,
+    dx: dx + x,
+    dy: dy,
+    width: width,
+    marker: marker,
+    markerDx: markerDx + x,
+    overlays: overlays,
+  );
 
   void dispose() {
     paragraph.dispose();
@@ -716,5 +751,29 @@ LaidOutBlock layoutTextBlock(
     y += h + (range == null ? ps.spaceAfterPt : 0);
     height = y;
   }
-  return LaidOutBlock(out, height, lineTop: lineTop);
+  return LaidOutBlock(
+    block.anchorCenter ? _centred(out, width) : out,
+    height,
+    lineTop: lineTop,
+  );
+}
+
+/// Moves [paras] so that the block, as wide as its widest line, sits in the
+/// middle of [width].
+List<LaidOutPara> _centred(List<LaidOutPara> paras, double width) {
+  var used = 0.0;
+  for (final p in paras) {
+    for (final line in p.paragraph.computeLineMetrics()) {
+      used = math.max(used, p.dx + line.width + p.source.style.indentRightPt);
+    }
+  }
+  final half = math.max(0.0, width - used) / 2;
+  return [
+    for (final p in paras)
+      p.movedBy(switch (p.source.style.alignment) {
+        ui.TextAlign.center => 0,
+        ui.TextAlign.right || ui.TextAlign.end => -half,
+        _ => half,
+      }),
+  ];
 }
